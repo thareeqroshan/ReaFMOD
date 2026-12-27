@@ -97,7 +97,7 @@ function S.read(texts)
       for i, x in ipairs(list) do list[i] = (x:match("^=(.*)=/@@/") or ""):gsub("//+", "/") end
       return list
     end
-    for _, k in ipairs { "$start", "$tracknumber", "$regionnumber", "$track" } do lists[k] = resolve(k) end
+    for _, k in ipairs { "$start", "$length", "$tracknumber", "$regionnumber", "$track" } do lists[k] = resolve(k) end
     for _, text in ipairs(texts or {}) do lists[text] = lists[text] or resolve(text) end
   end)
   str("RENDER_PATTERN", pattern)
@@ -105,7 +105,7 @@ function S.read(texts)
   r.PreventUIRefresh(-1)
   if not ok then error(err, 0) end
 
-  local regions, items = {}, {}
+  local regions, items, starts = {}, {}, {}
   for _, m in ipairs(s.markers) do if m.region then regions[#regions + 1] = m end end
   local by_items = settings & 96 ~= 0
   if by_items then
@@ -138,11 +138,34 @@ function S.read(texts)
       f.src = (src or "") .. (not by_items and tr and r.GetTrackGUID(tr) or "")
       if f.src == "" then f.src = file end
       f.offset = region and f.start - region.start or 0
+      -- Good guesses for the preview. Rendering replaces them with what is really in the file.
+      f.length = seconds(lists["$length"][i] or "0")
+      f.guess = 0
+      if region and tr and not by_items then
+        if not starts[tr] then
+          starts[tr] = {}
+          for k = 0, r.CountTrackMediaItems(tr) - 1 do
+            local it = r.GetTrackMediaItem(tr, k)
+            local p = r.GetMediaItemInfo_Value(it, "D_POSITION")
+            starts[tr][k + 1] = { p, p + r.GetMediaItemInfo_Value(it, "D_LENGTH") }
+          end
+        end
+        for _, p in ipairs(starts[tr]) do if p[2] > region.start + 1e-6 and p[1] < region.stop then f.guess = math.max(0, p[1] - region.start) break end end
+      end
       f.stop = region and not by_items and region.stop or f.start
       s.files[#s.files + 1] = f
     end
   end
   return s
+end
+
+-- What each wildcard gives for the first file, for the list behind the $ button
+S.wildcards = { "$region", "$regionnumber", "$track", "$tracknumber", "$parenttrack", "$item", "$itemnumber", "$marker", "$project", "$filenumber" }
+function S.examples()
+  local s, out = S.read(S.wildcards), {}
+  local f = s.files[1]
+  if f then for _, w in ipairs(S.wildcards) do if f.w[w] ~= "" and f.w[w] ~= w then out[#out + 1] = { w, f.w[w] } end end end
+  return out
 end
 
 return S

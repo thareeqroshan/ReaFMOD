@@ -12,20 +12,25 @@ function find(n,rows) for _,x in ipairs(rows or C.rows) do if x.n==n then return
 function names(nodes) local o={} for i,n in ipairs(nodes) do local s=n.t..":"..tostring(n.n or "-") if n.files then s=s.."x"..#n.files end o[i]=#n["in"]>0 and {s,names(n["in"])} or s end return o end
 '''
 class App:
-    def __init__(s,version,name):
+    def __init__(s,version,name,window=False):
         shutil.rmtree(WORK,ignore_errors=True); WORK.mkdir(parents=True); s.n=0; s.proj=fresh(version,name); s.assets=s.proj.parent/'Assets'; s.version=version
         import math,array,wave
         for fn,f in (('s.wav',400),('t.wav',700)):
             w=wave.open(str(WORK/fn),'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes(array.array('h',[int(12000*math.cos(2*math.pi*f*i/48000)) for i in range(12000)]).tobytes()); w.close()
-        (LAB/'reaper/drive.cfg').write_text('%s\n%s\n'%(str(WORK).replace('\\','/'),str(LAB.parent/'ReaFMOD/lib').replace('\\','/')))
+        (LAB/'reaper/drive.cfg').write_text('%s\n%s\n%s\n'%(str(WORK).replace('\\','/'),str(LAB.parent/'ReaFMOD/lib').replace('\\','/'),'window' if window else ''))
         s.fmod,_=launch(version,s.proj,60); s.c=Client(timeout=30); s.c.until(b'\0')
-        s.reaper=Reaper(str(LAB/'reaper/drive.lua')); s.lua('WAV="%s/" %s'%(str(WORK).replace('\\','/'),SETUP),60)
+        s.reaper=Reaper(str(LAB/'reaper/drive.lua'),visible=window)
+        try: s.lua('WAV="%s/" %s'%(str(WORK).replace('\\','/'),SETUP),60)
+        except BaseException: s.close(); raise
     def lua(s,code,timeout=60):
         s.n+=1; t=WORK/'tmpc'; t.write_text(code,encoding='utf-8'); os.replace(t,WORK/('cmd%d.lua'%s.n)); r=s.reaper.wait_file(WORK/('out%d.json'%s.n),timeout)
         try: j=json.loads(r)
         except ValueError: raise RuntimeError(r[:1500])
         if 'error' in j: raise RuntimeError(j['error'][:1800])
         return j.get('v')
+    def shot(s,name,popup=False):
+        from reaperlab import capture
+        (LAB/'out').mkdir(exist_ok=True); return capture(s.reaper.pid,'' if popup else 'ReaFMOD',str(LAB/'out'/(name+'.png')))
     def js(s,body): return s.c.call('var P=studio.project,M=P.model,E=function(n){return M.Event.findInstances().filter(function(e){return e.isValid&&e.name===n})};'+body)
     def tree(s): return s.js('return M.Event.findInstances().filter(function(e){return e.isValid}).map(function(e){return [e.getPath().slice(7),e.groupTracks.map(function(g){return [g.mixerGroup.name,g.modules.map(function(m){return [m.entity,+m.start.toFixed(4),+m.length.toFixed(4),(m.sounds||[m]).map(function(x){return x.audioFile?x.audioFile.assetPath:"-"})]})]})]}).sort(function(a,b){return a[0]<b[0]?-1:1})')
     def close(s):

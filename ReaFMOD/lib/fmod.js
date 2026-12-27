@@ -32,7 +32,8 @@
   function props(o) { return M[o.entity].properties; }
   function dests(o, r) { return o.relationships[r] ? o.relationships[r].destinations.slice() : []; }
   function one(rel) { return rel.cardinality === 'ToOne'; }
-  function concrete() { var a = []; for (var t in M) if (M[t] && M[t].isAbstract === false && M[t].relationships) a.push(t); return a; }
+  var all = null;
+  function concrete() { if (!all) { all = []; for (var t in M) if (M[t] && M[t].isAbstract === false && M[t].relationships) all.push(t); } return all; }
 
   function needed(o, r) { // some links are only required when another one is empty: "!owner && !scattererOwner"
     var q = String(rels(o)[r].isRequired);
@@ -60,9 +61,41 @@
   function eventOf(o) {
     for (var i = 0; o && i < 12; i++) {
       if (o.entity === 'Event' || o.entity === 'Snapshot') return o;
-      o = dests(o, 'audioTrack')[0] || dests(o, 'markerTrack')[0] || dests(o, 'owner')[0] || dests(o, 'scattererOwner')[0] || dests(o, 'event')[0];
+      var up = null;
+      ['audioTrack', 'markerTrack', 'owner', 'scattererOwner', 'bus', 'groupTrack', 'returnTrack', 'mixer', 'event'].some(function (r) { return rels(o)[r] && one(rels(o)[r]) && (up = dests(o, r)[0]); });
+      o = up;
     }
     return null;
+  }
+
+  function chosenByName(t) { return M[t].properties.name !== undefined && (!!M[t].relationships.folder || fits(t, 'MixerStrip')) && !/Folder/.test(t); }
+  function holds(owner, type) { // the other side needs its owner, so this is "inside" and not a choice
+    if (!M[type]) return false;
+    for (var q in M[type].relationships) { var b = M[type].relationships[q]; if (one(b) && String(b.isRequired) === 'true' && q !== 'folder' && q !== 'output' && fits(owner, b.destinationType)) return true; }
+    return false;
+  }
+
+  // Event Instrument, Snapshot Instrument, Send, Plug-in: these cannot exist without something they play or feed.
+  // The box of such a row names that thing.
+  var aims = {};
+  function aim(t) {
+    if (aims[t] !== undefined) return aims[t];
+    var R = M[t].relationships; aims[t] = null;
+    if (R.owner || R.audioTrack) for (var r in R) {
+      if (!one(R[r]) || String(R[r].isRequired) !== 'true' || /^(folder|output|owner|audioTrack|scattererOwner)$/.test(r)) continue;
+      var to = R[r].destinationType;
+      if (to === 'Plugin' || concrete().some(function (x) { return fits(x, to) && chosenByName(x); })) { aims[t] = { r: r, to: to }; break; }
+    }
+    return aims[t];
+  }
+  function plays(ctx, from, id) { // an event that plays itself, also through other events, crashes FMOD Studio
+    if (!ctx.job.edges) ctx.job.edges = M.EventSound.findInstances().filter(function (s) { return s.isValid && s.event; }).map(function (s) { return [(eventOf(s) || {}).id, s.event.id]; });
+    var todo = [from], seen = {};
+    while (todo.length) {
+      var x = todo.pop(); if (x === id) return true; if (seen[x]) continue; seen[x] = 1;
+      ctx.job.edges.forEach(function (e) { if (e[0] === x) todo.push(e[1]); });
+    }
+    return false;
   }
 
   // ---------- making and placing ----------
@@ -117,16 +150,31 @@
     return exact.length ? exact : s.path.length ? [] : all;
   }
   function parameter(name) { var p = byName('ParameterPreset', name)[0]; return p ? p.parameter : null; }
-  function linkTarget(type, name) {
-    var t = concrete().filter(function (x) { return fits(x, type); }), i, hit;
-    if (fits('GameParameter', type)) { hit = parameter(name); if (hit) return hit; }
-    if (type === 'AudioFile') return asset(name);
-    for (i = 0; i < t.length; i++) if (M[t[i]].properties.name !== undefined) { hit = byName(t[i], name)[0]; if (hit) return hit; }
-    return null;
+  function linkTarget(type, name, event) { // things inside an event only count inside that event
+    var t = concrete().filter(function (x) { return fits(x, type); }).sort(function (a, b) { return (b === type) - (a === type); }), i, j, hits, near = null, far = null;
+    if (fits('GameParameter', type)) { hits = parameter(name); if (hits) return hits; }
+    if (fits('AudioFile', type) && asset(name)) return asset(name);
+    for (i = 0; i < t.length; i++) if (M[t[i]].properties.name !== undefined) {
+      hits = byName(t[i], name);
+      for (j = 0; j < hits.length; j++) {
+        var e = eventOf(hits[j]), own = e && e.id !== hits[j].id;
+        if (own ? event && e.id === event.id && !near : !far) { if (own) near = hits[j]; else far = hits[j]; }
+      }
+    }
+    return near || far;
   }
   function choices(type) {
-    var out = [];
-    concrete().forEach(function (t) { if (fits(t, type) && M[t].properties.name !== undefined && !/Folder/.test(t)) M[t].findInstances().forEach(function (o) { if (o.isValid && o.name) out.push(o.name); }); });
+    var out = [], local = [];
+    concrete().forEach(function (t) {
+      if (fits(t, type) && M[t].properties.name !== undefined && !/Folder/.test(t)) M[t].findInstances().forEach(function (o) {
+        if (!o.isValid || !o.name) return;
+        var e = eventOf(o); // parts of one event are only offered when nothing else fits, such as the markers a Transition Region can go to
+        if (e && e.id !== o.id) local.push(o.name); else out.push(pathOf(o) || o.name); // the Master Bus has an empty path
+      });
+    });
+    if (!out.length) out = local;
+    if (fits('AudioFile', type)) M.AudioFile.findInstances().forEach(function (o) { if (o.isValid && o.assetPath) out.push(o.assetPath); });
+    if (type === 'Plugin') M.Plugin.findInstances().forEach(function (o) { if (o.identifier) out.push(o.identifier); });
     if (fits('GameParameter', type) || type === 'Parameter') M.ParameterPreset.findInstances().forEach(function (o) { if (o.isValid) out.push(o.name); });
     return out.sort();
   }
@@ -150,7 +198,8 @@
   function same(a, b) { return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-4 * Math.max(1, Math.abs(b)) : JSON.stringify(a) === JSON.stringify(b); }
   function convert(v, type) {
     if (/Bool/.test(type)) { if (/^(on|yes|true|1)$/i.test(v)) return true; if (/^(off|no|false|0)$/i.test(v)) return false; return undefined; }
-    if (/String/.test(type)) return String(v);
+    if (/List/.test(type)) return String(v).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+    if (/String|Utf8/.test(type)) return String(v);
     var n = typeof v === 'number' ? v : /^\s*[-+]?[\d.,]+\s*(db|st|s|hz|%|x)?\s*$/i.test(v) ? parseFloat(String(v).replace(',', '.')) : NaN;
     return isNaN(n) ? undefined : n;
   }
@@ -164,6 +213,7 @@
         if (last === undefined && s.auto) return; // made by hand before ReaFMOD: leave it
         if (last !== undefined && !same(h[s.k], last)) { ctx.byHand.push(where); return; }
       }
+      if (s.k === 'enumerationLabels' && v.length) h.parameterType = P.parameterType.UserEnumeration; // a labeled parameter
       if (!same(h[s.k], v)) h[s.k] = v;
       if (!same(h[s.k], v)) ctx.problems.push('FMOD did not accept ' + s.v + ' for ' + where);
       mem.set[s.k] = h[s.k];
@@ -172,7 +222,8 @@
     var want = rels(h)[s.k].destinationType, d = null;
     if (fits('ParameterProxy', want) && String(s.v).toLowerCase() !== 'timeline') d = proxy(ctx, ctx.event, s.v);
     else if (fits('Timeline', want)) d = ctx.event.timeline;
-    else d = linkTarget(want, s.v);
+    else d = linkTarget(want, s.v, ctx.event);
+    if (!d && !ctx.late) { ctx.later.push(function () { apply(ctx, n, s, objects, mem, isNew); }); return; } // maybe it is made further down
     if (!d) { ctx.problems.push('FMOD has no ' + where + ' called "' + s.v + '"'); return; }
     var now = dests(h, s.k).map(function (x) { return x.id; });
     if (!isNew && last !== undefined && now.indexOf(last) < 0) { ctx.byHand.push(where); return; }
@@ -210,6 +261,7 @@
 
   function visit(ctx, n, above) {
     if (/^auto:/.test(n.t)) return automation(ctx, n, above);
+    if (M[n.t].properties.nameOfPropertyBeingModulated) return modulator(ctx, n, above);
     var root = !above.length, known = !ctx.fresh && ctx.mem[n.k], o = known ? alive(known.id) : null, isNew = false, extra = [], cond = null, label = n.n;
     if (known && !o && !root) { ctx.gone.push(n.n || n.l || n.t); ctx.out[n.k] = known; return; } // deleted by hand: stays deleted
 
@@ -224,10 +276,25 @@
       if (hits.length > 1) { ctx.problems.push('FMOD has ' + hits.length + ' events called ' + n.n + '. Type the folder too, for example ' + pathOf(hits[0])); return; }
       o = hits[0] || null;
     }
-    if (!o && !root && !ctx.fresh) o = adopt(ctx, n, above[0]);
+    var to = root ? null : aim(n.t), aimed = null;
+    if (to && !o) {
+      label = undefined;
+      if (to.to !== 'Plugin') {
+        aimed = linkTarget(to.to, n.n, ctx.event);
+        if (!aimed && !ctx.late) { ctx.later.push(function () { visit(ctx, n, above); }); return; } // maybe it is made further down
+        if (!aimed) { ctx.problems.push('FMOD has nothing called "' + n.n + '" for ' + (n.l || n.t)); return; }
+        if (aimed.entity === 'Event' && plays(ctx, aimed.id, ctx.event.id)) { ctx.problems.push(n.n + ' would play itself, so it was left out'); return; }
+      }
+    }
+    if (!o && !root && !ctx.fresh) o = adopt(ctx, n, above[0], to, aimed);
     if (!o && !root && !ctx.fresh && allUsed(ctx, n)) return; // made by hand with other names, but the audio is already in there
     if (!o) {
-      isNew = true; o = P.create(n.t); complete(o);
+      isNew = true;
+      if (to && to.to === 'Plugin') {
+        try { o = P.workspace.createPlugin(n.n); } catch (e) { o = null; }
+        if (!o || o.entity !== n.t) { if (o) P.deleteObject(o); ctx.problems.push('FMOD has no ' + (n.l || n.t) + ' called "' + n.n + '"'); return; }
+      } else o = P.create(n.t);
+      complete(o); if (aimed) { link(o, to.r, aimed); if (aimed.entity === 'Event') ctx.job.edges.push([ctx.event.id, aimed.id]); }
       if (root) { var s = split(n.n); o.name = s.name; if (s.path.length) folderFor(o, s.path); }
       else if (label !== undefined && label !== '' && nameHolder(o)) nameHolder(o).name = label;
       if (g) o.parameter = g;
@@ -247,7 +314,7 @@
     if (isNew && (n.set || []).some(function (s) { return s.k === 'parameter'; }) && !(n.set || []).some(function (s) { return s.k === 'length' && !s.auto; })) spread(o); 
     (n['in'] || []).forEach(function (c) { visit(ctx, c, [o].concat(above)); });
   }
-  function adopt(ctx, n, parent) { // something with this name is already there
+  function adopt(ctx, n, parent, to, aimed) { // something with this name is already there
     if (n.files && n.files.length && n.auto) { // an instrument in this track that already plays one of these files
       return dests(parent, 'modules').filter(function (m) { return n.files.some(function (f) { return sounds(m).some(function (s) { return s.audioFile && s.audioFile.assetPath === f.f; }); }); })[0] || null;
     }
@@ -256,6 +323,7 @@
     if (fits(n.t, 'Marker') || fits(n.t, 'Region')) dests(parent, 'markerTracks').forEach(function (t) { pool = pool.concat(dests(t, 'markers')); });
     pool = pool.filter(function (x) { return x.entity === n.t && !ctx.used[x.id]; });
     if (n.auto) return pool[0] || null;
+    if (to) return pool.filter(function (x) { var d = dests(x, to.r)[0]; return d && (aimed ? d.id === aimed.id : d.identifier === n.n); })[0] || null;
     return pool.filter(function (x) { return n.n !== undefined && nameOf(x) === n.n; })[0] || null;
   }
   function allUsed(ctx, n) {
@@ -301,12 +369,29 @@
     return o;
   }
 
+  function plain(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function modulator(ctx, n, above) { // LFO, AHDSR, Random: the box names the setting it moves
+    var want = plain(n.n), key = null, h = null;
+    above.some(function (a) { return parts(a).some(function (x) { for (var p in props(x)) if (plain(p) === want && fits(x.entity, 'AutomatableObject')) { key = p; h = x; return true; } return false; }); });
+    if (!h) { ctx.problems.push((n.l || n.t) + ' cannot move "' + n.n + '" here'); return; }
+    var known = !ctx.fresh && ctx.mem[n.k], o = known ? alive(known.id) : null, isNew = false;
+    if (known && !o) { ctx.gone.push(n.l || n.t); ctx.out[n.k] = known; return; }
+    if (!o) o = dests(h, 'modulators').filter(function (x) { return x.entity === n.t && x.nameOfPropertyBeingModulated === key; })[0];
+    if (!o) { o = h.addModulator(n.t, key); isNew = true; ctx.count++; }
+    if (!o) { ctx.problems.push((n.l || n.t) + ' cannot move ' + n.n); return; }
+    var mem = remember(ctx, n.k, o);
+    (n.set || []).forEach(function (s) { apply(ctx, n, s, [o], mem, isNew); });
+    (n['in'] || []).forEach(function (c) { visit(ctx, c, [o].concat(above)); });
+  }
+
   function automation(ctx, n, above) {
     var key = n.t.slice(5), h = null;
     above.some(function (a) { return h = parts(a).filter(function (x) { return props(x)[key]; })[0]; });
     if (!h) { ctx.problems.push(n.l + ' does not fit here'); return; }
     var known = !ctx.fresh && ctx.mem[n.k]; if (known) { if (!alive(known.id)) ctx.gone.push(n.l); ctx.out[n.k] = known; return; }
-    var had = !!parameter(n.n), g = proxy(ctx, ctx.event, n.n).preset, a = dests(h, 'automators').filter(function (x) { return x.nameOfPropertyBeingAutomated === key; })[0] || h.addAutomator(key);
+    var had = !!parameter(n.n), g = ctx.event.parameters ? proxy(ctx, ctx.event, n.n).preset : makeParameter(ctx, n.n);
+    if (!had && !ctx.event.parameters) g.isGlobal = true; // buses and VCAs are not part of an event
+    var a = dests(h, 'automators').filter(function (x) { return x.nameOfPropertyBeingAutomated === key; })[0] || h.addAutomator(key);
     var c = dests(a, 'automationCurves').filter(function (x) { return x.parameter && x.parameter.id === g.id; })[0];
     if (!c) {
       c = a.addAutomationCurve(g); ctx.count++;
@@ -333,11 +418,14 @@
     menu: function (job) {
       var X = job.type, all = concrete(), inside = [], set = [], links = [], hosts = [X], i;
       if (X === '') return { inside: all.filter(function (t) { return M[t].relationships.folder && M[t].properties.name !== undefined || fits(t, 'MixerStrip') && M[t].relationships.output || t === 'MixerVCA'; }), set: [], links: [] };
+      if (X === 'ParameterProxy') hosts.push('ParameterPreset'); // settings of a parameter live on its preset
       for (i = 0; i < hosts.length; i++) for (var r in M[hosts[i]].relationships) { // parts that every object of this type has
         var d = M[hosts[i]].relationships[r];
-        if (!one(d) || /^ui/.test(r) || hosts.indexOf(d.destinationType) >= 0 || !M[d.destinationType] || M[d.destinationType].isAbstract) continue;
-        var back = M[d.destinationType].relationships;
-        for (var q in back) if (one(back[q]) && fits(hosts[i], back[q].destinationType) && String(d.isRequired) === 'true') { hosts.push(d.destinationType); break; }
+        var part = d.destinationType;
+        if (!one(d) || /^ui/.test(r) || !M[part] || M[part].isAbstract || String(d.isRequired) !== 'true' || chosenByName(part) && !holds(hosts[i], part)) continue;
+        if (hosts.some(function (h) { return fits(h, part) || fits(part, h); })) continue; // the way back up, not a part
+        var back = M[part].relationships;
+        for (var q in back) if (one(back[q]) && !/^ui/.test(q) && fits(hosts[i], back[q].destinationType)) { hosts.push(part); break; }
       }
       hosts.slice().forEach(function (h) {
         var R = M[h].relationships;
@@ -347,13 +435,24 @@
         for (var r in M[h].relationships) {
           var d = M[h].relationships[r]; if (/^ui/.test(r)) continue;
           if (!one(d)) all.forEach(function (t) {
-            if (inside.indexOf(t) >= 0 || !fits(t, d.destinationType)) return;
-            for (var q in M[t].relationships) { var b = M[t].relationships[q]; if (one(b) && String(b.isRequired) !== 'false' && fits(h, b.destinationType)) { inside.push(t); return; } }
+            if (inside.indexOf(t) >= 0 || !fits(t, d.destinationType) || chosenByName(t)) return; // named things are rows of their own
+            for (var q in M[t].relationships) {
+              if (M[t].relationships.audioTrack && !/^(audioTrack|owner|scattererOwner)$/.test(q)) continue; // instruments sit on tracks or in each other
+               var b = M[t].relationships[q]; if (one(b) && String(b.isRequired) !== 'false' && fits(h, b.destinationType)) { inside.push(t); return; } }
           });
-          links.push([r, d.destinationType, h]);
+          if (!/^(folder|items|references|parentTrack|commandSounds|proxies|proxiedProperties|snapshotProperties|selector|eventSelector|selectables|masters|event|input)$/.test(r) && all.some(function (t) { return fits(t, d.destinationType) && (chosenByName(t) || t === 'ParameterProxy' || t === 'AudioFile' && one(d) || M[t].properties.name !== undefined && fits(t, 'TransitionDestination')); }) && !fits(h, d.destinationType) && !(aim(h) && aim(h).r === r) && !holds(h, d.destinationType) && !links.some(function (x) { return x[0] === r; })) links.push([r, d.destinationType]);
         }
-        for (var p in M[h].properties) if (!/^ui/.test(p) && !set.some(function (x) { return x[0] === p; })) set.push([p, M[h].properties[p].dataType, M[h].properties[p].defaultValue, h]);
+        for (var p in M[h].properties) if (!/^ui/.test(p) && !set.some(function (x) { return x[0] === p; })) set.push([p, M[h].properties[p].dataType, String(M[h].properties[p].defaultValue), fits(h, 'AutomatableObject') && /Double|Float/.test(M[h].properties[p].dataType) && !/^(start|length|position|derived)/.test(p)]);
       });
+      if (X === 'ParameterProxy' || X === 'ParameterPreset') {
+        inside = inside.filter(function (t) { return !M[t].relationships.preset && !M[t].relationships.parameter && !M[t].properties.nameOfPropertyBeingModulated; });
+        set.forEach(function (s) { s[3] = false; });
+      }
+      if (fits(X, 'MixerStrip') && studio.version.productVersion === 2 && studio.version.majorVersion < 4) inside = inside.filter(function (t) { return t !== 'ProxyEffect'; }); // preset effects on buses came with 2.04
+      if (fits(X, 'Snapshot')) { // the model says a snapshot can hold tracks and instruments, but FMOD Studio crashes on them
+        inside = inside.filter(function (t) { return !M[t].relationships.audioTrack && !M[t].relationships.modules; });
+        links = links.filter(function (l) { return l[0] !== 'banks'; });
+      }
       return { inside: inside, set: set, links: links };
     },
     // What REAPER needs to know about each type to sort rows, markers and files
@@ -364,8 +463,11 @@
         if (R.markerTrack && String(R.markerTrack.isRequired) === 'true') f.logic = M[t].properties.length ? 'region' : 'marker';
         if (R.audioTrack) f.inst = true;
         if (R.sounds || R.sound) f.files = 'many'; else if (R.audioFile) f.files = 'one';
+        if (f.inst && !f.files) for (var r in R) if (one(R[r]) && r !== 'customBindings' && fits('AudioFile', R[r].destinationType)) f.files = 'asks'; // Programmer Instrument: stands for the files, but holds none
         if (R.modules && R.mixerGroup) f.track = true;
         if (R.folder && M[t].properties.name !== undefined || fits(t, 'MixerStrip')) f.root = true;
+        if (aim(t)) f.aims = aim(t).to;
+        if (M[t].properties.nameOfPropertyBeingModulated) f.moves = true;
         for (var k in f) { out[t] = f; break; }
       });
       return out;
@@ -374,7 +476,8 @@
 
     // Dry run: which events are new, which exist, what is missing. Changes nothing.
     look: function (job) {
-      check(job); var res = { events: {}, problems: [], shared: [] };
+      check(job); var res = { events: {}, problems: [], shared: [] }, coming = {};
+      (function go(l) { l.forEach(function (x) { if (x.n && !(M[x.t] && aim(x.t))) { coming[x.n] = 1; coming[split(x.n).name] = 1; } go(x['in'] || []); }); })(job.nodes); // names that rows are about to make
       job.nodes.forEach(function (n) {
         var known = job.mem[n.k], o = known && alive(known.id), hits = o ? [o] : M[n.t] ? byName(n.t, n.n) : [];
         res.events[n.k] = { state: hits.length > 1 ? 'ask' : hits.length ? 'old' : 'new', path: hits.length === 1 ? pathOf(hits[0]) : split(n.n).path.concat(split(n.n).name).join('/'), first: hits.length > 1 ? pathOf(hits[0]) : undefined };
@@ -385,8 +488,9 @@
           });
           (x.set || []).forEach(function (s) {
             if (!s.link || String(s.v).toLowerCase() === 'timeline' || fits('ParameterProxy', s.link)) return;
-            if (!linkTarget(s.link, s.v)) { var m = 'FMOD has no ' + s.l + ' called "' + s.v + '"'; if (res.problems.indexOf(m) < 0) res.problems.push(m); }
+            if (!coming[s.v] && !linkTarget(s.link, s.v, hits[0])) { var m = 'FMOD has no ' + s.l + ' called "' + s.v + '"'; if (res.problems.indexOf(m) < 0) res.problems.push(m); }
           });
+          if (x !== n && M[x.t] && aim(x.t) && aim(x.t).to !== 'Plugin' && !coming[x.n] && !linkTarget(aim(x.t).to, x.n, hits[0])) { var q = 'FMOD has nothing called "' + x.n + '" for ' + (x.l || x.t); if (res.problems.indexOf(q) < 0) res.problems.push(q); }
           (x['in'] || []).forEach(go);
         })(n);
       });
@@ -394,10 +498,10 @@
     },
 
     build: function (job) {
-      check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, count: 0 };
+      check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, count: 0 }, shared = {};
       job.nodes.forEach(function (n) {
-        var ctx = { mem: job.mem, out: {}, made: res.made, byHand: [], gone: [], problems: [], used: {}, count: 0, fresh: false, event: null };
-        try { visit(ctx, n, []); } catch (e) { ctx.problems.push((n.n || n.t) + ': ' + (e.message || e)); }
+        var ctx = { mem: job.mem, out: {}, made: res.made, byHand: [], gone: [], problems: [], used: {}, count: 0, fresh: false, event: null, later: [], late: false, job: shared };
+        try { visit(ctx, n, []); ctx.late = true; while (ctx.later.length) ctx.later.shift()(); } catch (e) { ctx.problems.push((n.n || n.t) + ': ' + (e.message || e)); }
         for (var k in ctx.out) res.mem[k] = ctx.out[k];
         res.count += ctx.count; res.problems = res.problems.concat(ctx.problems);
         if (ctx.byHand.length) res.byHand[n.n] = ctx.byHand; if (ctx.gone.length) res.gone[n.n] = ctx.gone;

@@ -1,0 +1,95 @@
+-- FMOD's own words for things its scripting API spells differently. This is only spelling:
+-- anything that is not in here still works, and shows FMOD's internal name with spaces.
+local W = {}
+
+W.types = {
+  GroupTrack = "Audio Track", ReturnTrack = "Return Track", NamedMarker = "Destination Marker", LoopRegion = "Loop Region", ParameterProxy = "Parameter",
+  ParameterCondition = "Parameter Condition", EventCondition = "Event Condition", SoundScatterer = "Scatterer Instrument", SnapshotModule = "Snapshot Instrument",
+  PluginSound = "Plug-in Instrument", AudioTableSound = "Audio Table Instrument", MixerGroup = "Group Bus", MixerReturn = "Return Bus", MixerVCA = "VCA",
+  MixerSend = "Send", ParameterPreset = "Parameter", ThreeEQEffect = "3-EQ", ParamEqEffect = "Parametric EQ", MultibandEqEffect = "Multiband EQ", SFXReverbEffect = "Reverb",
+  ITEchoEffect = "IT Echo", PluginEffect = "Plug-in Effect", ProxyEffect = "Preset Effect", LFOModulator = "LFO", ADSRModulator = "AHDSR", RandomizerModulator = "Random", AutopitchModulator = "Autopitch",
+}
+W.settings = {
+  start = "Position", maxVoices = "Max Instances", voiceStealing = "Stealing", triggerCooldown = "Cooldown", isPersistent = "Persistent", maximumDistance = "Max Distance",
+  minimumDistance = "Min Distance", dopplerEnabled = "Doppler", dopplerScale = "Doppler Scale", snapshotIntensity = "Intensity", triggerProbability = "Probability",
+  triggerProbabilityEnabled = "Probability On", playlistMode = "Playlist Selection Mode", looping = "Loop", isAsync = "Async", isCutoff = "Cut", quantizationInterval = "Quantization Interval",
+  minimumTimeDelay = "Min Delay Interval", maximumTimeDelay = "Max Delay Interval", initialValue = "Initial Value", isGlobal = "Global", isReadOnly = "Read-only", isHeld = "Hold Value",
+  enumerationLabels = "Labels", velocity = "Seek Speed", parameterType = "Parameter Type",
+  lowGain = "Low", midGain = "Mid", highGain = "High",
+}
+W.links = { audioFile = "Audio File", placeholder = "Placeholder Asset", referenceableData = "Impulse Response", commandTarget = "Command Target", mixerReturn = "Return Bus", banks = "Bank", output = "Output Bus", parameter = "Parameter Sheet", tags = "Tag", preset = "Preset" }
+
+-- FMOD keeps these in the same list, but they belong to its own window or to profiling
+W.hidden = { "^Profiler", "^Sandbox", "^Transition%a+Sound$", "^Transition%a+Curve$", "EffectChain$", "^ControlSurface", "^SnapshotProperty$", "^SnapshotTrack$", "^ActionSheet$", "^Automat", "FadeCurve", "^Playlist", "^PlayPercentage$", "^FadeCurve$", "^MixerBusFader$", "^MixerBusPanner$", "^MasterTrack$", "^Platform$", "^UserProperty$", "Folder$",
+  "^EventMixer", "^MixerInput$", "^MixerMaster$", "^SnapshotList$", "^Timeline$", "^MarkerTrack$", "^ParameterProperty$", "^AudioTable$", "^EffectPreset$", "^MixerPort$" }
+W.hidden_settings = { "^ui", "^derived", "^isDefault$", "^cursorPosition$", "^name$", "^color$", "^note$", "^timelocked", "^offsetSource$", "^isExposed", "^streaming$", "^nameOfPropertyBeingModulated$", "^isProxyEnabled$" }
+
+-- Shown first under + Add. Everything else is one search away.
+W.first = {
+  Event = { "GroupTrack", "MultiSound", "NamedMarker", "LoopRegion", "ParameterProxy", "set:start", "link:banks", "link:output" },
+  track = { "set:start", "auto:volume", "set:volume", "MultiSound", "SoundScatterer", "ProgrammerSound", "ThreeEQEffect", "MixerSend" },
+  inst = { "set:start", "link:parameter", "set:volume", "set:pitch", "ParameterCondition", "auto:volume", "set:playlistMode", "set:looping" },
+  logic = { "ParameterCondition", "set:triggerProbability", "set:quantizationInterval", "set:position" },
+  other = { "set:volume", "set:maximum", "set:minimum", "set:initialValue" },
+}
+
+-- What a new row starts with
+W.start = {
+  Event = "$region", Snapshot = "$region", GroupTrack = "$track", NamedMarker = "$marker", LoopRegion = "$region", TransitionRegion = "$region", TempoMarker = "$tempo",
+  ["set:start"] = "$position", ["auto:volume"] = "$track_Volume", only = "*",
+  EventSound = "", SnapshotModule = "", MixerSend = "", ProxyEffect = "", PluginEffect = "", PluginSound = "", ParameterProxy = "", ParameterCondition = "",
+  LFOModulator = "Volume", ADSRModulator = "Volume", RandomizerModulator = "Pitch", AutopitchModulator = "Pitch", SeekModulator = "Volume", SidechainModulator = "Volume", SpectralSidechainModulator = "Volume",
+}
+
+local function spaced(s)
+  s = s:gsub("(%l)(%u)", "%1 %2"):gsub("(%u)(%u%l)", "%1 %2")
+  return s:sub(1, 1):upper() .. s:sub(2)
+end
+
+local function hidden(list, s) for _, p in ipairs(list) do if s:find(p) then return true end end return false end
+
+function W.type(t)
+  if W.types[t] then return W.types[t] end
+  local a = t:match("^(.+)Sound$") if a then return spaced(a) .. " Instrument" end
+  a = t:match("^(.+)Effect$") or t:match("^(.+)Modulator$")
+  return spaced(a or t)
+end
+function W.setting(k) return W.settings[k] or spaced(k) end
+function W.key(name) -- the other way around: "Probability" is triggerProbability
+  for k, n in pairs(W.settings) do if n:lower() == name:lower() then return k end end
+  return name
+end
+
+function W.name(t)
+  local kind, key = t:match("^(%a+):(.+)$")
+  if t == "only" then return "Only files named" end
+  if kind == "set" then return W.setting(key) end
+  if kind == "link" then return W.links[key] or spaced(key) end
+  if kind == "auto" then return W.setting(key) .. " Automation" end
+  return W.type(t)
+end
+
+-- The + Add list for one kind of row, from what FMOD said (see menu() in fmod.js)
+function W.menu(type, kind, menu)
+  local all, seen = {}, {}
+  local function add(t, to)
+    local n = W.name(t)
+    if not seen[n] then seen[n] = true all[#all + 1] = { t = t, n = n, to = to } end
+  end
+  for _, t in ipairs(menu.inside or {}) do if not hidden(W.hidden, t) then add(t) end end
+  for _, l in ipairs(menu.links or {}) do add("link:" .. l[1], l[2]) end
+  for _, s in ipairs(menu.set or {}) do if not hidden(W.hidden_settings, s[1]) then add("set:" .. s[1]) end end
+  if type == "Event" or kind == "track" then add("set:start") end
+  if type ~= "" and kind ~= "logic" then add("only") end
+  for _, s in ipairs(menu.set or {}) do if s[4] == true and not hidden(W.hidden_settings, s[1]) then add("auto:" .. s[1]) end end
+  local rank = {}
+  for i, t in ipairs(W.first[type] or W.first[kind] or W.first.other) do rank[t] = i end
+  table.sort(all, function(a, b)
+    local x, y = rank[a.t] or 99, rank[b.t] or 99
+    if x ~= y then return x < y end
+    return a.n < b.n
+  end)
+  return all
+end
+
+return W

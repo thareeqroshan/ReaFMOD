@@ -19,8 +19,10 @@ def setup():
     """Isolated REAPER config: reuse the user's plugin cache so nothing is rescanned."""
     cfg=LAB/'reaper/cfg'; R=pathlib.Path(os.environ['APPDATA'])/'REAPER'
     (LAB/'out').mkdir(exist_ok=True)
-    if cfg.exists(): return
-    (cfg/'UserPlugins').mkdir(parents=True)
+    api='Scripts/ReaTeam Extensions/API/imgui.lua'; (cfg/api).parent.mkdir(parents=True,exist_ok=True)
+    if (R/api).exists(): shutil.copy2(R/api,cfg/api)
+    if (cfg/'reaper.ini').exists(): return
+    (cfg/'UserPlugins').mkdir(parents=True,exist_ok=True)
     for n in ('reaper-vstplugins64.ini','reaper-clap-win64.ini'):
         if (R/n).exists(): shutil.copy2(R/n,cfg/n)
     for n in ('reaper_imgui-x64.dll','reaper_js_ReaScriptAPI64.dll','reaper_sws-x64.dll'):

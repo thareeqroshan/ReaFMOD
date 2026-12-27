@@ -6,6 +6,18 @@ def listening(port=3663, host='127.0.0.1', t=0.3):
     try:
         with socket.create_connection((host,port),t): return True
     except OSError: return False
+def children():
+    """[(pid, parent pid, exe name)] of everything that runs"""
+    import ctypes as C, ctypes.wintypes as W
+    k=C.WinDLL('kernel32'); k.CreateToolhelp32Snapshot.restype=W.HANDLE
+    class E(C.Structure): _fields_=[('size',W.DWORD),('u',W.DWORD),('pid',W.DWORD),('heap',C.c_size_t),('mod',W.DWORD),('threads',W.DWORD),('parent',W.DWORD),('pri',C.c_long),('flags',W.DWORD),('exe',W.WCHAR*260)]
+    h=W.HANDLE(k.CreateToolhelp32Snapshot(2,0)); e=E(C.sizeof(E)); out=[]; go=k.Process32FirstW(h,C.byref(e))
+    while go: out.append((e.pid,e.parent,e.exe)); go=k.Process32NextW(h,C.byref(e))
+    k.CloseHandle(h); return out
+def no_crash_reports(pid):
+    """FMOD uploads crash reports by itself. A test must not send anything, so its crash handler is stopped."""
+    for p,parent,exe in children():
+        if parent==pid and 'crashpad' in exe.lower(): subprocess.run(['taskkill','/F','/PID',str(p)],capture_output=True)
 def launch(version, project=None, port_wait=60, extra=()):
     exe=ROOT+version+r"\FMOD Studio.exe"
     log=LAB/'out'/('log-'+version); log.mkdir(parents=True,exist_ok=True)
@@ -16,7 +28,8 @@ def launch(version, project=None, port_wait=60, extra=()):
     t0=time.time()
     while time.time()-t0<port_wait:
         if p.poll() is not None: return p,None
-        if owner_ok(p.pid): return p,time.time()-t0
+        no_crash_reports(p.pid)
+        if owner_ok(p.pid): no_crash_reports(p.pid); return p,time.time()-t0
         time.sleep(.25)
     return p,None
 def owner_ok(pid):

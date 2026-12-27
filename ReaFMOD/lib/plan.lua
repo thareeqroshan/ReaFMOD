@@ -6,6 +6,7 @@
 --
 -- Three rules cover everything: a wildcard splits, the same name joins, and a row only sees what it can use
 -- (Destination Marker sees markers, Loop Region sees regions, everything else sees the rendered files).
+local words = require "words"
 local P = {}
 
 -- These belong to the instrument, even when the row was added to a track or an event
@@ -62,7 +63,7 @@ function P.build(rows, session, types)
       entry.v = min(files, function(f) return f.sound and f.offset + f.sound end)
       if session.trims_start then problem("REAPER's render settings trim leading silence, so $position cannot know the timing.") end
       for _, f in ipairs(files) do if not f.wav then problem("$position needs WAV files.") break end end
-      if not entry.v then entry.v, entry.pending = min(files, function(f) return f.offset end) or 0, true end
+      if not entry.v then entry.v, entry.pending = min(files, function(f) return f.offset + (f.guess or 0) end) or 0, true end
     elseif v == "$start" and key == "start" then entry.v = (min(files, function(f) return f.start end) or ev.from) - ev.from
     elseif v == "$length" then
       entry.v = 0
@@ -73,47 +74,63 @@ function P.build(rows, session, types)
     node.set[#node.set + 1] = entry
   end
 
+  -- An Event Instrument, a Send or a Plug-in has to name what it plays or feeds
+  local function unnamed(c)
+    if not kind(c.t).aims or c.v:gsub("%s", "") ~= "" then return false end
+    problem((c.n or c.t) .. " is empty. Choose what it uses with ▾.")
+    return true
+  end
+
   local function own(row, files) -- "Only files named"
     for _, c in ipairs(row.rows or {}) do if c.t == "only" and c.v ~= "" then
       local ok, keep = matcher(c.v), {}
       for _, f in ipairs(files) do if ok(f) then keep[#keep + 1] = f end end
-      c.count = #keep files = keep
+      c.count = (c.count or 0) + #keep files = keep
     end end
     return files
   end
 
-  local children
+  local children, fill
 
-  local function instrument(row, t, name, files, key, extra, ev)
+  local function instrument(row, t, name, files, key, extra, ev, inside)
     local k, node = kind(t), { k = key, t = t, l = row and row.n, n = name, auto = not row or nil, set = {}, ["in"] = {}, rows = row }
-    if k.files then
+    local inner, takes = {}, false -- instruments inside this one. If they take files, the files are theirs
+    for _, c in ipairs(row and row.rows or {}) do if kind(c.t).inst then inner[#inner + 1] = c takes = takes or kind(c.t).files ~= nil end end
+    if (k.files == "one" or k.files == "many") and not takes then
       node.files = {}
       for _, f in ipairs(files) do node.files[#node.files + 1] = { k = key .. "|" .. f.src, f = f.file, src = f } end
     end
     for _, x in ipairs(extra) do setting(node, x, files, ev) end
     if row then children(node, row, files, ev) end
-    local has, sheet, longest = {}, false, 0
+    if #inner > 0 then fill(node, inner, files, key, {}, ev, true) end
+    local has, longest = {}, 0
     for _, s in ipairs(node.set) do has[s.k] = true end
-    if k.files and not has.parameter then
-      if not has.length then for _, f in ipairs(files) do longest = math.max(longest, f.length or 0) end if longest > 0 then node.set[#node.set + 1] = { k = "length", v = longest, auto = true, l = "Length" } end end
+    if not has.parameter and not inside then
+      if not has.length then
+        for _, f in ipairs(files) do longest = math.max(longest, f.length or 0) end
+        if longest == 0 and not k.files then longest = ev.to < math.huge and ev.to - ev.from or 1 end
+        if longest > 0 then node.set[#node.set + 1] = { k = "length", v = longest, auto = true, l = "Length" } end
+      end
       if not has.start then node.set[#node.set + 1] = { k = "start", v = 0, auto = true, l = "Position" } end
     end
     return node
   end
 
   -- Instruments of one track. Without an instrument row: one sound is a Single Instrument, several are a Multi Instrument.
-  local function fill(node, rows_in, files, key, extra, ev)
-    local any = false
+  -- inside: these sit in another instrument, which has the timing
+  -- alone: add only what the rows say, because the files have a place already
+  function fill(node, rows_in, files, key, extra, ev, inside, alone)
+    local any = inside or alone
     for _, c in ipairs(rows_in) do if kind(c.t).inst then
-      any = true
-      local mine = own(c, files)
+      any = any or kind(c.t).files ~= nil -- an Event or Snapshot Instrument plays next to the files, it does not replace them
+      local mine = unnamed(c) and {} or own(c, files)
       if kind(c.t).files == "one" then
-        for _, f in ipairs(mine) do node["in"][#node["in"] + 1] = instrument(c, c.t, f.w[c.v] or c.v, { f }, key .. "/" .. c.id .. ":" .. f.src, extra, ev) end
-        c.count = #mine
+        for _, f in ipairs(mine) do node["in"][#node["in"] + 1] = instrument(c, c.t, f.w[c.v] or c.v, { f }, key .. "/" .. c.id .. ":" .. f.src, extra, ev, inside) end
+        c.count = (c.count or 0) + #mine
       else
-        local g = group(c, mine)
-        for _, x in ipairs(g) do node["in"][#node["in"] + 1] = instrument(c, c.t, x.name, x.files, key .. "/" .. c.id .. ":" .. x.name, extra, ev) end
-        c.count = #g
+        local g = unnamed(c) and {} or group(c, mine)
+        for _, x in ipairs(g) do node["in"][#node["in"] + 1] = instrument(c, c.t, x.name, x.files, key .. "/" .. c.id .. ":" .. x.name, extra, ev, inside) end
+        c.count = (c.count or 0) + #g
       end
     end end
     if any or #files == 0 then return end
@@ -159,12 +176,12 @@ function P.build(rows, session, types)
             for i = #c.set, 1, -1 do if c.set[i].auto and c.set[i].k == key2 then table.remove(c.set, i) end end
             c.set[#c.set + 1] = { k = key2, v = text(x.v), l = x.n, link = x.to }
           else c["in"][#c["in"] + 1] = { k = c.k .. "/" .. x.id, t = x.t, l = x.n, n = text(x.v), set = {}, ["in"] = {}, rows = x } end
-          x.count = n
+          x.count = (x.count or 0) + 1
         end
         node["in"][#node["in"] + 1] = c
       end
     end
-    row.count = n
+    row.count = (row.count or 0) + n
   end
 
   function children(node, row, files, ev, extra)
@@ -175,10 +192,10 @@ function P.build(rows, session, types)
       elseif c.t:match("^set:") or c.t:match("^link:") then setting(node, c, files, ev)
       elseif k.logic then logic(node, c, node.k, ev)
       else
-        local g = group(c, own(c, files))
-        c.count = #g
+        local g = unnamed(c) and {} or group(c, own(c, files))
+        c.count = (c.count or 0) + #g
         for _, x in ipairs(g) do
-          local n = { k = node.k .. "/" .. c.id .. ":" .. x.name, t = c.t, l = c.n, n = x.name, set = {}, ["in"] = {}, rows = c }
+          local n = { k = node.k .. "/" .. c.id .. ":" .. x.name, t = c.t, l = c.n, n = k.moves and words.key(x.name) or x.name, set = {}, ["in"] = {}, rows = c }
           node["in"][#node["in"] + 1] = n
           if not c.t:match("^auto:") then children(n, c, x.files, ev) end
         end
@@ -204,7 +221,7 @@ function P.build(rows, session, types)
       children(node, row, x.files, ev, row.t ~= "ParameterPreset" and extra or nil)
       for _, c in ipairs(tracks) do
         local gt = group(c, own(c, x.files))
-        c.count = math.max(c.count or 0, #gt)
+        c.count = (c.count or 0) + #gt
         for _, y in ipairs(gt) do
           local tn = { k = node.k .. "/" .. c.id .. ":" .. y.name, t = c.t, l = c.n, n = y.name, set = {}, ["in"] = {}, rows = c }
           local more = { table.unpack(extra) }
@@ -215,7 +232,7 @@ function P.build(rows, session, types)
       end
       if #loose > 0 or (#tracks == 0 and #x.files > 0 and row.t == "Event") then
         local tn = { k = node.k .. "/track", t = "GroupTrack", n = "Audio 1", auto = true, set = {}, ["in"] = {} }
-        fill(tn, loose, x.files, tn.k, extra, ev)
+        fill(tn, loose, x.files, tn.k, extra, ev, false, #tracks > 0)
         node["in"][#node["in"] + 1] = tn
       end
       nodes[#nodes + 1] = node
@@ -230,7 +247,7 @@ function P.pack(nodes)
   local out = {}
   for i, n in ipairs(nodes) do
     local c = { k = n.k, t = n.t, l = n.l, n = n.n, auto = n.auto }
-    if n.files then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, f = f.f } end end
+    if n.files and #n.files > 0 then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, f = f.f } end end
     if #n.set > 0 then c.set = {} for j, s in ipairs(n.set) do c.set[j] = { k = s.k, v = s.v, l = s.l, link = s.link, auto = s.auto } end end
     if #n["in"] > 0 then c["in"] = P.pack(n["in"]) end
     out[i] = c

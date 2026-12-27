@@ -71,6 +71,13 @@ local function types()
   return basic
 end
 
+local function hello()
+  local f = bridge.call("hello")
+  f.unsaved = (f.project or "") == "" or nil
+  f.name = (f.project or ""):match("([^/\\]*)%.fspro$") or "Unsaved project"
+  C.fmod = f
+end
+
 local menus = {}
 function C.menu(t) return menus[t] end
 function C.ask_menu(t) if not menus[t] and not C.busy then C.run(function() menus[t] = bridge.call("menu", { type = t }) end, true) end end
@@ -113,6 +120,7 @@ function C.update()
     last_read = now
     local f = session.fingerprint()
     if f ~= fingerprint then
+      if fingerprint and not C.busy then C.status = nil end -- something changed in REAPER, so the last message is old
       fingerprint, looked = f, false
       local ok, err = pcall(replan)
       if not ok then C.status = { bad = true, text = tostring(err) } end
@@ -124,9 +132,7 @@ function C.update()
     C.asked = now
     C.run(function()
       local was = C.fmod and C.fmod.project
-      C.fmod = bridge.call("hello")
-      if not C.fmod.project or C.fmod.project == "" then C.fmod.unsaved = true end
-      C.fmod.name = (C.fmod.project or ""):match("([^/\\]*)%.fspro$") or "Unsaved project"
+      hello()
       if was ~= C.fmod.project then menus, names, looked = {}, {}, false end
       if not C.known_types then
         C.types = bridge.call("types") C.known_types = true fingerprint = nil
@@ -135,7 +141,7 @@ function C.update()
     end, true)
   elseif not looked and fingerprint and not C.fmod.unsaved then
     looked = true
-    C.run(function() C.look = bridge.call("look", { project = C.fmod.project, nodes = plan.pack(C.nodes), mem = (memory()) }) end, true)
+    C.run(function() C.look = bridge.call("look", { project = C.fmod.project, nodes = #C.nodes > 0 and plan.pack(C.nodes) or json.empty_array, mem = (memory()) }) end, true)
   end
 end
 
@@ -177,7 +183,7 @@ local function render_files(s)
   for i = #s.files, 1, -1 do if not s.files[i].data then table.remove(s.files, i) end end
 end
 
-local function each_node(nodes, fn) for _, n in ipairs(nodes) do fn(n) each_node(n["in"], fn) end end
+local function each_node(nodes, fn) for _, n in ipairs(nodes) do fn(n) each_node(n["in"] or {}, fn) end end
 
 local function measure(s)
   for _, f in ipairs(s.files) do
@@ -258,8 +264,8 @@ function C.render(done)
   if thread then C.after = function() C.render(done) end return true end -- a quick background question to FMOD comes first
   return C.run(function()
     C.progress = "Rendering" coroutine.yield() coroutine.yield()
-    C.fmod = bridge.call("hello") -- the project may have changed since the last look
-    if (C.fmod.project or "") == "" then error("Save the FMOD project first.", 0) end
+    hello() -- the project may have changed since the last look
+    if C.fmod.unsaved then error("Save the FMOD project first.", 0) end
     replan()
     local s = C.session
     if #s.files > 0 then
@@ -272,7 +278,13 @@ function C.render(done)
     C.nodes = nodes
     local written = #s.files > 0 and place_files(s) or 0
     local total = { made = {}, byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, written = written, files = #s.files }
-    local pack = plan.pack(nodes)
+    local pack, last = {}, {}
+    for _, n in ipairs(plan.pack(nodes)) do -- events that play other events come last, so those exist by then
+      local uses = false
+      each_node({ n }, function(x) uses = uses or (types()[x.t] or {}).aims == "Event" end)
+      if uses then last[#last + 1] = n else pack[#pack + 1] = n end
+    end
+    table.move(last, 1, #last, #pack + 1, pack)
     for i = 1, #pack, 5 do -- a few events at a time, so FMOD's window does not freeze
       C.progress = ("Event %d of %d"):format(i, #pack)
       local part = { table.unpack(pack, i, math.min(i + 4, #pack)) }

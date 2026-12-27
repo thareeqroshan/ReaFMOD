@@ -14,8 +14,10 @@ def desk():
         if not _desk: raise C.WinError(C.get_last_error())
     return _desk
 class Reaper:
-    def __init__(s,*args,cfg=LAB/'reaper/cfg/reaper.ini'):
-        desk(); si=SI(); si.cb=C.sizeof(SI); si.desk='WinSta0\\reafmodlab'; pi=PI()
+    def __init__(s,*args,cfg=LAB/'reaper/cfg/reaper.ini',visible=False):
+        si=SI(); si.cb=C.sizeof(SI); pi=PI()
+        if visible: si.flags,si.show=1,7 # on the real desktop, minimised and without taking focus: only there can the window be drawn
+        else: desk(); si.desk='WinSta0\\reafmodlab'
         cmd='"%s" -cfgfile "%s" -newinst -nosplash -ignoreerrors %s'%(EXE,cfg,' '.join('"%s"'%a for a in args))
         if not k.CreateProcessW(None,C.create_unicode_buffer(cmd),None,None,False,0,None,None,C.byref(si),C.byref(pi)): raise C.WinError(C.get_last_error())
         s.h,s.pid=pi.p,pi.pid
@@ -34,6 +36,13 @@ class Reaper:
                 out.append((b.value,txt(h),[x for x in kids if x][:8]))
             return True
         u.EnumDesktopWindows(desk(),T(cb),0); return out
+    def titles(s):
+        out=[]; T=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
+        def cb(h,_):
+            p=W.DWORD(); u.GetWindowThreadProcessId(h,C.byref(p)); b=C.create_unicode_buffer(300); u.GetWindowTextW(h,b,300); r=W.RECT(); u.GetWindowRect(h,C.byref(r))
+            if p.value==s.pid and u.IsWindowVisible(h): out.append((b.value,r.left,r.top,r.right-r.left,r.bottom-r.top))
+            return True
+        u.EnumWindows(T(cb),0); return out
     def wait_file(s,path,timeout=30):
         t=time.time(); path=pathlib.Path(path)
         while time.time()-t<timeout:
@@ -41,6 +50,28 @@ class Reaper:
             if not s.running(): return 'REAPER exited early'
             time.sleep(.1)
         return 'TIMEOUT windows=%r'%s.windows()
+def capture(pid,title,path):
+    """Picture of a window, also when it is off-screen. Needs the real desktop."""
+    import struct, zlib
+    g=C.WinDLL('gdi32'); found=[]; T=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
+    def cb(h,_):
+        p=W.DWORD(); u.GetWindowThreadProcessId(h,C.byref(p)); b=C.create_unicode_buffer(300); u.GetWindowTextW(h,b,300)
+        if p.value==pid and u.IsWindowVisible(h) and (b.value.startswith(title) if title else b.value==''): found.append(h)
+        return True
+    u.EnumWindows(T(cb),0)
+    if not found: return None
+    h=found[0]; r=W.RECT(); u.GetClientRect(h,C.byref(r)); w,t=r.right,r.bottom
+    u.GetDC.restype=g.CreateCompatibleDC.restype=g.CreateCompatibleBitmap.restype=g.SelectObject.restype=C.c_void_p
+    dc=C.c_void_p(u.GetDC(None)); m=C.c_void_p(g.CreateCompatibleDC(dc)); bm=C.c_void_p(g.CreateCompatibleBitmap(dc,w,t)); g.SelectObject(m,bm); u.PrintWindow(h,m,3)
+    class BI(C.Structure): _fields_=[('s',W.DWORD),('w',W.LONG),('h',W.LONG),('p',W.WORD),('b',W.WORD),('c',W.DWORD),('i',W.DWORD),('x',W.LONG),('y',W.LONG),('u',W.DWORD),('m',W.DWORD)]
+    bi=BI(40,w,-t,1,32,0,0,0,0,0,0); buf=C.create_string_buffer(w*t*4); g.GetDIBits(m,bm,0,t,buf,C.byref(bi),0); g.DeleteObject(bm); g.DeleteDC(m); u.ReleaseDC(None,dc)
+    b=buf.raw; px=bytearray(w*t*3); px[0::3],px[1::3],px[2::3]=b[2::4],b[1::4],b[0::4]
+    part=lambda n,x: struct.pack('>I',len(x))+n+x+struct.pack('>I',zlib.crc32(n+x))
+    pathlib.Path(path).write_bytes(b'\x89PNG\r\n\x1a\n'+part(b'IHDR',struct.pack('>IIBBBBB',w,t,8,2,0,0,0))+part(b'IDAT',zlib.compress(b''.join(b'\0'+px[i*w*3:(i+1)*w*3] for i in range(t))))+part(b'IEND',b'')); return w,t
+def idle():
+    """Seconds since someone last used the PC."""
+    class L(C.Structure): _fields_=[('s',W.UINT),('t',W.DWORD)]
+    x=L(C.sizeof(L)); u.GetLastInputInfo(C.byref(x)); return ((k.GetTickCount()&0xFFFFFFFF)-x.t&0xFFFFFFFF)/1000
 class StudioGUI(Reaper):
     """Real (qwindows) FMOD Studio on the hidden desktop."""
     def __init__(s,version,project):
