@@ -1,0 +1,65 @@
+// ReaFMOD bridge: carries text between the Lua script and FMOD Studio's Script Server.
+// Lua has no network access in REAPER, EEL2 does. Both sides talk through ExtState.
+//
+// Lua writes:   queued = how many requests exist, q1, q2 ... = their text, alive = changes while the window is open
+// Bridge writes: state = closed | up, session = grows with every connection, pages + rx0, rx1 ... = everything FMOD said
+//
+// FMOD runs every network read as one complete script, so the next request is sent only after the last reply.
+#sec = "ReaFMOD_bridge";
+
+function put(key, n) ( sprintf(#num, "%d", n); SetExtState(#sec, key, #num, 0); );
+
+function hangup() (
+  c > 0 ? tcp_close(c);
+  c = 0; up = 0; waiting = 0; headlen = 0; retry = time_precise() + 1.5;
+  SetExtState(#sec, "state", "closed", 0);
+);
+
+function receive() local(n, i, ch) (
+  n = tcp_recv(c, #r, 16384);
+  n > 0 ? (
+    i = 0;
+    loop(n,
+      ch = str_getchar(#r, i);
+      headlen < 5 ? ( str_setchar(#head, headlen, ch); headlen += 1; );
+      ch == 0 ? (
+        str_setchar(#r, i, 1); // ExtState stops at a zero, so frames end with character 1 on the Lua side
+        !up ? ( up = 1; session += 1; put("session", session); SetExtState(#sec, "state", "up", 0); )
+        : ( (strncmp(#head, "out()", 5) == 0 || strncmp(#head, "error", 5) == 0) ? waiting = 0; );
+        headlen = 0;
+      );
+      i += 1;
+    );
+    sprintf(#k, "rx%d", pages); SetExtState(#sec, #k, #r, 0);
+    pages += 1; put("pages", pages);
+  );
+  n;
+);
+
+function tick() local(n, t, more, queued) (
+  beat += 1; put("beat", beat);
+  GetExtState(#alive, #sec, "alive");
+  strcmp(#alive, #last) == 0 ? idle += 1 : ( idle = 0; strcpy(#last, #alive); );
+  c <= 0 ? (
+    time_precise() > retry ? ( c = tcp_connect("127.0.0.1", 3663, 0); since = time_precise(); c <= 0 ? hangup(); );
+  ) : (
+    t = time_precise(); more = 1;
+    while (more) (
+      GetExtState(#n, #sec, "queued"); queued = 0; match("%d", #n, queued);
+      up && !waiting && sent < queued ? (
+        sent += 1; sprintf(#k, "q%d", sent);
+        GetExtState(#q, #sec, #k); DeleteExtState(#sec, #k, 0);
+        waiting = 1; tcp_send(c, #q) < 0 ? hangup();
+      );
+      n = c > 0 ? receive() : -1;
+      n < 0 && up ? hangup();
+      more = c > 0 && time_precise() - t < 0.012 && (waiting || sent < queued);
+    );
+    c > 0 && !up && time_precise() - since > 1.5 ? hangup(); // FMOD is not there: a pending connection never reports it
+  );
+  idle < 300 ? defer("tick()") : ( c > 0 ? tcp_close(c); SetExtState(#sec, "state", "", 0); SetExtState(#sec, "beat", "", 0); );
+);
+
+c = up = waiting = sent = pages = beat = idle = headlen = session = 0; retry = 0;
+DeleteExtState(#sec, "queued", 0); put("pages", 0); SetExtState(#sec, "state", "closed", 0);
+tick();

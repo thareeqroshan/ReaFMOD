@@ -1,0 +1,10 @@
+# Notes and experiments that mention real projects
+private/
+
+# Output of the tests
+tests/fmod/
+tests/out/
+tests/reaper/cfg/
+tests/reaper/staging/
+tests/reaper/*.cfg
+__pycache__/

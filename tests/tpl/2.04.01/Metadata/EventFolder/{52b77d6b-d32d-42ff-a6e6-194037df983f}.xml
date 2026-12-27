@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.04.00">
+	<object class="MasterEventFolder" id="{52b77d6b-d32d-42ff-a6e6-194037df983f}">
+		<property name="name">
+			<value>Master</value>
+		</property>
+	</object>
+</objects>

@@ -1,0 +1,14 @@
+"""Objects made by ReaFMOD must have the same links as objects made by FMOD's own functions. argv: version"""
+import sys; from fmodlab import *
+v=sys.argv[1]; proj=fresh(v,'Native'); A=proj.parent/'Assets'; wav(A/'a.wav',.5); p,t=launch(v,proj,60); print('=====',v)
+try:
+    c=Client(timeout=30); time.sleep(.5); c.drain(.3); src=(LAB.parent/'ReaFMOD/lib/fmod.js').read_text(encoding='utf-8')
+    rpc(c,"globalThis.__reafmod={buf:{},put:function(k,i,s){(this.buf[k]=this.buf[k]||[])[i]=s;return 'ok'}};'ok'")
+    for i in range(0,len(src),12000): rpc(c,'__reafmod.put("source",%d,%s)'%(i//12000,json.dumps(src[i:i+12000])))
+    print(rpc(c,"(0,eval)(__reafmod.buf.source.join(''))"))
+    job=dict(project=str(proj).replace('\\','/'),mem={},nodes=[dict(k='1',t='Event',n='ours',**{'in':[dict(k='1/t',t='GroupTrack',n='Audio 1',**{'in':[dict(k='1/t/i',t='SingleSound',auto=True,files=[dict(k='1/t/i|a',f='a.wav')],set=[dict(k='length',v=.5,auto=True),dict(k='start',v=0,auto=True)])]}),dict(k='1/m',t='NamedMarker',n='cue',set=[dict(k='position',v=.2,auto=True)]),dict(k='1/l',t='LoopRegion',n='loop',set=[dict(k='position',v=0,auto=True),dict(k='length',v=.5,auto=True)])]})])
+    rpc(c,'__reafmod.put("job",0,%s)'%json.dumps(json.dumps(job))); print(rpc(c,'__reafmod.call("build","job")')[:600])
+    print(rpc(c,r'''(function(){var P=studio.project,M=P.model,e=P.create("Event");e.name="native";var t=e.addGroupTrack("Audio 1"),s=t.addSound(e.timeline,"SingleSound",0,.5);s.audioFile=P.importAudioFile("%s");var mt=e.markerTracks[0];mt.addNamedMarker?mt.addNamedMarker("cue",.2):0;mt.addRegion?mt.addRegion(0,.5,"loop",P.regionLoopMode.Looping):0;
+      function sig(o){var seen={},out=[];(function go(x,path,d){if(!x||seen[x.id]||d>7)return;seen[x.id]=1;out.push(path+" "+x.entity+(x.isValid?"":" INVALID"));var R=M[x.entity].relationships;for(var r in R){if(/^(ui|folder|items|references|profiler|sandbox|tags|masterAssetFolder)/.test(r))continue;var D=x.relationships[r]?x.relationships[r].destinations:[];out.push(path+"."+r+"="+D.map(function(q){return q.entity}).sort().join());D.forEach(function(q,i){if(q.entity!=="AudioFile"&&!/Master(Event|Asset)|Workspace|EncodingSetting|Platform|MixerMaster$/.test(q.entity))go(q,path+"."+r+(D.length>1?i:""),d+1)})}for(var k in M[x.entity].properties)if(!/^ui/.test(k)&&typeof x[k]!=="object"&&k!=="name")out.push(path+":"+k+"="+x[k])})(o,"",0);return out}
+      var a=sig(M.Event.findInstances().filter(function(x){return x.name==="ours"})[0]),b=sig(e),A={},B={};a.forEach(function(x){A[x]=1});b.forEach(function(x){B[x]=1});var d=a.filter(function(x){return !B[x]}).length+b.filter(function(x){return !A[x]}).length;return (d?"DIFFERENT ":"IDENTICAL ")+a.length+" / "+b.length+"\nONLY OURS\n"+a.filter(function(x){return !B[x]}).slice(0,30).join("\n")+"\nONLY NATIVE\n"+b.filter(function(x){return !A[x]}).slice(0,30).join("\n")})()'''%str(A/'a.wav').replace('\\','/')))
+finally: p.kill(); p.wait()
