@@ -211,11 +211,21 @@ local function shift_files(s)
   end end
 end
 
+-- REAPER writes the date into every file, so compare what can be heard. Untouched files stay untouched on disk,
+-- which keeps Perforce and Git quiet.
+local function same_audio(a, b)
+  if a == b then return true end
+  if not a or not b then return false end
+  local x, y = wav.parse(a), wav.parse(b)
+  if not x or not y or x.rate ~= y.rate or x.channels ~= y.channels or x.bits ~= y.bits or x.float ~= y.float then return false end
+  return x.chunks[x.data][2] == y.chunks[y.data][2]
+end
+
 local function place_files(s)
   local root, todo = C.fmod.assets:gsub("\\", "/"):gsub("/$", ""), {}
   for _, f in ipairs(s.files) do
     local path = root .. "/" .. f.file
-    if read_file(path) ~= f.data then
+    if not same_audio(read_file(path), f.data) then
       local test = io.open(path, "rb")
       if test then
         test:close() test = io.open(path, "r+b")

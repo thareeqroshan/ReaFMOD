@@ -132,19 +132,32 @@ function P.build(rows, session, types)
     for _, s in ipairs(order) do node["in"][#node["in"] + 1] = instrument(nil, #at[s] > 1 and "MultiSound" or "SingleSound", nil, at[s], key .. "/auto:" .. at[s][1].src, extra, ev) end
   end
 
+  -- Markers and regions. $marker, $region and $tempo make one for each in REAPER, plain text makes a single one.
   local function logic(node, row, key, ev)
-    local want, n = kind(row.t).logic, 0
-    for _, m in ipairs(session.markers) do
-      if (m.region and "region" or "marker") == want and m.start >= ev.from - 1e-6 and m.start < ev.to - 1e-6 then
+    local list, n = {}, 0
+    if row.v:find("$tempo", 1, true) then list = session.tempos
+    elseif row.v:find("$", 1, true) then
+      local want = kind(row.t).logic == "region" or row.v:find("$region", 1, true)
+      for _, m in ipairs(session.markers) do if m.region == (want and true or false) then list[#list + 1] = m end end
+    else list = { { name = row.v, number = "", start = ev.from, guid = "one", single = true } } end
+    for _, m in ipairs(list) do
+      local tempo = m.tempo and ("%.6g"):format(m.tempo)
+      local w = { ["$region"] = m.name, ["$marker"] = m.name, ["$regionnumber"] = tostring(m.number), ["$markernumber"] = tostring(m.number), ["$tempo"] = tempo }
+      local function text(v) return (v:gsub("%$%a+", function(x) -- longest known wildcard first: $regionnumber before $region
+        for i = #x, 2, -1 do if w[x:sub(1, i)] then return w[x:sub(1, i)] .. x:sub(i + 1) end end
+      end)) end
+      local name = text(row.v)
+      if m.start >= ev.from - 1e-6 and m.start < ev.to - 1e-6 and (m.single or name ~= "") then
         n = n + 1
-        local w = { ["$region"] = m.name, ["$marker"] = m.name, ["$regionnumber"] = tostring(m.number), ["$markernumber"] = tostring(m.number) }
-        local function text(v) return (v:gsub("%$%a+", function(x) -- longest known wildcard first: $regionnumber before $region
-          for i = #x, 2, -1 do if w[x:sub(1, i)] then return w[x:sub(1, i)] .. x:sub(i + 1) end end
-        end)) end
-        local c = { k = key .. "/" .. row.id .. ":" .. m.guid, t = row.t, l = row.n, n = text(row.v), set = { { k = "position", v = m.start - ev.from, auto = true, l = "Position" } }, ["in"] = {}, rows = row }
-        if m.region then c.set[2] = { k = "length", v = m.stop - m.start, auto = true, l = "Length" } end
+        local c = { k = key .. "/" .. row.id .. ":" .. m.guid, t = row.t, l = row.n, n = name, set = { { k = "position", v = m.start - ev.from, auto = true, l = "Position" } }, ["in"] = {}, rows = row }
+        local function auto(k, v, l) c.set[#c.set + 1] = { k = k, v = v, auto = true, l = l } end
+        if kind(row.t).logic == "region" then auto("length", m.region and m.stop - m.start or (ev.to < math.huge and ev.to - ev.from or 1), "Length") end
+        if m.tempo then auto("tempo", m.tempo, "Tempo") auto("timeSignatureNumerator", m.num, "Time signature") auto("timeSignatureDenominator", m.den, "Time signature") end
         for _, x in ipairs(row.rows or {}) do
-          if x.t:match("^set:") or x.t:match("^link:") then c.set[#c.set + 1] = { k = x.t:match(":(.+)$"), v = text(x.v), l = x.n, link = x.to }
+          if x.t:match("^set:") or x.t:match("^link:") then
+            local key2 = x.t:match(":(.+)$")
+            for i = #c.set, 1, -1 do if c.set[i].auto and c.set[i].k == key2 then table.remove(c.set, i) end end
+            c.set[#c.set + 1] = { k = key2, v = text(x.v), l = x.n, link = x.to }
           else c["in"][#c["in"] + 1] = { k = c.k .. "/" .. x.id, t = x.t, l = x.n, n = text(x.v), set = {}, ["in"] = {}, rows = x } end
           x.count = n
         end

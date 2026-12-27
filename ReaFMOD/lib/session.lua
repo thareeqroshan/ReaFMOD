@@ -62,11 +62,28 @@ function S.markers()
   return out
 end
 
+-- REAPER's tempo map, or just the project tempo when there are no tempo markers
+function S.tempos()
+  local out, num, den = {}, 4, 4
+  for i = 0, r.CountTempoTimeSigMarkers(0) - 1 do
+    local ok, pos, _, _, bpm, n, d = r.GetTempoTimeSigMarker(0, i)
+    if ok then
+      if n > 0 then num, den = n, d end
+      out[#out + 1] = { tempo = bpm, start = pos, stop = pos, num = num, den = den, guid = "tempo" .. i }
+    end
+  end
+  if #out == 0 then
+    local n, d, bpm = r.TimeMap_GetTimeSigAtTime(0, 0)
+    out[1] = { tempo = bpm, start = 0, stop = 0, num = n, den = d, guid = "tempo0" }
+  end
+  return out
+end
+
 -- texts: every box that contains a wildcard. Each file gets w[text] = what REAPER makes of it.
 function S.read(texts)
   local settings, bounds, pattern, folder = math.floor(num("RENDER_SETTINGS")), math.floor(num("RENDER_BOUNDSFLAG")), str("RENDER_PATTERN"), str("RENDER_FILE")
   local base = S.staging() .. "/x"
-  local s = { pattern = pattern, source = S.sources[settings & 0xEB] or "Custom", files = {}, markers = S.markers(), trims_start = math.floor(num("RENDER_NORMALIZE")) & 16384 ~= 0 }
+  local s = { pattern = pattern, source = S.sources[settings & 0xEB] or "Custom", files = {}, markers = S.markers(), tempos = S.tempos(), trims_start = math.floor(num("RENDER_NORMALIZE")) & 16384 ~= 0 }
   local own = pattern ~= "" and pattern or "$project"
   local lists = {}
   r.PreventUIRefresh(1)
