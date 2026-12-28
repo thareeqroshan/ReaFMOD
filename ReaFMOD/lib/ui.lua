@@ -16,13 +16,14 @@ local K = { -- colours, close to FMOD Studio's own
 }
 local COLOR = { SingleSound = 0x3F8CF0FF, MultiSound = 0x37E3B4FF, SoundScatterer = 0x55E42FFF, ProgrammerSound = 0xEE3CB8FF }
 
-local add, open, wild, focus, dirty_at, examples = nil, {}, nil, nil, nil, nil
+local add, open, wild, focus, dirty_at, examples, find = nil, {}, nil, nil, nil, nil, ""
 
 local function dim(color, by) return color & 0xFFFFFF00 | math.floor((color & 0xFF) * by) end
 local function shade(color) local function c(s) return math.floor((color >> s & 0xFF) * .34 + 0x2C * .66) << s end return c(24) | c(16) | c(8) | 0xFF end
 -- Text in the middle of a line that is h high
 local function middle(y, h) return y + (h - ImGui.GetTextLineHeight(ctx)) / 2 end
 local count = words.count
+local TOP = "Top level" -- of FMOD's Events browser, when the Event Folder is empty
 local function edited() dirty_at, C.unsaved = r.time_precise(), true C.status = nil C.changed() end
 
 local TUTORIALS = "https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md"
@@ -37,6 +38,7 @@ end
 
 local function icon_kind(t)
   local k = (C.types or {})[t] or {}
+  if t == "folder" then return "folder" end
   if t == "Event" or t == "Snapshot" then return "event" end
   if k.track or t:find("Track$") then return "track" end
   if k.inst or t:find("Sound$") or t == "SoundScatterer" then return "inst" end
@@ -52,6 +54,7 @@ local function icon(kind, x, y)
   local function box(a, b, c, e, col, round) ImGui.DrawList_AddRectFilled(d, x + a, y + b, x + c, y + e, col, round or 0) ImGui.DrawList_AddRect(d, x + a, y + b, x + c, y + e, k, round or 0) end
   local function line(a, b, c, e, col, w) ImGui.DrawList_AddLine(d, x + a, y + b, x + c, y + e, col or k, w or 1.3) end
   if kind == "event" then box(1, 3, 17, 15, grey, 3) ImGui.DrawList_AddTriangleFilled(d, x + 4, y + 6, x + 8, y + 9, x + 4, y + 12, k) line(10, 6.5, 14.5, 6.5) line(10, 9, 14.5, 9) line(10, 11.5, 14.5, 11.5)
+  elseif kind == "folder" then ImGui.DrawList_AddRectFilled(d, x + 1, y + 3, x + 8, y + 8, grey, 1.5) box(1, 5, 17, 15, grey, 1.5) line(1.5, 7.5, 16.5, 7.5, 0x5A5A5AFF, 1)
   elseif kind == "track" then box(1, 4, 17, 14, grey, 1.5) line(3, 9, 5, 9) line(5, 9, 6.5, 6) line(6.5, 6, 8.5, 12) line(8.5, 12, 10, 8) line(10, 8, 11, 9) line(11, 9, 15, 9)
   elseif kind == "inst" then box(1, 4, 17, 14, 0x1E6D57FF) ImGui.DrawList_AddRectFilled(d, x + 2, y + 5, x + 16, y + 8.5, COLOR.MultiSound)
   elseif kind == "loop" then box(1, 5, 17, 13, K.loop) ImGui.DrawList_AddTriangleFilled(d, x + 2, y + 5.5, x + 6, y + 9, x + 2, y + 12.5, k) ImGui.DrawList_AddTriangleFilled(d, x + 16, y + 5.5, x + 12, y + 9, x + 16, y + 12.5, k)
@@ -104,13 +107,18 @@ end
 local function is_setting(row) return row.t == "only" or row.t:find("^%a+:") ~= nil end
 
 local function choice_type(row) -- boxes that name something that is already in FMOD
+  if row.t == "folder" then return "folder" end
   if row.to then return row.to end
   if row.t == "ParameterProxy" or row.t == "ParameterCondition" or row.t:find("^auto:") then return "ParameterProxy" end
   local k = (C.types or {})[row.t] or {}
   return k.aims or k.moves and "moves" or nil
 end
 
-local function insert(row, s) row.v = row.v:find("%$$") and row.v:sub(1, -2) .. s or (is_setting(row) and not row.t:find("^auto:") and row.t ~= "only") and s or row.v .. s edited() end
+local function insert(row, s)
+  if row.t == "folder" and row.v ~= "" and not row.v:find("[/$]$") then row.v = row.v .. "/" end
+  row.v = row.v:find("%$$") and row.v:sub(1, -2) .. s or (is_setting(row) and not row.t:find("^auto:") and row.t ~= "only") and s or row.v .. s
+  edited()
+end
 
 -- An LFO, AHDSR or Random moves one of the settings of the row it sits in
 local function movable(parent)
@@ -134,12 +142,26 @@ local function wildcard_popup(row, parent)
     if t then
       if t ~= "moves" then C.ask_choices(t) end
       local list = t == "moves" and movable(parent) or C.choices(t)
-      if list and #list > 0 then
-        text("In FMOD", K.dim)
-        local seen = {}
-        for i, n in ipairs(list) do if not seen[n] and i <= 200 then seen[n] = true if ImGui.Selectable(ctx, n .. "##c" .. i) then row.v = row.t == "ParameterCondition" and n .. " = " or n edited() end end end
-        ImGui.Separator(ctx)
+      local function choose(n, label, hint, id)
+        if ImGui.Selectable(ctx, label .. "##" .. id, false, 0, 330) then row.v = row.t == "ParameterCondition" and n .. " = " or n edited() end
+        if hint then ImGui.SameLine(ctx, 330 - ImGui.CalcTextSize(ctx, hint)) text(hint, K.dim) end
       end
+      if t == "folder" then
+        local got = list or {} list = got.all
+        text("Folders in FMOD", K.dim)
+        if got.selected and got.selected ~= "" then choose(got.selected, got.selected, "selected in FMOD", "now") end
+        choose("", TOP, nil, "top")
+      elseif list and #list > 0 then text("In FMOD", K.dim) end
+      if list and #list > 0 then
+        if #list > 12 then ImGui.SetNextItemWidth(ctx, 330) find = select(2, ImGui.InputTextWithHint(ctx, "##find", "Search", find)) end
+        local seen, n, q = {}, 0, find:lower()
+        for i, s in ipairs(list) do if not seen[s] and (q == "" or s:lower():find(q, 1, true)) then
+          seen[s], n = true, n + 1
+          if n > 20 then text("Search to find more", K.dim) break end
+          choose(s, s, nil, "c" .. i)
+        end end
+      end
+      if t == "folder" or list and #list > 0 then ImGui.Separator(ctx) end
     end
     text("Wildcards", K.dim)
     local kind = ((C.types or {})[row.t] or {}).logic
@@ -176,8 +198,8 @@ local function add_panel(parent)
   if not parent then for _, x in ipairs(C.rows) do if x.t == "Event" then target = x end end end
   local kind, type = row_kind(target), target and target.t or ""
   local menu, root = C.menu(type), nil
-  if not menu then C.ask_menu(type) end
-  if not parent then root = C.menu("") if menu and not root then C.ask_menu("") end end
+  C.ask_menu(type)
+  if not parent then root = C.menu("") if menu then C.ask_menu("") end end
   ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, 0x333333FF)
   local list = {}
   if menu and (parent or root) then
@@ -198,14 +220,15 @@ local function add_panel(parent)
   local lines = math.max(1, math.ceil(math.min(#shown, limit) / columns))
   if ImGui.BeginChild(ctx, "add", 0, 52 + lines * 34) then
     ImGui.SetCursorPos(ctx, 8, 8)
-    ImGui.SetNextItemWidth(ctx, -8)
+    ImGui.SetNextItemWidth(ctx, -36)
     if add.fresh then ImGui.SetKeyboardFocusHere(ctx) add.fresh = nil end
     local enter
-    local hint = #list > 0 and ("Search everything FMOD has here (%d)"):format(#list) or C.fmod and "Asking FMOD…" or "Open FMOD Studio to see what can be added"
     ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, K.deep)
-    add.q = select(2, ImGui.InputTextWithHint(ctx, "##q", hint, add.q or ""))
+    add.q = select(2, ImGui.InputTextWithHint(ctx, "##q", #list > 0 and ("Search all %d"):format(#list) or "", add.q or ""))
     enter = ImGui.IsItemDeactivated(ctx) and ImGui.IsKeyPressed(ctx, ImGui.Key_Enter)
     ImGui.PopStyleColor(ctx)
+    ImGui.SameLine(ctx, 0, 2)
+    local close = small("×", "Close")
     local w = (width - 16 - (columns - 1) * 6) / columns
     for i = 1, math.min(#shown, limit) do
       local m = shown[i]
@@ -217,43 +240,53 @@ local function add_panel(parent)
       ImGui.PopStyleVar(ctx, 2)
       if not add then break end
     end
-    if add and #list > 0 and #shown == 0 then ImGui.SetCursorPos(ctx, 8, 48) text("Nothing in FMOD has that name here", K.dim) end
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then add = nil end
+    if add and #shown == 0 then
+      local why = #list > 0 and "Nothing found" or not C.fmod and "Open your project in FMOD Studio first" or nil -- the list itself takes a moment, the very first time
+      if why then ImGui.SetCursorPos(ctx, 10, 48) text(why, K.dim) end
+    end
+    if close or ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then add = nil end
   end
   ImGui.EndChild(ctx)
   ImGui.PopStyleColor(ctx)
+end
+
+-- Icon, name, box and the button that helps to fill it. Every line above "+ Add" is one of these.
+local function line(row, level, parent)
+  local full, x0, y0 = ImGui.GetContentRegionAvail(ctx), ImGui.GetCursorPosX(ctx), ImGui.GetCursorPosY(ctx)
+  local name_w, right = math.min(230, full * .33), 112 + 24 + 24 + 10
+  ImGui.SetCursorPosX(ctx, x0 + 8 + level * 16)
+  put_icon(row.t)
+  ImGui.SameLine(ctx, 0, 7) ImGui.AlignTextToFramePadding(ctx)
+  fit(row.n or row.t, name_w - level * 16 - 36, K.text, bold)
+  ImGui.SameLine(ctx, x0 + name_w)
+  local tall = ImGui.GetFrameHeight(ctx)
+  ImGui.PushFont(ctx, mono)
+  local pad = (tall - ImGui.GetTextLineHeight(ctx)) / 2
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 8, pad)
+  ImGui.SetNextItemWidth(ctx, full - name_w - right - 26)
+  if focus == row.id then ImGui.SetKeyboardFocusHere(ctx) focus = nil end
+  local changed, v
+  if row.t == "folder" then changed, v = ImGui.InputTextWithHint(ctx, "##folder", TOP, row.v) else changed, v = ImGui.InputText(ctx, "##v", row.v) end
+  ImGui.PopStyleVar(ctx) ImGui.PopFont(ctx)
+  if changed then
+    if v:find("%$$") and #v > #row.v then wild = row.id end -- typing $ opens the list
+    row.v = v edited()
+  end
+  ImGui.SameLine(ctx, 0, 0)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Text, K.yellow)
+  if ImGui.Button(ctx, choice_type(row) and "▾" or "$", 26, tall) or wild == row.id then wild, find = nil, "" examples = session.examples() C.changed() ImGui.OpenPopup(ctx, "wild" .. row.id) end
+  ImGui.PopStyleColor(ctx)
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, row.t == "folder" and "Choose a folder" or choice_type(row) and "Choose from FMOD, or a wildcard" or "Wildcards") end
+  wildcard_popup(row, parent)
+  return x0, y0, full, right, pad
 end
 
 local function rows(list, level, parent)
   local remove
   for i, row in ipairs(list) do
     ImGui.PushID(ctx, row.id)
-    local full, x0, y0 = ImGui.GetContentRegionAvail(ctx), ImGui.GetCursorPosX(ctx), ImGui.GetCursorPosY(ctx)
-    local name_w, right = math.min(230, full * .33), 112 + 24 + 24 + 10
-    ImGui.SetCursorPosX(ctx, x0 + 8 + level * 16)
-    put_icon(row.t)
-    ImGui.SameLine(ctx, 0, 7) ImGui.AlignTextToFramePadding(ctx)
-    fit(row.n or row.t, name_w - level * 16 - 36, K.text, bold)
-    ImGui.SameLine(ctx, x0 + name_w)
-    local tall = ImGui.GetFrameHeight(ctx)
-    ImGui.PushFont(ctx, mono)
-    local pad = (tall - ImGui.GetTextLineHeight(ctx)) / 2
-    ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 8, pad)
-    ImGui.SetNextItemWidth(ctx, full - name_w - right - 26)
-    if focus == row.id then ImGui.SetKeyboardFocusHere(ctx) focus = nil end
-    local changed, v = ImGui.InputText(ctx, "##v", row.v)
-    ImGui.PopStyleVar(ctx) ImGui.PopFont(ctx)
-    if changed then
-      if v:find("%$$") and #v > #row.v then wild = row.id end -- typing $ opens the list
-      row.v = v edited()
-    end
-    ImGui.SameLine(ctx, 0, 0)
-    ImGui.PushStyleColor(ctx, ImGui.Col_Text, K.yellow)
-    if ImGui.Button(ctx, choice_type(row) and "▾" or "$", 26, tall) or wild == row.id then wild = nil examples = session.examples() C.changed() ImGui.OpenPopup(ctx, "wild" .. row.id) end
-    ImGui.PopStyleColor(ctx)
-    if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, choice_type(row) and "Choose from FMOD, or a wildcard" or "Wildcards") end
-    wildcard_popup(row, parent)
-    if row.count and (row.t == "only" or row.v:find("$", 1, true)) then
+    local x0, y0, full, right, pad = line(row, level, parent)
+    if row.count and (row.t == "only" or row.v:find("$", 1, true) or row.t == "Event" and row.count > 1) then
       local label = row.t == "only" and count(row.count, "file") or count(row.count, row.t:find("^auto:") and "curve" or (row.n or row.t):match("%S+$"):lower())
       ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, x0 + full - right + 8, y0 - math.max(0, pad - 5)) ImGui.AlignTextToFramePadding(ctx) fit(label, 104, K.yellow, bold)
     end
@@ -391,35 +424,70 @@ local function timeline(e)
   end
 end
 
+-- One line for an event, or for something else the rows make. Its name can start with folders.
+local function thing(e, state, name, first)
+  ImGui.PushID(ctx, e.k)
+  local x, y = ImGui.GetCursorScreenPos(ctx)
+  local full, h = ImGui.GetContentRegionAvail(ctx), 32
+  local is_open = open[e.k] if is_open == nil then is_open = first end
+  if ImGui.InvisibleButton(ctx, "##open", full, h) then open[e.k] = not is_open end
+  local d = ImGui.GetWindowDrawList(ctx)
+  ImGui.DrawList_AddRectFilled(d, x, y, x + full, y + h - 1, ImGui.IsItemHovered(ctx) and 0x5A5A5AFF or K.row)
+  if e.t == "Event" then
+    if is_open then ImGui.DrawList_AddTriangleFilled(d, x + 9, y + 13, x + 17, y + 13, x + 13, y + 19, K.dim) else ImGui.DrawList_AddTriangleFilled(d, x + 11, y + 11, x + 17, y + 15, x + 11, y + 19, K.dim) end
+  end
+  icon(icon_kind(e.t), x + 24, y + 6)
+  local label, color = "", K.dim
+  if state then
+    if state.state == "new" then label, color = e.t == "Event" and "New event" or "New", K.blue
+    elseif state.state == "old" then label, color = "New audio", K.yellow
+    else label, color = e.t == "Event" and "Two events have this name" or "Which one? Type the folder too", K.red end
+    if e.t ~= "Event" and state.state == "old" then label = "" end
+  end
+  local w = ImGui.CalcTextSize(ctx, label)
+  ImGui.DrawList_AddTextEx(d, bold, 14, x + full - w - 14, middle(y, h), color, label)
+  ImGui.DrawList_PushClipRect(d, x, y, x + full - w - 24, y + h, true)
+  local folder, last = name:match("^(.-)([^/]*)$")
+  local fw = ImGui.CalcTextSize(ctx, folder)
+  ImGui.DrawList_AddText(d, x + 48, middle(y, h), K.dim, folder)
+  ImGui.DrawList_AddTextEx(d, bold, 14, x + 48 + fw + (fw > 0 and 2 or 0), middle(y, h), K.text, last)
+  ImGui.DrawList_PopClipRect(d)
+  if is_open and e.t == "Event" then ImGui.Dummy(ctx, 1, 4) ImGui.Indent(ctx, 8) timeline(e) ImGui.Unindent(ctx, 8) end
+  ImGui.PopID(ctx)
+end
+
+-- What you will get, in the folders where it will be, like FMOD's Events browser
 local function events()
   local look = C.look and C.look.events or {}
-  for i, e in ipairs(C.nodes) do
-    if i > 300 then ImGui.Indent(ctx, 8) text(("and %d more"):format(#C.nodes - 300), K.dim) ImGui.Unindent(ctx, 8) break end
-    ImGui.PushID(ctx, e.k)
-    local x, y = ImGui.GetCursorScreenPos(ctx)
-    local full, h, state = ImGui.GetContentRegionAvail(ctx), 32, look[e.k]
-    local is_open = open[e.k] if is_open == nil then is_open = i == 1 end
-    if ImGui.InvisibleButton(ctx, "##open", full, h) then open[e.k] = not is_open end
-    local d = ImGui.GetWindowDrawList(ctx)
-    ImGui.DrawList_AddRectFilled(d, x, y, x + full, y + h - 1, ImGui.IsItemHovered(ctx) and 0x5A5A5AFF or K.row)
-    if is_open then ImGui.DrawList_AddTriangleFilled(d, x + 9, y + 13, x + 17, y + 13, x + 13, y + 19, K.dim) else ImGui.DrawList_AddTriangleFilled(d, x + 11, y + 11, x + 17, y + 15, x + 11, y + 19, K.dim) end
-    icon(icon_kind(e.t), x + 24, y + 6)
-    local folder, name = (state and state.path or e.n):match("^(.-)([^/]*)$")
-    local label, color = "", K.dim
-    if state then
-      if state.state == "new" then label, color = "New event", K.blue elseif state.state == "old" then label, color = "New audio", K.yellow else label, color = "Which one? Type the folder too", K.red end
-      if e.t ~= "Event" and state.state == "new" then label = "New" end
-    end
-    local w = ImGui.CalcTextSize(ctx, label)
-    ImGui.DrawList_AddTextEx(d, bold, 14, x + full - w - 14, middle(y, h), color, label)
-    ImGui.DrawList_PushClipRect(d, x, y, x + full - w - 24, y + h, true)
-    local fw = ImGui.CalcTextSize(ctx, folder)
-    ImGui.DrawList_AddText(d, x + 48, middle(y, h), K.dim, folder)
-    ImGui.DrawList_AddTextEx(d, bold, 14, x + 48 + fw + (fw > 0 and 2 or 0), middle(y, h), K.text, name)
-    ImGui.DrawList_PopClipRect(d)
-    if is_open and e.t == "Event" then ImGui.Dummy(ctx, 1, 4) ImGui.Indent(ctx, 8) timeline(e) ImGui.Unindent(ctx, 8) end
-    ImGui.PopID(ctx)
+  local folders, by, rest = {}, {}, {}
+  for _, e in ipairs(C.nodes) do
+    local state = look[e.k]
+    if e.t == "Event" then
+      local path, name = (state and state.path or e.n):match("^(.-)/?([^/]*)$")
+      if not by[path] then by[path] = { path = path } folders[#folders + 1] = by[path] end
+      local f = by[path]
+      f.new = f.new or state and state.newFolder
+      f[#f + 1] = { e, state, name }
+    else rest[#rest + 1] = { e, state, state and state.path or e.n } end
   end
+  local n = 0
+  for _, f in ipairs(folders) do
+    if n >= 300 then break end
+    local x, y = ImGui.GetCursorScreenPos(ctx)
+    local d, full = ImGui.GetWindowDrawList(ctx), ImGui.GetContentRegionAvail(ctx)
+    icon("folder", x + 6, y + 4)
+    ImGui.DrawList_AddTextEx(d, bold, 14, x + 31, middle(y, 26), K.text, f.path == "" and TOP or f.path)
+    if f.new then ImGui.DrawList_AddTextEx(d, bold, 14, x + full - ImGui.CalcTextSize(ctx, "New folder") - 14, middle(y, 26), K.blue, "New folder") end
+    ImGui.Dummy(ctx, full, 24)
+    ImGui.Indent(ctx, 22)
+    for _, x in ipairs(f) do
+      n = n + 1
+      if n > 300 then text(("and %d more"):format(#C.nodes - 300), K.dim) break end
+      thing(x[1], x[2], x[3], n == 1)
+    end
+    ImGui.Unindent(ctx, 22)
+  end
+  for i, x in ipairs(rest) do if i > 100 then break end thing(x[1], x[2], x[3], false) end
   if #C.nodes == 0 then ImGui.Indent(ctx, 8) text("Nothing to render yet. Set what to render in REAPER's render settings.", K.dim) ImGui.Unindent(ctx, 8) end
 end
 
@@ -474,6 +542,7 @@ local function body()
   if ImGui.BeginChild(ctx, "scroll", 0, room - foot) then
     ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.row) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 6, 5)
     if ImGui.BeginChild(ctx, "rows", 0, 0, ImGui.ChildFlags_AutoResizeY and (ImGui.ChildFlags_Border | ImGui.ChildFlags_AutoResizeY) or 0) then
+      ImGui.PushID(ctx, "folder") line(C.folder, 0) ImGui.PopID(ctx)
       rows(C.rows, 0)
       if add and add.id == 0 then add_panel(nil)
       elseif ImGui.Button(ctx, "+ Add", -1, 30) then add = { id = 0, fresh = true } end

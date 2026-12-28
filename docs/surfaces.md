@@ -8,7 +8,7 @@ You make one event that plays the right footstep for the surface the game report
 
 ## Steps
 
-1. Run **ReaFMOD** and change the **Event** row to `Player/Footsteps`. There is no wildcard in it, so all twelve files go into this one event.
+1. Run **ReaFMOD** and type `Player` into **Event Folder**, and change the **Event** row to `Footsteps`. There is no wildcard in it, so all twelve files go into this one event.
 
 2. Press **+ Add**, choose **Parameter**, and name it `Surface`.
 
@@ -37,7 +37,8 @@ You make one event that plays the right footstep for the surface the game report
 ## Your rows
 
 ```text
-Event                       Player/Footsteps
+Event Folder                Player
+Event                       Footsteps
   Parameter                 Surface
     Labels                  grass, stone, wood
   Audio Track               $region

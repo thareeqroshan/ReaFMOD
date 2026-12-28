@@ -6,6 +6,7 @@ local B = { state = "closed", session = 0, frames = {} }
 
 local dir = debug.getinfo(1, "S").source:match("@(.*[\\/])")
 local queued, read, partial, alive, starting, last_beat, beat_checks, command = 0, 0, "", 0, false, nil, 0, nil
+local late, asked_at = 0, nil -- answers nobody waits for any more, and since when a question is open
 
 local function get(k) return r.GetExtState(SEC, k) end
 local function set(k, v) r.SetExtState(SEC, k, tostring(v), false) end
@@ -28,7 +29,11 @@ end
 local function forget_requests()
   B.frames = {}
   partial = ""
+  late = 0
 end
+
+-- How long FMOD has been thinking about the last question, in seconds
+function B.waiting() return asked_at and r.time_precise() - asked_at or 0 end
 
 function B.update()
   alive = alive + 1
@@ -55,7 +60,9 @@ function B.update()
       local e = partial:find("\1", 1, true)
       if not e then break end
       local kind, text = partial:sub(1, e - 1):match("^(%a+)%(%): (.*)$")
-      if kind == "out" or kind == "error" then B.frames[#B.frames + 1] = { kind, (text:gsub("[\r\n]+$", "")) } end
+      if kind == "out" or kind == "error" then
+        if late > 0 then late = late - 1 else B.frames[#B.frames + 1] = { kind, (text:gsub("[\r\n]+$", "")) } end
+      end
       partial = partial:sub(e + 1)
     end
   end
@@ -70,11 +77,13 @@ function B.eval(js, timeout)
   r.SetExtState(SEC, "q" .. queued, js, false)
   set("queued", queued)
   local t = r.time_precise()
+  asked_at = t
   while #B.frames == 0 do
-    if B.state ~= "up" or B.session ~= session then error("FMOD Studio closed the connection", 0) end
-    if r.time_precise() - t > (timeout or 60) then error("FMOD Studio is not answering. Is a window open in FMOD that needs an answer?", 0) end
+    if B.state ~= "up" or B.session ~= session then asked_at = nil error("FMOD Studio closed the connection", 0) end
+    if r.time_precise() - t > (timeout or 60) then asked_at = nil late = late + 1 error(B.silent, 0) end
     coroutine.yield()
   end
+  asked_at = nil
   local f = table.remove(B.frames, 1)
   if f[1] == "error" then
     if f[2]:find("undo operation") then error("FMOD Studio is busy. Close any open window in FMOD and try again.", 0) end
@@ -83,14 +92,24 @@ function B.eval(js, timeout)
   return f[2]
 end
 
+B.silent = "FMOD Studio is not answering. Is a window open in FMOD that needs an answer?"
+
+-- FMOD forgets our script when it opens or reloads a project, so every request first checks that it is still there.
+local function ask(js, timeout)
+  local s = B.eval("typeof __reafmod==='undefined'?'gone':" .. js, timeout)
+  if s == "gone" then B.installed = nil return nil end
+  return s
+end
+
 local function upload(key, text)
   local size, i, n = 12000, 1, 0
   while i <= #text do
     local e = math.min(i + size - 1, #text)
     while e < #text and (text:byte(e + 1) & 0xC0) == 0x80 do e = e - 1 end -- never cut inside a character
-    B.eval(("__reafmod.put(%s,%d,%s)"):format(json.quote(key), n, json.quote(text:sub(i, e))))
+    if not ask(("__reafmod.put(%s,%d,%s)"):format(json.quote(key), n, json.quote(text:sub(i, e)))) then return false end
     i, n = e + 1, n + 1
   end
+  return true
 end
 
 local source
@@ -105,17 +124,20 @@ local function install()
   end
   if B.eval("typeof __reafmod==='undefined'?'':String(__reafmod.version)") ~= B.version then
     B.eval("globalThis.__reafmod={buf:{},put:function(k,i,s){(this.buf[k]=this.buf[k]||[])[i]=s;return 'ok'}};'ok'")
-    upload("source", source)
-    B.eval("(0,eval)(__reafmod.buf.source.join(''))")
+    if not upload("source", source) or not ask("(0,eval)(__reafmod.buf.source.join(''))") then return end
   end
   B.installed = true
 end
 
 -- Call one of the functions in fmod.js with a table, get a table back.
 function B.call(name, args, timeout)
-  if not B.installed then install() end
-  upload("job", json.encode(args or {}))
-  return json.decode(B.eval(("__reafmod.call(%s,'job')"):format(json.quote(name)), timeout))
+  local job = json.encode(args or {})
+  for _ = 1, 5 do
+    if not B.installed then install() end
+    local s = B.installed and upload("job", job) and ask(("__reafmod.call(%s,'job')"):format(json.quote(name)), timeout)
+    if s then return json.decode(s) end
+  end
+  error("FMOD Studio is still opening the project", 0)
 end
 
 return B

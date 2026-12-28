@@ -3,10 +3,10 @@
 -- The window and the automated tests both drive this file.
 local r, json = reaper, require "json"
 local bridge, session, plan, wav, words = require "bridge", require "session", require "plan", require "wav", require "words"
-local C = { rows = {}, nodes = {}, problems = {}, types = nil, fmod = nil, look = nil, status = nil, busy = false, version = "0.1.0" }
+local C = { rows = {}, nodes = {}, problems = {}, folder = nil, types = nil, fmod = nil, look = nil, status = nil, busy = false, version = "0.2.0" }
 
 local SEC = "ReaFMOD"
-local next_id, thread, fingerprint, last_read, changed_at, looked = 1, nil, nil, 0, 0, false
+local next_id, thread, fingerprint, last_read, changed_at, looked, look_again = 1, nil, nil, 0, 0, false, 0
 
 -- ---------- setup, saved in the REAPER project ----------
 
@@ -23,6 +23,10 @@ function C.row(t, n, v, rows, to)
   return { id = tostring(next_id), t = t, n = n, v = v or "", rows = rows or {}, to = to }
 end
 
+-- The line above the rows: where in FMOD's Events browser the events go. Empty is the top level.
+local function place(v) return { id = "folder", t = "folder", n = "Event Folder", v = v or "", rows = {} } end
+C.folder = place()
+
 local function clean(rows) -- only what belongs in the project file
   local out = {}
   for i, row in ipairs(rows) do out[i] = { id = row.id, t = row.t, n = row.n, v = row.v, to = row.to, rows = #row.rows > 0 and clean(row.rows) or nil } end
@@ -31,7 +35,7 @@ end
 
 function C.save()
   C.unsaved = false
-  C.stored = json.encode { version = 1, next_id = next_id, rows = clean(C.rows) }
+  C.stored = json.encode { version = 1, next_id = next_id, folder = C.folder.v ~= "" and C.folder.v or nil, rows = clean(C.rows) }
   r.SetProjExtState(0, SEC, "setup", C.stored)
   r.MarkProjectDirty(0)
 end
@@ -54,6 +58,7 @@ function C.load()
   C.unsaved = false
   local s = load_json("setup")
   C.project, C.stored, C.default = r.EnumProjects(-1), stored("setup"), default_name()
+  C.folder = place(s and s.folder)
   if s and s.rows then
     next_id = tonumber(s.next_id) or 1000
     C.rows = s.rows
@@ -75,29 +80,45 @@ end
 -- ---------- what FMOD can do ----------
 
 local cache = r.GetResourcePath() .. "/ReaFMOD types.json"
+local lists = r.GetResourcePath() .. "/ReaFMOD lists.json" -- what + Add showed last time, so it has something to show at once
+local function from_disk(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local ok, t = pcall(json.decode, f:read("a")) f:close()
+  return ok and type(t) == "table" and t or nil
+end
+local function to_disk(path, t) local f = io.open(path, "wb") if f then f:write(json.encode(t)) f:close() end end
 local basic = { Event = { root = true }, GroupTrack = { track = true }, SingleSound = { inst = true, files = "one" }, MultiSound = { inst = true, files = "many" },
   SoundScatterer = { inst = true, files = "many" }, ProgrammerSound = { inst = true }, NamedMarker = { logic = "marker" }, LoopRegion = { logic = "region" } }
 
 local function types()
   if C.types then return C.types end
-  local f = io.open(cache, "rb")
-  if f then local ok, t = pcall(json.decode, f:read("a")) f:close() if ok and type(t) == "table" and t.Event then C.types = t return t end end
+  local t = from_disk(cache)
+  if t and t.Event then C.types = t return t end
   return basic
 end
 
 local function hello()
   local f = bridge.call("hello")
   f.unsaved = (f.project or "") == "" or nil
-  f.name = (f.project or ""):match("([^/\\]*)%.fspro$") or "Unsaved project"
+  f.name = (f.project or ""):match("([^/\\]*)%.fspro$") or "New project, not saved yet"
   C.fmod = f
 end
 
-local menus = {}
-function C.menu(t) return menus[t] end
-function C.ask_menu(t) if not menus[t] and not C.busy then C.run(function() menus[t] = bridge.call("menu", { type = t }) end, true) end end
+-- Lists are fetched in the background. Each one is asked for at most once a second, and the last answer stays until then.
+local menus, known, asked = {}, nil, {}
+local function ask(key, fn)
+  if C.busy or not C.fmod or r.time_precise() - (asked[key] or -9) < 1 then return end
+  if C.run(fn, true) then asked[key] = r.time_precise() end
+end
+function C.menu(t) known = known or from_disk(lists) or {} return menus[t] or known[t] end
+function C.ask_menu(t)
+  if not menus[t] then ask("menu " .. t, function() menus[t] = bridge.call("menu", { type = t }) known[t] = menus[t] to_disk(lists, known) end) end
+  return menus[t] ~= nil
+end
 local names = {}
 function C.choices(t) return names[t] end
-function C.ask_choices(t) if not C.busy then C.run(function() names[t] = bridge.call("choices", { type = t }) end, true) end end
+function C.ask_choices(t) ask("choices " .. t, function() names[t] = bridge.call(t == "folder" and "folders" or "choices", { type = t }) end) end
 
 -- ---------- one job at a time ----------
 
@@ -115,8 +136,8 @@ end
 function C.changed() changed_at = r.time_precise() fingerprint = nil looked = false end
 
 local function replan()
-  C.session = session.read(plan.texts(C.rows))
-  C.nodes, C.problems = plan.build(C.rows, C.session, types())
+  C.session = session.read(plan.texts(C.rows, C.folder.v))
+  C.nodes, C.problems = plan.build(C.rows, C.session, types(), C.folder.v)
 end
 
 function C.update()
@@ -142,21 +163,26 @@ function C.update()
     end
   end
   if bridge.state ~= "up" then C.fmod, C.look = nil, nil
-  elseif not C.fmod or now - (C.asked or 0) > 3 then -- also notices when another FMOD project is opened
+  elseif now - (C.asked or 0) > (C.fmod and 3 or 1) then -- also notices when another FMOD project is opened
     C.asked = now
     C.run(function()
       local was = C.fmod and C.fmod.project
-      hello()
-      if was ~= C.fmod.project then menus, names, looked = {}, {}, false end
-      if not C.known_types then
-        C.types = bridge.call("types") C.known_types = true fingerprint = nil
-        local out = io.open(cache, "wb") if out then out:write(json.encode(C.types)) out:close() end
+      local ok, err = pcall(hello)
+      if not ok then C.fmod, C.look, looked = nil, nil, false error(err, 0) end -- do not go on showing what is no longer true
+      if was ~= C.fmod.project then C.look, names, asked, looked = nil, {}, {}, false end
+      if C.known_types ~= C.fmod.version then menus = {}
+        C.types = bridge.call("types") C.known_types = C.fmod.version fingerprint = nil
+        to_disk(cache, C.types)
       end
     end, true)
-  elseif not looked and fingerprint and not C.fmod.unsaved then
-    looked = true
-    C.run(function() C.look = bridge.call("look", { project = C.fmod.project, nodes = #C.nodes > 0 and plan.pack(C.nodes) or json.empty_array, mem = (memory()) }) end, true)
-  end
+  elseif not C.fmod then return
+  elseif not looked and fingerprint and not C.fmod.unsaved and now > look_again then
+    looked, look_again = true, now + 2
+    C.run(function()
+      local ok, res = pcall(bridge.call, "look", { project = C.fmod.project, nodes = #C.nodes > 0 and plan.pack(C.nodes) or json.empty_array, mem = (memory()) })
+      if ok then C.look, look_again = res, 0 else C.look, looked = nil, false end
+    end, true)
+  elseif C.ask_menu("Event") then C.ask_menu("") end -- so + Add opens with its list
 end
 
 -- ---------- render to FMOD ----------
@@ -211,7 +237,7 @@ end
 local function shift_files(s)
   local start
   for _ = 1, 4 do
-    local nodes, clash = plan.build(C.rows, s, types()), false
+    local nodes, clash = plan.build(C.rows, s, types(), C.folder.v), false
     start = {}
     each_node(nodes, function(n)
       if not (n.position and n.files) then return end
@@ -266,8 +292,10 @@ end
 
 function C.can_render()
   if C.busy then return false, "Working…" end
-  if bridge.state ~= "up" or not C.fmod then return false, "Open your project in FMOD Studio. From FMOD 2.03.14 on, also turn on Preferences > Interface > Enable Script Server and restart FMOD Studio." end
-  if C.fmod.unsaved then return false, "Save the FMOD project first." end
+  if bridge.waiting() > 8 then return false, "FMOD Studio does not react. Close any open message in FMOD Studio." end
+  if bridge.state ~= "up" then return false, "Open your project in FMOD Studio. From FMOD 2.03.14 on, also turn on Preferences > Interface > Enable Script Server and restart FMOD Studio." end
+  if not C.fmod then return false, "Waiting for FMOD Studio to finish opening." end
+  if C.fmod.unsaved then return false, "Open your project in FMOD Studio, or save the new one first." end
   if not C.session or #C.nodes == 0 then return false, "REAPER's render settings give no files." end
   return true
 end
@@ -279,7 +307,7 @@ function C.render(done)
   return C.run(function()
     C.progress = "Rendering" coroutine.yield() coroutine.yield()
     hello() -- the project may have changed since the last look
-    if C.fmod.unsaved then error("Save the FMOD project first.", 0) end
+    if C.fmod.unsaved then error("Open your project in FMOD Studio, or save the new one first.", 0) end
     replan()
     local s = C.session
     if #s.files > 0 then
@@ -288,7 +316,7 @@ function C.render(done)
       shift_files(s)
     end
     -- the start times are fixed now; lengths changed if silence was cut
-    local nodes, problems = plan.build(C.rows, s, types())
+    local nodes, problems = plan.build(C.rows, s, types(), C.folder.v)
     C.nodes = nodes
     local written = #s.files > 0 and place_files(s) or 0
     local total = { made = {}, byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = {}, written = written, files = #s.files }

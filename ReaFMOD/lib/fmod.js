@@ -153,15 +153,23 @@
       o.folder = next;
     });
   }
-  function split(name) { var p = String(name).split('/').filter(function (x) { return x !== ''; }); return { name: p.pop() || '', path: p }; }
+  function folderAt(path) { // the event folder with this path, if the project has it
+    return path.reduce(function (f, name) { return f && dests(f, 'items').filter(function (x) { return x.entity === 'EventFolder' && x.name === name; })[0]; }, P.workspace.masterEventFolder) || null;
+  }
+  function folderPath(f) { var out = []; while (f && f.entity === 'EventFolder') { out.unshift(f.name); f = f.folder; } return out.join('/'); }
+  function split(name) { var p = String(name).replace(/^\w+:\//, '').split('/').filter(function (x) { return x !== ''; }); return { name: p.pop() || '', path: p }; }
 
   // ---------- finding ----------
   function pathOf(o) { return o.getPath ? String(o.getPath()).replace(/^\w+:\//, '') : o.name; }
-  function byName(type, name) { // "jump" finds it in any folder, "SFX/jump" only there
+  function byName(type, name) { // events are found by their whole path. For the rest "jump" finds it in any folder, "SFX/jump" only there
     var s = split(name), full = s.path.concat(s.name).join('/');
     var all = M[type].findInstances().filter(function (x) { return x.entity === type && x.isValid && x.name === s.name; });
     var exact = all.filter(function (x) { return pathOf(x) === full; });
-    return exact.length ? exact : s.path.length ? [] : all;
+    return exact.length ? exact : s.path.length || type === 'Event' ? [] : all;
+  }
+  function anywhere(type, name) { // for rows that refer to something: "jump" or "Player/jump" is found in any folder
+    var hits = byName(type, name), end = split(name); if (hits.length) return hits; end = end.path.concat(end.name).join('/');
+    return M[type].findInstances().filter(function (x) { return x.entity === type && x.isValid && ('/' + pathOf(x)).slice(-end.length - 1) === '/' + end; });
   }
   function parameter(name) { var p = byName('ParameterPreset', name)[0]; return p ? p.parameter : null; }
   function linkTarget(type, name, event) { // things inside an event only count inside that event
@@ -169,7 +177,7 @@
     if (fits('GameParameter', type)) { hits = parameter(name); if (hits) return hits; }
     if (fits('AudioFile', type) && asset(name)) return asset(name);
     for (i = 0; i < t.length; i++) if (M[t[i]].properties.name !== undefined) {
-      hits = byName(t[i], name);
+      hits = anywhere(t[i], name);
       for (j = 0; j < hits.length; j++) {
         var e = eventOf(hits[j]), own = e && e.id !== hits[j].id;
         if (own ? event && e.id === event.id && !near : !far) { if (own) near = hits[j]; else far = hits[j]; }
@@ -294,7 +302,7 @@
 
     if (!o && root) {
       var hits = byName(n.t, n.n);
-      if (hits.length > 1) { ctx.problems.push('FMOD has ' + hits.length + ' events called ' + n.n + '. Type the folder too, for example ' + pathOf(hits[0])); return; }
+      if (hits.length > 1) { ctx.problems.push(n.t === 'Event' ? 'FMOD has ' + hits.length + ' events called ' + n.n + ' in the same folder. Rename one of them in FMOD.' : 'FMOD has ' + hits.length + ' called ' + n.n + '. Type the folder too, for example ' + pathOf(hits[0])); return; }
       o = hits[0] || null;
     }
     var to = root ? null : aim(n.t), aimed = null;
@@ -497,14 +505,22 @@
       return out;
     },
     choices: function (job) { return choices(job.type); },
+    folders: function () { // all event folders, and the one that is selected in FMOD's Events browser
+      var all = M.EventFolder.findInstances().filter(function (f) { return f.isValid; }).map(folderPath).sort(), now = null, out = { all: all };
+      try { now = studio.window.browserCurrent('Events'); } catch (e) { }
+      if (now && now.entity === 'Event') now = now.folder;
+      if (now && /EventFolder$/.test(now.entity)) out.selected = folderPath(now);
+      return out;
+    },
 
     // Dry run: which events are new, which exist, what is missing. Changes nothing.
     look: function (job) {
       check(job); var res = { events: {}, problems: [], shared: [] }, coming = {};
-      (function go(l) { l.forEach(function (x) { if (x.n && !(M[x.t] && aim(x.t))) { coming[x.n] = 1; coming[split(x.n).name] = 1; } go(x['in'] || []); }); })(job.nodes); // names that rows are about to make
+      (function go(l) { l.forEach(function (x) { if (x.n && !(M[x.t] && aim(x.t))) { var s = split(x.n), p = s.path.concat(s.name); while (p.length) { coming[p.join('/')] = 1; p.shift(); } } go(x['in'] || []); }); })(job.nodes); // names that rows are about to make
       job.nodes.forEach(function (n) {
         var known = job.mem[n.k], o = known && alive(known.id), hits = o ? [o] : M[n.t] ? byName(n.t, n.n) : [];
         res.events[n.k] = { state: hits.length > 1 ? 'ask' : hits.length ? 'old' : 'new', path: hits.length === 1 ? pathOf(hits[0]) : split(n.n).path.concat(split(n.n).name).join('/'), first: hits.length > 1 ? pathOf(hits[0]) : undefined };
+        if (n.t === 'Event' && !hits.length && !folderAt(split(n.n).path)) res.events[n.k].newFolder = true;
         (function go(x) {
           (x.files || []).forEach(function (f) {
             var a = asset(f.f); if (!a) return;
@@ -514,7 +530,7 @@
             if (!s.link || String(s.v).toLowerCase() === 'timeline' || fits('ParameterProxy', s.link)) return;
             if (!coming[s.v] && !linkTarget(s.link, s.v, hits[0])) { var m = 'FMOD has no ' + s.l + ' called "' + s.v + '"'; if (res.problems.indexOf(m) < 0) res.problems.push(m); }
           });
-          if (x !== n && M[x.t] && aim(x.t) && aim(x.t).to !== 'Plugin' && !coming[x.n] && !linkTarget(aim(x.t).to, x.n, hits[0])) { var q = 'FMOD has nothing called "' + x.n + '" for ' + (x.l || x.t); if (res.problems.indexOf(q) < 0) res.problems.push(q); }
+          if (x !== n && M[x.t] && aim(x.t) && aim(x.t).to !== 'Plugin' && !coming[String(x.n).replace(/^\w+:\//, '')] && !linkTarget(aim(x.t).to, x.n, hits[0])) { var q = 'FMOD has nothing called "' + x.n + '" for ' + (x.l || x.t); if (res.problems.indexOf(q) < 0) res.problems.push(q); }
           (x['in'] || []).forEach(go);
         })(n);
       });

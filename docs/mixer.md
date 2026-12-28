@@ -8,7 +8,7 @@ You take the jump from tutorial 2, send it to a bus with a reverb, put it into a
 
 ## Steps
 
-1. Set up the rows from [tutorial 2](layers.md): **Event** `Player/$region`, **Audio Track** `$track`, **Position** `$position`.
+1. Set up the rows from [tutorial 2](layers.md): **Event Folder** `Player`, **Event** `$region`, **Audio Track** `$track`, **Position** `$position`.
 
 2. Press **+ Add**, search for **Group Bus**, and name it `SFX`. This row stands next to the event, because a bus belongs to the project and not to an event.
 
@@ -33,7 +33,8 @@ You take the jump from tutorial 2, send it to a bus with a reverb, put it into a
 ## Your rows
 
 ```text
-Event                       Player/$region
+Event Folder                Player
+Event                       $region
   Audio Track               $track
     Multi Instrument        $track
       Random                Pitch

@@ -6,5 +6,6 @@ tests/fmod/
 tests/out/
 tests/reaper/cfg/
 tests/reaper/staging/
+tests/reaper/mock/
 tests/reaper/*.cfg
 __pycache__/

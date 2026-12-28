@@ -37,9 +37,10 @@ To look things up: [Rows and wildcards](docs/rows.md) and [Something is not work
 
 1. Open your project in FMOD Studio and in REAPER, and run **ReaFMOD** from REAPER's action list.
 2. Set what to render in REAPER's own render settings, as always.
-3. You start with one row, `Event`. Change its name to change the events: `SFX/$region` makes one event per region in the folder `SFX`.
-4. Press **+ Add** for the next thing. It lists what FMOD has at that place, so anything FMOD can hold can be a row.
-5. Press **Render to FMOD**. The bottom half of the window shows what you will get before you do.
+3. **Event Folder** is where your events go in FMOD, for example `SFX`. Type it, or choose a folder with **▾**.
+4. **Event** is what they are called. `$region` makes one event per region.
+5. Press **+ Add** for the next thing. It lists what FMOD has at that place, so anything FMOD can hold can be a row.
+6. Press **Render to FMOD**. The bottom half of the window shows what you will get before you do.
 
 ![A music event with markers, conditional loop regions and volume automation per track](docs/images/music.png)
 

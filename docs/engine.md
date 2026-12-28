@@ -12,7 +12,7 @@ Four loops. Each region is called after the RPM of its loop. This name does all 
 
 ## Steps
 
-1. Run **ReaFMOD** and change the **Event** row to `Vehicles/Engine`.
+1. Run **ReaFMOD**, type `Vehicles` into **Event Folder**, and change the **Event** row to `Engine`.
 
 2. Press **+ Add**, choose **Parameter**, and name it `RPM`. With the small **+** in this row, add **Minimum** `1000` and **Maximum** `9000`.
 
@@ -40,7 +40,8 @@ Four loops. Each region is called after the RPM of its loop. This name does all 
 ## Your rows
 
 ```text
-Event                       Vehicles/Engine
+Event Folder                Vehicles
+Event                       Engine
   Parameter                 RPM
     Minimum                 1000
     Maximum                 9000

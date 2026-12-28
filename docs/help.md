@@ -14,7 +14,13 @@ Install ReaImGui from ReaPack and restart REAPER. See [Install](install.md).
 - From FMOD Studio 2.03.14 on: turn on **Edit > Preferences… > Interface > Enable Script Server** and restart FMOD Studio.
 - Are two versions of FMOD Studio open? Close the one you do not need.
 
-**Save the FMOD project first**
+**Waiting for FMOD Studio to finish opening**
+Your project is still loading in FMOD Studio. ReaFMOD goes on by itself.
+
+**FMOD Studio does not react**
+FMOD Studio is busy or shows a message that waits for your answer. Look at its window and close the message.
+
+**Open your project in FMOD Studio, or save the new one first**
 A new FMOD project has no folder for audio files until you save it once.
 
 **REAPER's render settings give no files**
@@ -28,8 +34,17 @@ Look at the number at the end of the row. A wildcard makes one of these for ever
 **FMOD has no Bank called "…"** (or Output Bus, Tag, and so on)
 Press **▾** in the box and choose one from your project. To make a new one, add a row for it with **+ Add**.
 
+**The events go to the wrong place**
+Look at **Event Folder** at the top. Press **▾** to choose a folder from your FMOD project. Under **In FMOD** you see each event in the folder where it will be.
+
+**New event, but the event is already in FMOD**
+It is in another folder. Choose its folder in **Event Folder**.
+
+**Two events have this name**
+They are in the same folder in FMOD, so ReaFMOD cannot tell them apart. Rename one of them in FMOD Studio.
+
 **Which one? Type the folder too**
-Your FMOD project has several events with this name. Type the whole path, for example `Player/jump`.
+Your FMOD project has several buses or parameters with this name. Type the whole path, for example `SFX/Steps`.
 
 **These files are also used by …**
 Another event plays a file with the same name. It will get the new audio as well. If you do not want that, change the file name in the render settings.

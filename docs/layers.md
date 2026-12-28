@@ -12,7 +12,7 @@ Three tracks, and three regions called `jump`. The region render matrix renders 
 
 ## Steps
 
-1. Run **ReaFMOD** and change the **Event** row to `Player/$region`.
+1. Run **ReaFMOD**. Type `Player` into **Event Folder**, and change the **Event** row to `$region`.
 
    All nine files have the region name `jump`, so they are in one event. But they are all in one Multi Instrument, and FMOD would play only one of the nine.
 
@@ -37,7 +37,8 @@ Three tracks, and three regions called `jump`. The region render matrix renders 
 ## Your rows
 
 ```text
-Event                       Player/$region
+Event Folder                Player
+Event                       $region
   Audio Track               $track
   Position                  $position
 ```

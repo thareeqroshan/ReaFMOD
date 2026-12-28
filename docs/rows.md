@@ -10,6 +10,17 @@
 
 The number at the end of a row tells you what it gives: `3 events`, `12 instruments`. If the number is not what you expect, look at the wildcard.
 
+## Where events go
+
+**Event Folder**, above the rows, is a folder in FMOD's Events browser. All your events go into it.
+
+- Type a folder, such as `Player` or `Player/Steps`. ReaFMOD makes it if it is not there yet.
+- Press **▾** to choose one of your folders. The folder you have selected in FMOD Studio is at the top of the list.
+- Leave it empty for the top level.
+- Wildcards work here too: `SFX/$parenttrack` makes a folder for each parent track.
+
+The **Event** row can go deeper: with `Player` as the Event Folder, `Steps/$region` puts the events into `Player/Steps`. To put one Event row somewhere else, start it with `event:/`, as in FMOD: `event:/UI/$region` ignores the Event Folder.
+
 ## Adding rows
 
 | Press | To add |
@@ -25,7 +36,7 @@ The names are FMOD's own. If you know what you would add in FMOD Studio, search 
 
 | Row | Its box | What it does |
 | --- | --- | --- |
-| **Event** | `Folder/Name` | One event per name. `/` makes folders |
+| **Event** | `$region` | One event per name, in the Event Folder. `/` makes folders inside it |
 | **Audio Track** | `$track` | One track per name |
 | **Single Instrument** | a name | One instrument per file |
 | **Multi Instrument**, **Scatterer Instrument** | a name | One instrument per name, with all its files in the playlist |
@@ -64,7 +75,7 @@ You can mix text and wildcards: `SFX/$parenttrack/$region`.
 
 | You did this in FMOD | ReaFMOD |
 | --- | --- |
-| Renamed or moved an event | finds it and updates its audio |
+| Renamed an event or moved it to another folder | finds it there and updates its audio |
 | Changed a setting that a row also sets | keeps yours |
 | Added anything by hand | leaves it alone |
 | Deleted an instrument, marker or sound inside an event | does not bring it back |
@@ -76,6 +87,7 @@ You can mix text and wildcards: `SFX/$parenttrack/$region`.
 | Changed nothing | does not write the file, so Perforce and Git see no change |
 | Moved a region, marker or layer | moves it in FMOD |
 | Added a region or track | adds what your rows say |
+| Changed the Event Folder or an event name | makes new events there. The old ones stay until you delete them in FMOD |
 | Deleted a region or track | leaves the old one in FMOD. ReaFMOD never deletes anything |
 
 Your rows are saved in the REAPER project. Everybody who opens it has the same setup.

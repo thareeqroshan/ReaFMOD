@@ -19,7 +19,7 @@ try:
     a.lua('C.load() ready()'); proj=a.js('return P.filePath')
     a.js('["Loc"].forEach(function(n){var g=P.create("MixerGroup");g.name=n;g.output=P.workspace.mixer.masterBus;var t=P.create("Tag");t.name=n;t.folder=P.workspace.masterTagFolder;var r=P.create("MixerReturn");r.name="Verb";r.output=P.workspace.mixer.masterBus});var e=P.create("Event");e.name="Target";var s=P.create("Snapshot");s.name="Snap";var p=P.create("EffectPreset");p.name="Loc";p.effect=P.create("ThreeEQEffect");p.folder=P.workspace.masterEffectPresetFolder;P.importAudioFile("%s");return p.isValid'%str(WORK/'s.wav').replace('\\','/'))
     for host in WRAP:
-        items=a.lua('local t=%s wait(function() C.ask_menu(t) return C.menu(t) end) local w=require "words" local k=C.types[t] or {} local kind=t=="" and "root" or t=="Event" and "Event" or k.track and "track" or k.inst and "inst" or k.logic and "logic" or "other" return {w.menu(t,kind,C.menu(t)),C.menu(t).set}'%json.dumps(host))
+        items=a.lua('local t=%s wait(function() return C.ask_menu(t) and C.menu(t) end) local w=require "words" local k=C.types[t] or {} local kind=t=="" and "root" or t=="Event" and "Event" or k.track and "track" or k.inst and "inst" or k.logic and "logic" or "other" return {w.menu(t,kind,C.menu(t)),C.menu(t).set}'%json.dumps(host))
         if not isinstance(items[0],list): items[0]=[]
         info={s[0]:s for s in (items[1] or [])}; print('%-16s %d: %s'%(host or '(top)',len(items[0]),', '.join(x['n'] for x in items[0]) if '-v' in sys.argv else ''),flush=True)
         for it in items[0]:

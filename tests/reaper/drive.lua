@@ -25,7 +25,13 @@ local function open_window()
   function I.Button(ctx, label, ...) local b = real.Button(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.Selectable(ctx, label, ...) local b = real.Selectable(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.InputText(ctx, id, v, ...) local a, b = real.InputText(ctx, id, v, ...) if typed and typed[1] == v then boxes = boxes + 1 if boxes == typed[3] then local x = typed typed = nil return true, x[2] end end return a, b end
-  function I.InputTextWithHint(ctx, id, hint, v, ...) local a, b = real.InputTextWithHint(ctx, id, hint, v, ...) used = true if typed and typed[1] == "search" then sticky = typed[2] typed = nil end return a, sticky or b end
+  function I.InputTextWithHint(ctx, id, hint, v, ...)
+    if id ~= "##q" then
+      local a, b = real.InputTextWithHint(ctx, id, hint, v, ...)
+      if typed and id == "##folder" and typed[1] == "Event Folder" then b = typed[2] typed = nil return b ~= v, b end
+      return a, b
+    end
+    local a, b = real.InputTextWithHint(ctx, id, hint, v, ...) used = true if typed and typed[1] == "search" then sticky = typed[2] typed = nil end return a, sticky or b end
   package.loaded.imgui = function() return I end
   _G.U = require "ui"
 end

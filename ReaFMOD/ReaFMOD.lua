@@ -1,7 +1,11 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.1.0
--- @changelog First version
+-- @version 0.2.0
+-- @changelog
+--   New: Event Folder, where your events go in FMOD. Type it or choose a folder from your project
+--   New: "In FMOD" shows the events in their folders
+--   Fixed: + Add stayed empty when FMOD opened a project after ReaFMOD was started
+--   + Add shows its list right away
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

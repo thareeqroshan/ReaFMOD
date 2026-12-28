@@ -20,10 +20,17 @@ function P.each(rows, fn, parent)
   end
 end
 
+-- "event:/UI/click", as FMOD copies it, starts at the top. Any other event goes into the Event Folder.
+local function from_top(s) return s:match("^%s*event:/") ~= nil end
+local function plain(s) return (s:gsub("^%s*event:/", "")) end
+local function tidy(path) return (path:gsub("\\", "/"):gsub("%s*/[/%s]*", "/"):gsub("^[/%s]+", "")) end
+
 -- Boxes REAPER has to fill in
-function P.texts(rows)
+function P.texts(rows, folder)
   local seen, out = {}, {}
-  P.each(rows, function(row) if (row.v or ""):find("$", 1, true) and not seen[row.v] then seen[row.v] = true out[#out + 1] = row.v end end)
+  local function add(v) if v:find("$", 1, true) and not seen[v] then seen[v] = true out[#out + 1] = v end end
+  add(plain(folder or ""))
+  P.each(rows, function(row) add(row.t == "Event" and plain(row.v or "") or row.v or "") end)
   return out
 end
 
@@ -32,11 +39,16 @@ local function matcher(text)
   return function(f) local s = f.file:lower() return s:match(p) or s:gsub("%.%w+$", ""):match(p) or s:match("[^/]*$"):gsub("%.%w+$", ""):match(p) end
 end
 
-local function group(row, files)
-  local order, by = {}, {}
-  if not row.v:find("$", 1, true) then return { { name = row.v, files = files } } end
+local function group(row, files, folder)
+  local order, by, event, own = {}, {}, row.t == "Event", row.v
+  if event then own, folder = plain(row.v), from_top(row.v) and "" or plain(folder or "") else folder = "" end
+  local function name_of(f)
+    local name = f and f.w[own] or own
+    return event and tidy((f and f.w[folder] or folder) .. "/" .. name) or name
+  end
+  if not (folder .. own):find("$", 1, true) then return { { name = name_of(), files = files } } end
   for _, f in ipairs(files) do
-    local name = f.w[row.v] or ""
+    local name = name_of(f)
     if not by[name] then by[name] = { name = name, files = {} } order[#order + 1] = by[name] end
     by[name].files[#by[name].files + 1] = f
   end
@@ -50,7 +62,7 @@ local function min(files, get)
 end
 
 -- types: what FMOD said about its object types (see types() in fmod.js)
-function P.build(rows, session, types)
+function P.build(rows, session, types, folder)
   local problems = {}
   local function problem(s) for _, x in ipairs(problems) do if x == s then return end end problems[#problems + 1] = s end
   local function kind(t) return types[t] or {} end
@@ -208,10 +220,10 @@ function P.build(rows, session, types)
   P.each(rows, function(row) row.count = nil end)
   for _, row in ipairs(rows) do
     local files = own(row, session.files)
-    local g = group(row, files)
+    local g = group(row, files, folder)
     row.count = #g
     for _, x in ipairs(g) do
-      if x.name:gsub("[/%s]", "") == "" then problem((row.n or "Event") .. " has no name.") goto continue end
+      if (row.t == "Event" and x.name:match("[^/]*$") or x.name):gsub("[/%s]", "") == "" then problem(("Type a name in the %s row."):format(row.n or "Event")) goto continue end
       local node = { k = row.id .. ":" .. x.name, t = row.t, l = row.n, n = x.name, set = {}, ["in"] = {}, rows = row, count = #x.files }
       local ev, apart = { from = math.huge, to = -math.huge }, false
       P.each(row.rows or {}, function(c) if c.v == "$start" then apart = true end end)
