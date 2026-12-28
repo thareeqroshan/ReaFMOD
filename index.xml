@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="ReaFMOD" commit="e5d781e2f98d26d870802cb86d73031ea787fb78">
+<index version="1" name="ReaFMOD" commit="21ac17def7804ec3a258247093fe2c269740eb7e">
   <category name="ReaFMOD">
     <reapack name="ReaFMOD.lua" type="script" desc="ReaFMOD">
       <metadata>
@@ -70,6 +70,20 @@ Fixed: two REAPER windows can use ReaFMOD with the same FMOD project]]></changel
         <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/e5d781e2f98d26d870802cb86d73031ea787fb78/ReaFMOD/lib/words.lua</source>
         <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/e5d781e2f98d26d870802cb86d73031ea787fb78/ReaFMOD/lib/bridge.eel</source>
         <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/e5d781e2f98d26d870802cb86d73031ea787fb78/ReaFMOD/lib/fmod.js</source>
+      </version>
+      <version name="0.2.2" author="tRoshan" time="2026-12-28T21:05:07Z">
+        <changelog><![CDATA[The + in a row leaves out settings the row already has. In a Parameter row, Labels, Minimum and Maximum come first, and with Labels there is no Minimum or Maximum]]></changelog>
+        <source main="main">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/ReaFMOD.lua</source>
+        <source file="lib/bridge.lua">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/bridge.lua</source>
+        <source file="lib/core.lua">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/core.lua</source>
+        <source file="lib/json.lua">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/json.lua</source>
+        <source file="lib/plan.lua">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/plan.lua</source>
+        <source file="lib/session.lua">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/session.lua</source>
+        <source file="lib/ui.lua">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/ui.lua</source>
+        <source file="lib/wav.lua">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/wav.lua</source>
+        <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/words.lua</source>
+        <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/bridge.eel</source>
+        <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/21ac17def7804ec3a258247093fe2c269740eb7e/ReaFMOD/lib/fmod.js</source>
       </version>
     </reapack>
   </category>
