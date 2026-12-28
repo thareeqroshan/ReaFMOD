@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<index version="1" name="ReaFMOD" commit="59e552efe9e12a93111fbebd440182826364b6dd">
+  <category name="ReaFMOD">
+    <reapack name="ReaFMOD.lua" type="script" desc="ReaFMOD">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+{\*\listtable{\list\listtemplateid1{\listlevel\levelnfc0\levelnfcn0\leveljc0\leveljcn0\levelfollow0\levelstartat1\levelindent0{\leveltext\'01\u8226 ?;}{\levelnumbers;}\fi-360\li360\lin360 }{\listname ;}\listid1}
+}
+{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 \outlinelevel0 \b \fs34 ReaFMOD\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 Render from REAPER straight into FMOD Studio events.\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, audio tracks, instruments, markers, loop regions, parameters, buses.\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Before you start\par}
+{\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 1.\tab} Install {\b ReaImGui} from ReaPack too, then restart REAPER.\par}
+{\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 2.\tab} Open your project in FMOD Studio. From FMOD Studio 2.03.14 on, turn on {\b Preferences > Interface > Enable Script Server} and restart FMOD Studio.\par}
+{\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 3.\tab} Run {\b ReaFMOD} from REAPER's action list.\sa180\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 The {\b ?} button in the window opens the tutorials.\par}
+}
+]]></description>
+        <link rel="website" href="https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md">Tutorials</link>
+        <link rel="website" href="https://github.com/thareeqroshan/ReaFMOD">GitHub</link>
+        <link rel="screenshot">https://github.com/thareeqroshan/ReaFMOD/raw/main/docs/images/layers.png</link>
+      </metadata>
+      <version name="0.1.0" author="tRoshan" time="2026-12-28T01:46:33Z">
+        <changelog><![CDATA[First version]]></changelog>
+        <source main="main">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/ReaFMOD.lua</source>
+        <source file="lib/bridge.lua">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/bridge.lua</source>
+        <source file="lib/core.lua">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/core.lua</source>
+        <source file="lib/json.lua">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/json.lua</source>
+        <source file="lib/plan.lua">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/plan.lua</source>
+        <source file="lib/session.lua">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/session.lua</source>
+        <source file="lib/ui.lua">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/ui.lua</source>
+        <source file="lib/wav.lua">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/wav.lua</source>
+        <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/words.lua</source>
+        <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/bridge.eel</source>
+        <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/fmod.js</source>
+      </version>
+    </reapack>
+  </category>
+  <metadata>
+    <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+{\*\listtable{\list\listtemplateid1{\listlevel\levelnfc0\levelnfcn0\leveljc0\leveljcn0\levelfollow0\levelstartat1\levelindent0{\leveltext\'01\u8226 ?;}{\levelnumbers;}\fi-360\li360\lin360 }{\listname ;}\listid1}
+}
+{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 \outlinelevel0 \b \fs34 ReaFMOD\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 Render from REAPER straight into FMOD Studio events.\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, audio tracks, instruments, markers, loop regions, parameters, buses.\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Before you start\par}
+{\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 1.\tab} Install {\b ReaImGui} from ReaPack too, then restart REAPER.\par}
+{\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 2.\tab} Open your project in FMOD Studio. From FMOD Studio 2.03.14 on, turn on {\b Preferences > Interface > Enable Script Server} and restart FMOD Studio.\par}
+{\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 3.\tab} Run {\b ReaFMOD} from REAPER's action list.\sa180\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 The {\b ?} button in the window opens the tutorials.\par}
+}
+]]></description>
+  </metadata>
+</index>
