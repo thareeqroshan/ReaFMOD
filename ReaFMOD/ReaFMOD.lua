@@ -1,8 +1,8 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.2.2
+-- @version 0.2.3
 -- @changelog
---   The + in a row leaves out settings the row already has. In a Parameter row, Labels, Minimum and Maximum come first, and with Labels there is no Minimum or Maximum
+--   Fixed: ReaFMOD could stop with an error when it was docked in REAPER
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

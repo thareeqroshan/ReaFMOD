@@ -245,8 +245,8 @@ local function add_panel(parent)
       if why then ImGui.SetCursorPos(ctx, 10, 48) text(why, K.dim) end
     end
     if close or ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then add = nil end
+    ImGui.EndChild(ctx) -- only when it was open: in a very small docker it is not
   end
-  ImGui.EndChild(ctx)
   ImGui.PopStyleColor(ctx)
 end
 
@@ -584,8 +584,8 @@ local function body()
       rows(C.rows, 0)
       if add and add.id == 0 then add_panel(nil)
       elseif ImGui.Button(ctx, "+ Add", -1, 30) then add = { id = 0, fresh = true } end
+      ImGui.EndChild(ctx)
     end
-    ImGui.EndChild(ctx)
     ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx)
     ImGui.Dummy(ctx, 1, 2)
     if #C.nodes > 0 then ImGui.Indent(ctx, 6) text("Preview", K.text, bold) ImGui.Unindent(ctx, 6) ImGui.Dummy(ctx, 1, 1) end
@@ -596,8 +596,8 @@ local function body()
       local _, below = ImGui.GetCursorScreenPos(ctx)
       ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), x, y, x + width, below, dim(K.window, .6))
     end
+    ImGui.EndChild(ctx)
   end
-  ImGui.EndChild(ctx)
 
   for i = 1, math.min(4, #list) do ImGui.Indent(ctx, 10) fit(i == 4 and #list > 4 and ("and %d more"):format(#list - 3) or list[i][1], full - 20, list[i][2]) ImGui.Unindent(ctx, 10) end
   local line, color = summary()

@@ -21,7 +21,10 @@ local function open_window()
     if want[1] == label and want[2] == seen[label] then want = nil return true end return false end
   local real = getmetatable(I).__index
   local near = 0 -- NEAR = 2: draw the second row as if the mouse is on it
-  function I.Begin(ctx, ...) seen, boxes, near = {}, 0, 0 if not used then sticky = nil end used = false real.SetNextWindowPos(ctx, 3000, 60) real.SetNextWindowSize(ctx, WIDTH or 780, HEIGHT or 760) return real.Begin(ctx, ...) end
+  -- DOCK = -1: the window sits in REAPER's docker. SIZES counts the sizes it had there, because a docker starts very small
+  function I.Begin(ctx, ...) seen, boxes, near = {}, 0, 0 if not used then sticky = nil end used = false
+    if DOCK then real.SetNextWindowDockID(ctx, DOCK) local v, o = real.Begin(ctx, ...) if v then DOCKED = real.IsWindowDocked(ctx) local w, h = real.GetWindowSize(ctx) SIZES = SIZES or {} SIZES[("%dx%d"):format(w, h)] = true end return v, o end
+    real.SetNextWindowPos(ctx, 3000, 60) real.SetNextWindowSize(ctx, WIDTH or 780, HEIGHT or 760) return real.Begin(ctx, ...) end
   function I.IsWindowHovered(...) return NEAR ~= nil or real.IsWindowHovered(...) end
   function I.IsMouseHoveringRect(...) near = near + 1 if NEAR then return near == NEAR end return real.IsMouseHoveringRect(...) end
   function I.SetKeyboardFocusHere() end -- a box with the cursor in it keeps its own copy of the text, so fill() could not change it
