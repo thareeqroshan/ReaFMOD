@@ -1,6 +1,6 @@
 # ReaFMOD
 
-**Render from REAPER straight into FMOD Studio events.**
+**A REAPER script that renders straight into FMOD Studio events.**
 
 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, audio tracks, instruments, markers, loop regions, parameters, buses. If you know ReaWwise, you know the idea.
 
