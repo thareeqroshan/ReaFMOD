@@ -367,7 +367,11 @@ local function timeline(e)
         ImGui.DrawList_PopClipRect(d)
       end
       line(sheet == "" and "Timeline" or sheet, 24, true)
-      local v = 0 while v <= max + 1e-9 do ImGui.DrawList_AddText(d, X(v) + 3, middle(y, 24), K.dim, seconds(v)) v = v + step end
+      local v = 0 while v <= max + 1e-9 do
+        local label = seconds(v)
+        if X(v) + 3 + ImGui.CalcTextSize(ctx, label) < x0 + full then ImGui.DrawList_AddText(d, X(v) + 3, middle(y, 24), K.dim, label) end -- never half a number at the edge
+        v = v + step
+      end
       y = y + 24
       if #loops > 0 and logic then
         line("Loop Regions", 24, true)
@@ -610,7 +614,7 @@ local function body()
 end
 
 function U.frame()
-  ImGui.SetNextWindowSize(ctx, 760, 640, ImGui.Cond_FirstUseEver)
+  ImGui.SetNextWindowSize(ctx, 760, 700, ImGui.Cond_FirstUseEver)
   ImGui.SetNextWindowSizeConstraints(ctx, 480, 320, 4000, 4000)
   local colors = { { ImGui.Col_WindowBg, K.window }, { ImGui.Col_TitleBg, K.bar }, { ImGui.Col_TitleBgActive, K.bar }, { ImGui.Col_FrameBg, K.field }, { ImGui.Col_FrameBgHovered, 0x303030FF }, { ImGui.Col_FrameBgActive, 0x303030FF }, { ImGui.Col_Button, K.button }, { ImGui.Col_ButtonHovered, 0x3A3A3AFF }, { ImGui.Col_ButtonActive, 0x555555FF }, { ImGui.Col_Border, K.black }, { ImGui.Col_Text, K.text }, { ImGui.Col_HeaderHovered, K.hover }, { ImGui.Col_Header, K.hover }, { ImGui.Col_ScrollbarBg, 0 }, { ImGui.Col_TextSelectedBg, 0x3F6FA8FF } }
   for _, c in ipairs(colors) do ImGui.PushStyleColor(ctx, c[1], c[2]) end

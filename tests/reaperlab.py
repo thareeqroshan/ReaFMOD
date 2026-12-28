@@ -50,7 +50,7 @@ class Reaper:
             if not s.running(): return 'REAPER exited early'
             time.sleep(.1)
         return 'TIMEOUT windows=%r'%s.windows()
-def capture(pid,title,path,any_title=False,crop=None):
+def capture(pid,title,path,any_title=False,crop=None,window=None):
     """Picture of a window, also when it is off-screen. Needs the real desktop."""
     import struct, zlib
     g=C.WinDLL('gdi32'); found=[]; T=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
@@ -58,7 +58,7 @@ def capture(pid,title,path,any_title=False,crop=None):
         p=W.DWORD(); u.GetWindowThreadProcessId(h,C.byref(p)); b=C.create_unicode_buffer(300); u.GetWindowTextW(h,b,300)
         if p.value==pid and u.IsWindowVisible(h) and (any_title in b.value if isinstance(any_title,str) else b.value!='' if any_title else b.value.startswith(title) if title else b.value==''): found.append(h)
         return True
-    u.EnumWindows(T(cb),0)
+    found.append(window) if window else u.EnumWindows(T(cb),0)
     if not found: return None
     h=found[0]; r=W.RECT(); u.GetClientRect(h,C.byref(r)); w,t=r.right,r.bottom
     u.GetDC.restype=g.CreateCompatibleDC.restype=g.CreateCompatibleBitmap.restype=g.SelectObject.restype=C.c_void_p
@@ -84,8 +84,12 @@ def picture(R,path,w=1100,h=520):
             b=C.create_unicode_buffer(100); u.GetClassNameW(x,b,100); q=W.RECT(); u.GetWindowRect(x,C.byref(q))
             if u.IsWindowVisible(x) and b.value in ('REAPERTCPDisplay','REAPERTrackListWindow','REAPERTimeDisplay'): r.append((q.left-o.x,q.top-o.y,q.right-o.x,q.bottom-o.y))
             return True
-        u.EnumChildWindows(m,T(kid),0); return max(0,min(x[0] for x in r)),max(0,min(x[1] for x in r)),max(x[2] for x in r),max(x[3] for x in r)
-    time.sleep(.3); return capture(R.pid,'',str(path),any_title='REAPER v',crop=crop)
+        for _ in range(40): # right after a project was opened they can still be hidden
+            r.clear(); u.EnumChildWindows(m,T(kid),0)
+            if len(r)>2: break
+            time.sleep(.25)
+        return max(0,min(x[0] for x in r)),max(0,min(x[1] for x in r)),max(x[2] for x in r),max(x[3] for x in r)
+    time.sleep(.3); return capture(R.pid,'',str(path),crop=crop,window=main[0]) # not by title: the license window has REAPER's name in it too
 def idle():
     """Seconds since someone last used the PC."""
     class L(C.Structure): _fields_=[('s',W.UINT),('t',W.DWORD)]
