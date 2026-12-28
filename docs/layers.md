@@ -20,6 +20,8 @@ Three tracks, and three regions called `jump`. The region render matrix renders 
 
 2. Press **+ Add** and choose **Audio Track**. Its box says `$track`: one audio track in FMOD for each track in REAPER.
 
+   ![The list behind + Add, with a search box and the most used things below it](images/tutorials/layers-add.png)
+
    ![The event now has the tracks whoosh, cloth and land](images/tutorials/layers-2.png)
 
 3. The layers still start together. Press **+ Add** again and choose **Position**. Its box says `$position`: every instrument starts where its sound starts inside the region.

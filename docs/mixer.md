@@ -28,7 +28,7 @@ You take the jump from tutorial 2, send it to a bus with a reverb, put it into a
 
 8. Press **Render to FMOD**.
 
-   ![The event in FMOD Studio with random pitch on an instrument](images/tutorials/mixer-2.png)
+   ![The event in FMOD Studio. It no longer says unassigned, because it is in a bank](images/tutorials/mixer-2.png)
 
 ## Your rows
 

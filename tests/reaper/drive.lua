@@ -21,6 +21,7 @@ local function open_window()
     if want[1] == label and want[2] == seen[label] then want = nil return true end return false end
   local real = getmetatable(I).__index
   function I.Begin(ctx, ...) seen, boxes = {}, 0 if not used then sticky = nil end used = false real.SetNextWindowPos(ctx, 3000, 60) real.SetNextWindowSize(ctx, 780, HEIGHT or 760) return real.Begin(ctx, ...) end
+  function I.SetKeyboardFocusHere() end -- a box with the cursor in it keeps its own copy of the text, so fill() could not change it
   function I.Button(ctx, label, ...) local b = real.Button(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.Selectable(ctx, label, ...) local b = real.Selectable(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.InputText(ctx, id, v, ...) local a, b = real.InputText(ctx, id, v, ...) if typed and typed[1] == v then boxes = boxes + 1 if boxes == typed[3] then local x = typed typed = nil return true, x[2] end end return a, b end

@@ -132,6 +132,20 @@
       if (found) link(o, r, found);
     }
   }
+  // Markers and regions that would cover each other get a logic track of their own. FMOD lets the topmost one win,
+  // so the upper row goes on the upper track, also when regions of two rows only touch.
+  function lane(ctx, o, n) {
+    function num(k) { var s = (n.set || []).filter(function (x) { return x.k === k; })[0]; return s && +s.v || 0; }
+    var region = !!props(o).length, a = num('position'), b = a + num('length'), row = n.k.replace(/:[^:]*$/, '');
+    if (!ctx.lanes) ctx.lanes = dests(ctx.event, 'markerTracks').map(function (t) {
+      return { t: t, all: dests(t, 'markers').map(function (m) { return [m.position, m.position + (props(m).length ? m.length : 0), !!props(m).length]; }) };
+    });
+    var l = ctx.lanes.filter(function (x) {
+      return x.all.every(function (m) { var gap = m[3] === row ? -1e-6 : 1e-4; return m[2] === region && (region ? a > m[1] + gap || b < m[0] - gap : Math.abs(a - m[0]) > 1e-4); });
+    })[0];
+    if (!l) { l = { t: ctx.event.addMarkerTrack(), all: [] }; ctx.lanes.push(l); }
+    l.all.push([a, b, region, row]); link(o, 'markerTrack', l.t);
+  }
   function folderFor(o, path) { // "Weapons/Swords" under the folder FMOD gives new objects of this type
     path.forEach(function (name) {
       var next = dests(o.folder, 'items').filter(function (x) { return x.name === name && kinds(x.entity).indexOf('Folder') >= 0; })[0];
@@ -305,6 +319,7 @@
       if (root) { var s = split(n.n); o.name = s.name; if (s.path.length) folderFor(o, s.path); }
       else if (label !== undefined && label !== '' && nameHolder(o)) nameHolder(o).name = label;
       if (g) o.parameter = g;
+      if (rels(o).markerTrack && !dests(o, 'markerTrack').length && ctx.event && ctx.event.addMarkerTrack) lane(ctx, o, n);
       place(o, above); ctx.count++;
     }
     if (root) { ctx.event = o; ctx.fresh = isNew; }

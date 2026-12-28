@@ -30,7 +30,9 @@ You make one event that plays the right footstep for the surface the game report
 
 7. Press **Render to FMOD**. In FMOD Studio, change `Surface` and press play.
 
-   ![The event in FMOD Studio. The instrument on the track stone has the condition Surface is stone](images/tutorials/surfaces-3.png)
+   Select an instrument and open **Trigger Behavior** to see its condition.
+
+   ![The event in FMOD Studio with a track for each surface and the parameter Surface](images/tutorials/surfaces-3.png)
 
 ## Your rows
 

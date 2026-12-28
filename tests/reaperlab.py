@@ -70,7 +70,7 @@ def capture(pid,title,path,any_title=False,crop=None):
     px=bytearray(w*t*3); px[0::3],px[1::3],px[2::3]=b[2::4],b[1::4],b[0::4]
     part=lambda n,x: struct.pack('>I',len(x))+n+x+struct.pack('>I',zlib.crc32(n+x))
     pathlib.Path(path).write_bytes(b'\x89PNG\r\n\x1a\n'+part(b'IHDR',struct.pack('>IIBBBBB',w,t,8,2,0,0,0))+part(b'IDAT',zlib.compress(b''.join(b'\0'+px[i*w*3:(i+1)*w*3] for i in range(t))))+part(b'IEND',b'')); return w,t
-def picture(R,path,w=1100,h=420):
+def picture(R,path,w=1100,h=520):
     """REAPER's tracks and timeline without the rest of its window."""
     T=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM); main=[]
     def cb(x,_):

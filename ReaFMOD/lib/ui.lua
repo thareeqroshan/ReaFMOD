@@ -229,7 +229,7 @@ local function rows(list, level, parent)
   for i, row in ipairs(list) do
     ImGui.PushID(ctx, row.id)
     local full, x0, y0 = ImGui.GetContentRegionAvail(ctx), ImGui.GetCursorPosX(ctx), ImGui.GetCursorPosY(ctx)
-    local name_w, right = math.min(230, full * .33), 96 + 24 + 24 + 10
+    local name_w, right = math.min(230, full * .33), 112 + 24 + 24 + 10
     ImGui.SetCursorPosX(ctx, x0 + 8 + level * 16)
     put_icon(row.t)
     ImGui.SameLine(ctx, 0, 7) ImGui.AlignTextToFramePadding(ctx)
@@ -255,7 +255,7 @@ local function rows(list, level, parent)
     wildcard_popup(row, parent)
     if row.count and (row.t == "only" or row.v:find("$", 1, true)) then
       local label = row.t == "only" and count(row.count, "file") or count(row.count, row.t:find("^auto:") and "curve" or (row.n or row.t):match("%S+$"):lower())
-      ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, x0 + full - right + 8, y0 - math.max(0, pad - 5)) ImGui.AlignTextToFramePadding(ctx) fit(label, 88, K.yellow, bold)
+      ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, x0 + full - right + 8, y0 - math.max(0, pad - 5)) ImGui.AlignTextToFramePadding(ctx) fit(label, 104, K.yellow, bold)
     end
     if not is_setting(row) then
       ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, x0 + full - 52, y0)
@@ -364,7 +364,9 @@ local function timeline(e)
             local n = m.files and #m.files or 0
             local s = m.files and (n == 1 and "1 sound" or n .. " in playlist") or "Placeholder"
             local _, start = get(m, "start")
+            local short = s
             if start and not start.auto then s = s .. (", starts at %s%s%s"):format(start.pending and m.x > 0 and "about " or "", seconds(m.x), sheet == "" and " s" or "") end
+            if ImGui.CalcTextSize(ctx, s) > b - a - 8 then s = short end
             ImGui.DrawList_PushClipRect(d, a, y, b - 2, y + 40, true)
             ImGui.DrawList_AddTextEx(d, bold, 13, a + 5, middle(y + 3, 17), K.black, m.auto and words.type(m.t) or m.l or words.type(m.t))
             ImGui.DrawList_AddTextEx(d, font, 13, a + 5, middle(y + 19, 20), K.text, s)

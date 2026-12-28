@@ -31,7 +31,7 @@ Four loops. Each region is called after the RPM of its loop. This name does all 
 
    ![All rows of the engine](images/tutorials/engine-2.png)
 
-6. Press **Render to FMOD**. In FMOD Studio, press play and turn `RPM`.
+6. Press **Render to FMOD**. In FMOD Studio, press play and turn `RPM`. Autopitch is in the instrument's **Automation & Modulation**.
 
    ![The engine in FMOD Studio on its RPM sheet](images/tutorials/engine-3.png)
 
