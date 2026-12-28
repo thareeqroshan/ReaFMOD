@@ -31,8 +31,14 @@ W.first = {
   track = { "set:start", "auto:volume", "set:volume", "MultiSound", "SoundScatterer", "ProgrammerSound", "ThreeEQEffect", "MixerSend" },
   inst = { "set:start", "link:parameter", "set:volume", "set:pitch", "ParameterCondition", "auto:volume", "set:playlistMode", "set:looping" },
   logic = { "ParameterCondition", "set:triggerProbability", "set:quantizationInterval", "set:position" },
-  other = { "set:volume", "set:maximum", "set:minimum", "set:initialValue" },
+  other = { "set:volume", "set:minimum", "set:maximum", "set:initialValue" },
+  -- A Parameter row: at the start, once it has labels, and once it has a range
+  parameter = { "set:enumerationLabels", "set:minimum", "set:maximum", "set:initialValue", "set:velocity", "set:isGlobal", "set:isHeld", "set:parameterType", "set:isReadOnly" },
+  labeled = { "set:initialValue", "set:isGlobal", "set:isHeld", "set:isReadOnly", "set:velocity" },
+  ranged = { "set:minimum", "set:maximum", "set:initialValue", "set:velocity", "set:isGlobal", "set:isHeld", "set:parameterType", "set:isReadOnly" },
 }
+-- Labels decide the type and the range of a parameter, so these would do nothing next to them
+W.decided = { ["set:enumerationLabels"] = { "set:parameterType", "set:minimum", "set:maximum" } }
 
 -- What a new row starts with
 W.start = {
@@ -83,10 +89,17 @@ function W.tally(list, before)
   return table.concat(order, ", ")
 end
 
--- The + Add list for one kind of row, from what FMOD said (see menu() in fmod.js)
-function W.menu(type, kind, menu)
-  local all, seen = {}, {}
+-- The + Add list for one kind of row, from what FMOD said (see menu() in fmod.js).
+-- rows is what the row already has: a setting is there once, so it is not offered again.
+function W.menu(type, kind, menu, rows)
+  local all, seen, has, off = {}, {}, {}, {}
+  for _, c in ipairs(rows or {}) do
+    has[c.t] = true
+    if c.t:find("^set:") or c.t:find("^link:") then off[c.t] = true end
+    for _, t in ipairs(W.decided[c.t] or {}) do off[t] = true end
+  end
   local function add(t, to)
+    if off[t] then return end
     local n = W.name(t)
     if not seen[n] then seen[n] = true all[#all + 1] = { t = t, n = n, to = to } end
   end
@@ -96,8 +109,10 @@ function W.menu(type, kind, menu)
   if type == "Event" or kind == "track" then add("set:start") end
   if type ~= "" and kind ~= "logic" then add("only") end
   for _, s in ipairs(menu.set or {}) do if s[4] == true and not hidden(W.hidden_settings, s[1]) then add("auto:" .. s[1]) end end
+  local first = W.first[type] or W.first[kind] or W.first.other
+  if W.type(type) == "Parameter" then first = has["set:enumerationLabels"] and W.first.labeled or (has["set:minimum"] or has["set:maximum"]) and W.first.ranged or W.first.parameter end
   local rank = {}
-  for i, t in ipairs(W.first[type] or W.first[kind] or W.first.other) do rank[t] = i end
+  for i, t in ipairs(first) do rank[t] = i end
   table.sort(all, function(a, b)
     local x, y = rank[a.t] or 99, rank[b.t] or 99
     if x ~= y then return x < y end

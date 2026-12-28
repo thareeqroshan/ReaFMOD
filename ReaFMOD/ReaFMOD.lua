@@ -1,8 +1,8 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.2.1
+-- @version 0.2.2
 -- @changelog
---   Fixed: the last label of a parameter, and the highest step of a stepped one, played the sound before it. Press Render to FMOD again to repair events made with an older version
+--   The + in a row leaves out settings the row already has. In a Parameter row, Labels, Minimum and Maximum come first, and with Labels there is no Minimum or Maximum
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

@@ -203,7 +203,7 @@ local function add_panel(parent)
   ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, 0x333333FF)
   local list = {}
   if menu and (parent or root) then
-    list = words.menu(type, kind, menu)
+    list = words.menu(type, kind, menu, target and target.rows)
     for _, m in ipairs(list) do m.into = target end
     if not parent then
       local more = words.menu("", "root", root)

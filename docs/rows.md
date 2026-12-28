@@ -28,7 +28,7 @@ The **Event** row can go deeper: with `Player` as the Event Folder, `Steps/$regi
 | **+ Add** | something to the last event, or another event, bus, bank or parameter to the project |
 | the small **+** in a row | something to this row |
 
-Both show what FMOD Studio can hold in that place. Type to search the whole list. **×** removes a row and everything in it.
+Both show what FMOD Studio can hold in that place, without the settings the row already has. Type to search the whole list. **×** removes a row and everything in it.
 
 The names are FMOD's own. If you know what you would add in FMOD Studio, search for that.
 
