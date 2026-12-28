@@ -92,3 +92,9 @@ python run.py tutorials 2.04.01 --hidden
 ```
 
 `menu` builds every single thing **+ Add** offers and checks that FMOD accepts it. `tutorials` does every tutorial and compares the result in FMOD. Close FMOD Studio first; the tests refuse to run while it is open.
+
+## License
+
+[MIT](LICENSE). Use it, change it and share it, also at work.
+
+REAPER is a trademark of Cockos Incorporated. FMOD is a trademark of Firelight Technologies Pty Ltd. ReaFMOD is an independent tool and is not made or supported by either of them.
