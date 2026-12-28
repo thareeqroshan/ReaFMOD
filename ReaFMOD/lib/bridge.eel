@@ -1,3 +1,4 @@
+// @noindex
 // ReaFMOD bridge: carries text between the Lua script and FMOD Studio's Script Server.
 // Lua has no network access in REAPER, EEL2 does. Both sides talk through ExtState.
 //

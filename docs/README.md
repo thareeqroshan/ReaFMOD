@@ -1,0 +1,30 @@
+# Tutorials
+
+New here? [Install ReaFMOD](install.md) first. It takes a few minutes.
+
+Each tutorial starts from an example session and ends with a finished event in FMOD Studio. They build on each other, but you can start anywhere.
+
+| | Tutorial | You learn |
+| --- | --- | --- |
+| 1 | [Footsteps with variations](variations.md) | Events, folders, Multi Instruments |
+| 2 | [A jump in layers](layers.md) | Audio tracks, keeping REAPER's timing, rendering again |
+| 3 | [One footstep event for every surface](surfaces.md) | Parameters, labels, conditions |
+| 4 | [Music that follows the game](music.md) | Loop regions, markers, volume automation |
+| 5 | [A car engine](engine.md) | Parameter sheets, loops, Autopitch |
+| 6 | [Buses, banks and random pitch](mixer.md) | Routing, effects, modulators |
+
+To look things up: [Rows and wildcards](rows.md) and [Something is not working](help.md).
+
+## Get the example sessions
+
+[Download this zip](https://github.com/thareeqroshan/ReaFMOD/archive/refs/heads/main.zip), unpack it, and open the folder `examples`. Every session there is ready to render. All sounds were made for these tutorials, and you may use them as you like.
+
+For FMOD, use a new, empty project: **File > New**, then save it once.
+
+## The idea in one minute
+
+1. **REAPER's render settings decide which files exist.** You set them like you always do.
+2. **Rows decide what those files become in FMOD.** You start with one row, `Event`, and add one thing at a time with **+ Add**.
+3. **Wildcards do the sorting.** `$region` in the Event row makes one event for each region name. Files that give the same name end up in the same event.
+
+The bottom half of the window, **In FMOD**, always shows what you will get. Nothing changes in FMOD until you press **Render to FMOD**.

@@ -234,8 +234,10 @@
     mem.set[s.k] = d.id;
   }
 
-  function spread(o) { // on a parameter sheet with no length given: cover the whole range
-    var g = o.parameter && o.parameter.preset; if (g) { o.start = g.minimum; o.length = g.maximum - g.minimum; }
+  function spread(o, placed) { // on a parameter sheet with no length given: go on to the end of the range
+    var g = o.parameter && o.parameter.preset; if (!g) return;
+    if (!placed) o.start = g.minimum;
+    if (g.maximum > o.start) o.length = g.maximum - o.start;
   }
 
   // ---------- parameters ----------
@@ -255,6 +257,11 @@
     return m ? { name: m[1], min: m[2], max: m[3] === undefined ? m[2] : m[3] } : null;
   }
   function onScale(g, v) { var i = (g.enumerationLabels || []).indexOf(v); return i >= 0 ? i : convert(v, 'Double'); }
+  function inRange(g) { if (g.initialValue < g.minimum) g.initialValue = g.minimum; if (g.initialValue > g.maximum) g.initialValue = g.maximum; }
+  function order(list) { // the order of rows does not matter: parameters come first, because conditions and sheets need their labels and range
+    var first = function (n) { return n.t === 'ParameterProxy'; };
+    return list.filter(first).concat(list.filter(function (n) { return !first(n); }));
+  }
 
   // ---------- building ----------
   function remember(ctx, key, o) { return ctx.out[key] = { id: o.id, set: (ctx.mem[key] && ctx.mem[key].id === o.id && ctx.mem[key].set) || {} }; }
@@ -305,14 +312,16 @@
     var mem = remember(ctx, n.k, o), mine = parts(o).concat(extra);
     ctx.used[o.id] = 1;
     if (cond) {
-      var lo = onScale(g, cond.min), hi = onScale(g, cond.max);
+      var lo = onScale(g, cond.min), hi = onScale(g, cond.max), odd = lo === undefined ? cond.min : hi === undefined ? cond.max : null;
+      if (odd !== null) { ctx.problems.push(cond.name + ' has no label "' + odd + '". Add Labels to the ' + cond.name + ' row.'); return; }
       if (g.parameterType !== P.parameterType.User && hi >= g.maximum && isNew) g.maximum = Math.max(g.maximum, hi);
       if (hi > g.maximum) g.maximum = hi;
       apply(ctx, n, { k: 'maximum', v: hi, l: 'Condition' }, [o], mem, isNew); apply(ctx, n, { k: 'minimum', v: lo, l: 'Condition' }, [o], mem, isNew);
     }
     (n.set || []).forEach(function (s) { apply(ctx, n, s, mine, mem, isNew); });
-    if (isNew && (n.set || []).some(function (s) { return s.k === 'parameter'; }) && !(n.set || []).some(function (s) { return s.k === 'length' && !s.auto; })) spread(o); 
-    (n['in'] || []).forEach(function (c) { visit(ctx, c, [o].concat(above)); });
+    if (isNew && (n.set || []).some(function (s) { return s.k === 'parameter'; }) && !(n.set || []).some(function (s) { return s.k === 'length' && !s.auto; })) spread(o, n.set.some(function (s) { return s.k === 'start'; }));
+    if (!n.set || !n.set.some(function (s) { return s.k === 'initialValue'; })) { if (o.entity === 'ParameterProxy' && o.preset) inRange(o.preset); if (o.entity === 'ParameterPreset') inRange(o.parameter); }
+    order(n['in'] || []).forEach(function (c) { visit(ctx, c, [o].concat(above)); });
   }
   function adopt(ctx, n, parent, to, aimed) { // something with this name is already there
     if (n.files && n.files.length && n.auto) { // an instrument in this track that already plays one of these files
@@ -499,9 +508,14 @@
 
     build: function (job) {
       check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, count: 0 }, shared = {};
-      job.nodes.forEach(function (n) {
-        var ctx = { mem: job.mem, out: {}, made: res.made, byHand: [], gone: [], problems: [], used: {}, count: 0, fresh: false, event: null, later: [], late: false, job: shared };
-        try { visit(ctx, n, []); ctx.late = true; while (ctx.later.length) ctx.later.shift()(); } catch (e) { ctx.problems.push((n.n || n.t) + ': ' + (e.message || e)); }
+      function safely(ctx, fn) { try { fn(); } catch (e) { ctx.problems.push((ctx.n.n || ctx.n.t) + ': ' + (e.message || e)); } }
+      var all = job.nodes.map(function (n) {
+        var ctx = { n: n, mem: job.mem, out: {}, made: res.made, byHand: [], gone: [], problems: [], used: {}, count: 0, fresh: false, event: null, later: [], late: false, job: shared };
+        safely(ctx, function () { visit(ctx, n, []); }); return ctx;
+      });
+      all.forEach(function (ctx) { ctx.late = true; while (ctx.later.length) safely(ctx, ctx.later.shift()); }); // what had to wait for another row
+      all.forEach(function (ctx) {
+        var n = ctx.n;
         for (var k in ctx.out) res.mem[k] = ctx.out[k];
         res.count += ctx.count; res.problems = res.problems.concat(ctx.problems);
         if (ctx.byHand.length) res.byHand[n.n] = ctx.byHand; if (ctx.gone.length) res.gone[n.n] = ctx.gone;

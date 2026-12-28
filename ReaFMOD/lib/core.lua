@@ -1,7 +1,8 @@
+-- @noindex
 -- Everything ReaFMOD does, without any window: the setup, the plan, and the render.
 -- The window and the automated tests both drive this file.
 local r, json = reaper, require "json"
-local bridge, session, plan, wav = require "bridge", require "session", require "plan", require "wav"
+local bridge, session, plan, wav, words = require "bridge", require "session", require "plan", require "wav", require "words"
 local C = { rows = {}, nodes = {}, problems = {}, types = nil, fmod = nil, look = nil, status = nil, busy = false, version = "0.1.0" }
 
 local SEC = "ReaFMOD"
@@ -9,9 +10,10 @@ local next_id, thread, fingerprint, last_read, changed_at, looked = 1, nil, nil,
 
 -- ---------- setup, saved in the REAPER project ----------
 
+local function stored(key) local ok, s = r.GetProjExtState(0, SEC, key) return ok == 0 and "" or s end
 local function load_json(key)
-  local ok, s = r.GetProjExtState(0, SEC, key)
-  if ok == 0 or s == "" then return nil end
+  local s = stored(key)
+  if s == "" then return nil end
   local fine, v = pcall(json.decode, s)
   return fine and v or nil
 end
@@ -28,18 +30,30 @@ local function clean(rows) -- only what belongs in the project file
 end
 
 function C.save()
-  r.SetProjExtState(0, SEC, "setup", json.encode { version = 1, next_id = next_id, rows = clean(C.rows) })
+  C.unsaved = false
+  C.stored = json.encode { version = 1, next_id = next_id, rows = clean(C.rows) }
+  r.SetProjExtState(0, SEC, "setup", C.stored)
   r.MarkProjectDirty(0)
 end
 
-function C.default_rows() -- one event per file, named like the file
+local function default_name()
   local pattern = session.str("RENDER_PATTERN"):gsub("\\", "/"):match("[^/]*$")
-  return { C.row("Event", "Event", pattern ~= "" and pattern or "$project") }
+  return pattern ~= "" and pattern or "$project"
+end
+function C.default_rows() return { C.row("Event", "Event", default_name()) } end -- one event per file, named like the file
+
+-- Another project was opened, in this tab or another one, or Undo brought back older rows.
+-- Rows nobody touched yet follow the file name in the render settings.
+local function other_project()
+  if r.EnumProjects(-1) ~= C.project or stored("setup") ~= C.stored then return true end
+  local row = C.rows[1]
+  return C.stored == "" and #C.rows == 1 and #row.rows == 0 and row.v == C.default and C.default ~= default_name()
 end
 
 function C.load()
+  C.unsaved = false
   local s = load_json("setup")
-  C.project = r.EnumProjects(-1)
+  C.project, C.stored, C.default = r.EnumProjects(-1), stored("setup"), default_name()
   if s and s.rows then
     next_id = tonumber(s.next_id) or 1000
     C.rows = s.rows
@@ -115,9 +129,9 @@ function C.update()
     if C.after then local go = C.after C.after = nil go() return end
   end
   local now = r.time_precise()
-  if r.EnumProjects(-1) ~= C.project then C.load() end
   if now - last_read > 0.4 and now - changed_at > 0.12 then
     last_read = now
+    if other_project() then C.load() end
     local f = session.fingerprint()
     if f ~= fingerprint then
       if fingerprint and not C.busy then C.status = nil end -- something changed in REAPER, so the last message is old
@@ -252,7 +266,7 @@ end
 
 function C.can_render()
   if C.busy then return false, "Working…" end
-  if bridge.state ~= "up" or not C.fmod then return false, "Open your project in FMOD Studio. In FMOD 2.03.14 and later, also turn on the Script Server in Preferences." end
+  if bridge.state ~= "up" or not C.fmod then return false, "Open your project in FMOD Studio. From FMOD 2.03.14 on, also turn on Preferences > Interface > Enable Script Server and restart FMOD Studio." end
   if C.fmod.unsaved then return false, "Save the FMOD project first." end
   if not C.session or #C.nodes == 0 then return false, "REAPER's render settings give no files." end
   return true
@@ -277,22 +291,28 @@ function C.render(done)
     local nodes, problems = plan.build(C.rows, s, types())
     C.nodes = nodes
     local written = #s.files > 0 and place_files(s) or 0
-    local total = { made = {}, byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, written = written, files = #s.files }
-    local pack, last = {}, {}
-    for _, n in ipairs(plan.pack(nodes)) do -- events that play other events come last, so those exist by then
-      local uses = false
+    local total = { made = {}, byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = {}, written = written, files = #s.files }
+    local pack, first, last = {}, {}, {}
+    for _, n in ipairs(plan.pack(nodes)) do -- buses and banks come first, events that play other events come last, so what they need exists by then
+      local uses, project = false, n.t ~= "Event" and n.t ~= "Snapshot"
       each_node({ n }, function(x) uses = uses or (types()[x.t] or {}).aims == "Event" end)
-      if uses then last[#last + 1] = n else pack[#pack + 1] = n end
+      if project then first[#first + 1] = n elseif uses then last[#last + 1] = n else pack[#pack + 1] = n end
     end
     table.move(last, 1, #last, #pack + 1, pack)
-    for i = 1, #pack, 5 do -- a few events at a time, so FMOD's window does not freeze
-      C.progress = ("Event %d of %d"):format(i, #pack)
-      local part = { table.unpack(pack, i, math.min(i + 4, #pack)) }
+    local i = #first > 0 and -4 or 1
+    while i <= #pack do -- a few events at a time, so FMOD's window does not freeze
+      C.progress = ("Event %d of %d"):format(math.max(1, i), #pack)
+      local part = i < 1 and first or { table.unpack(pack, i, math.min(i + 4, #pack)) }
+      i = i + 5
       local mem, own = memory(), {}
       for k, v in pairs(mem) do for _, n in ipairs(part) do if k == n.k or k:sub(1, #n.k + 1) == n.k .. "/" then own[k] = v end end end
       local res = bridge.call("build", { project = C.fmod.project, nodes = part, mem = own }, 120)
       remember(res.mem)
-      for _, x in pairs(res.paths) do if x.isNew then total.new = total.new + 1 else total.updated = total.updated + 1 end end
+      for _, n in ipairs(part) do
+        local x = res.paths[n.k]
+        if x and n.t ~= "Event" then if x.isNew then total.others[#total.others + 1] = n end
+        elseif x and x.isNew then total.new = total.new + 1 elseif x then total.updated = total.updated + 1 end
+      end
       for k, v in pairs(res.byHand) do total.byHand[k] = v end
       for k, v in pairs(res.gone) do total.gone[k] = v end
       for _, v in ipairs(res.problems) do total.problems[#total.problems + 1] = v end
@@ -307,11 +327,12 @@ function C.render(done)
 end
 
 function C.describe(t)
-  local out, count = {}, function(n, w) return n .. " " .. w .. (n == 1 and "" or "s") end
+  local out, count = {}, words.count
   if t.new > 0 then out[#out + 1] = count(t.new, "new event") end
   if t.updated > 0 then out[#out + 1] = count(t.updated, "event") .. " updated" end
+  if #t.others > 0 then out[#out + 1] = words.tally(t.others, "new ") end
   local s = table.concat(out, ", ")
-  if s == "" then s = "No events were made" end
+  if s == "" then s = "Nothing new was made" end
   local hand, gone = 0, 0
   for _, v in pairs(t.byHand) do hand = hand + #v end
   for _, v in pairs(t.gone) do gone = gone + #v end

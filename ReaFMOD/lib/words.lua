@@ -1,3 +1,4 @@
+-- @noindex
 -- FMOD's own words for things its scripting API spells differently. This is only spelling:
 -- anything that is not in here still works, and shows FMOD's internal name with spaces.
 local W = {}
@@ -15,7 +16,7 @@ W.settings = {
   triggerProbabilityEnabled = "Probability On", playlistMode = "Playlist Selection Mode", looping = "Loop", isAsync = "Async", isCutoff = "Cut", quantizationInterval = "Quantization Interval",
   minimumTimeDelay = "Min Delay Interval", maximumTimeDelay = "Max Delay Interval", initialValue = "Initial Value", isGlobal = "Global", isReadOnly = "Read-only", isHeld = "Hold Value",
   enumerationLabels = "Labels", velocity = "Seek Speed", parameterType = "Parameter Type",
-  lowGain = "Low", midGain = "Mid", highGain = "High",
+  root = "Root Pitch", pitchAtMinimum = "Min Pitch", lowGain = "Low", midGain = "Mid", highGain = "High",
 }
 W.links = { audioFile = "Audio File", placeholder = "Placeholder Asset", referenceableData = "Impulse Response", commandTarget = "Command Target", mixerReturn = "Return Bus", banks = "Bank", output = "Output Bus", parameter = "Parameter Sheet", tags = "Tag", preset = "Preset" }
 
@@ -67,6 +68,19 @@ function W.name(t)
   if kind == "link" then return W.links[key] or spaced(key) end
   if kind == "auto" then return W.setting(key) .. " Automation" end
   return W.type(t)
+end
+
+function W.count(n, w) return n .. " " .. w .. (n == 1 and "" or w:find("s$") and "es" or "s") end
+-- "2 new events, 1 new Group Bus". list holds { t = type, l = label }
+function W.tally(list, before)
+  local by, order = {}, {}
+  for _, x in ipairs(list) do
+    local w = x.t == "Event" and "event" or x.l or W.type(x.t)
+    if not by[w] then by[w] = 0 table.insert(order, x.t == "Event" and 1 or #order + 1, w) end
+    by[w] = by[w] + 1
+  end
+  for i, w in ipairs(order) do order[i] = W.count(by[w], before .. w) end
+  return table.concat(order, ", ")
 end
 
 -- The + Add list for one kind of row, from what FMOD said (see menu() in fmod.js)

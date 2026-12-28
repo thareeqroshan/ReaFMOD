@@ -1,3 +1,4 @@
+-- @noindex
 -- Turns rows and files into the tree of FMOD objects that will be made. The window shows this same tree,
 -- so what you see is what gets built.
 --

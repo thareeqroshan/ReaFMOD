@@ -1,3 +1,4 @@
+-- @noindex
 -- Reads what REAPER is about to render. REAPER's render settings decide which files exist,
 -- and REAPER itself fills in every wildcard, so names always match what it would write.
 local r = reaper

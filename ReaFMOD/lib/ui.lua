@@ -1,3 +1,4 @@
+-- @noindex
 -- The window. It only shows and edits what core.lua holds.
 local r = reaper
 package.path = r.ImGui_GetBuiltinPath() .. "/?.lua;" .. package.path
@@ -21,8 +22,16 @@ local function dim(color, by) return color & 0xFFFFFF00 | math.floor((color & 0x
 local function shade(color) local function c(s) return math.floor((color >> s & 0xFF) * .34 + 0x2C * .66) << s end return c(24) | c(16) | c(8) | 0xFF end
 -- Text in the middle of a line that is h high
 local function middle(y, h) return y + (h - ImGui.GetTextLineHeight(ctx)) / 2 end
-local function count(n, w) return n .. " " .. w .. (n == 1 and "" or "s") end
-local function edited() dirty_at = r.time_precise() C.status = nil C.changed() end
+local count = words.count
+local function edited() dirty_at, C.unsaved = r.time_precise(), true C.status = nil C.changed() end
+
+local TUTORIALS = "https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md"
+local function open_page(url)
+  if r.CF_ShellExecute then return r.CF_ShellExecute(url) end -- from SWS, when it is there
+  local on = r.GetOS()
+  local how = on:find("^Win") and 'cmd.exe /C start "" "%s"' or (on:find("OSX") or on:find("macOS")) and '/usr/bin/open "%s"' or '/usr/bin/env xdg-open "%s"'
+  r.ExecProcess(how:format(url), -1)
+end
 
 -- ---------- icons, drawn after FMOD's ----------
 
@@ -177,7 +186,9 @@ local function add_panel(parent)
     if not parent then
       local more = words.menu("", "root", root)
       table.sort(more, function(a, b) return (a.t == "Event" and "" or a.n) < (b.t == "Event" and "" or b.n) end)
-      for i, m in ipairs(more) do if m.t == "Event" then m.n = "Another Event" end if i == 1 then table.insert(list, math.min(8, #list + 1), m) else list[#list + 1] = m end end
+      local here = {} for _, m in ipairs(list) do here[m.n] = true end
+      for i, m in ipairs(more) do m.n = m.t == "Event" and "Another Event" or here[m.n] and "New " .. m.n or m.n -- the event has a Bank, the project gets a New Bank
+        if i == 1 then table.insert(list, math.min(8, #list + 1), m) else list[#list + 1] = m end end
     end
   end
   local q, shown = (add.q or ""):lower(), {}
@@ -288,12 +299,15 @@ local function timeline(e)
       for _, m in ipairs(t["in"]) do if m.files or ((C.types or {})[m.t] or {}).inst then
         m.x = num(m, "start") or 0
         local _, start = get(m, "start")
-        local len = num(m, "length") or 1
+        local len = num(m, "length") or sheet == "" and 1 or 0
         if start and start.pending and m.position then len = math.max(.01, len - m.x) end
-        m.w = len
+        m.w, m.rest = len, sheet ~= "" and len == 0 -- no length on a parameter sheet: it goes on to the end
         max = math.max(max, m.x + m.w)
       end end
     end end
+    if sheet ~= "" then for _, n in ipairs(e["in"]) do if n.t == "ParameterProxy" and n.n == sheet then max = math.max(max, num(n, "maximum") or 0) end end
+      for _, t in ipairs(lanes) do for _, m in ipairs(t["in"]) do if m.rest then if max <= m.x then max = m.x > 0 and m.x * 1.25 or 1 end end end end
+      for _, t in ipairs(lanes) do for _, m in ipairs(t["in"]) do if m.rest then m.w = max - m.x end end end end
     local logic = sheet == "" and (#marks > 0 or #loops > 0)
     if logic then for _, m in ipairs(marks) do max = math.max(max, num(m, "position") or 0) end for _, m in ipairs(loops) do max = math.max(max, (num(m, "position") or 0) + (num(m, "length") or 0)) end end
     if #lanes > 0 or logic then
@@ -428,10 +442,9 @@ local function summary()
   local ok, why = C.can_render()
   if C.status and (ok or C.status.bad) then return C.status.text, C.status.bad and K.red or K.green end
   if not ok then return why, K.dim end
-  local new, old = 0, 0
-  for _, x in pairs(C.look and C.look.events or {}) do if x.state == "new" then new = new + 1 elseif x.state == "old" then old = old + 1 end end
-  local t = {}
-  if new > 0 then t[1] = count(new, "new event") end
+  local new, old, t = {}, 0, {}
+  for _, n in ipairs(C.nodes) do local x = C.look and C.look.events[n.k] if x and x.state == "new" then new[#new + 1] = n elseif x and x.state == "old" and n.t == "Event" then old = old + 1 end end
+  if #new > 0 then t[1] = words.tally(new, "new ") end
   if old > 0 then t[#t + 1] = count(old, "event") .. (old == 1 and " gets" or " get") .. " new audio" end
   return #t > 0 and table.concat(t, ", ") .. ". Nothing else in FMOD changes." or "", K.text
 end
@@ -441,13 +454,16 @@ local function body()
   -- render settings
   local s = C.session
   ImGui.Dummy(ctx, 1, 2) ImGui.Indent(ctx, 10)
-  local bw, y = 130, ImGui.GetCursorPosY(ctx)
+  local bw, qw, y = 130, 28, ImGui.GetCursorPosY(ctx)
   text("REAPER render settings: " .. (s and s.source or ""), K.dim)
-  fit(s and (s.pattern ~= "" and s.pattern or "(project name)") or "", full - bw - 110, K.text, mono)
+  fit(s and (s.pattern ~= "" and s.pattern or "(project name)") or "", full - bw - qw - 116, K.text, mono)
   local files = count(s and #s.files or 0, "file")
-  ImGui.SetCursorPos(ctx, full - bw - 14 - ImGui.CalcTextSize(ctx, files) - 14, y + 11) text(files, K.text, bold)
-  ImGui.SetCursorPos(ctx, full - bw - 2, y + 5)
+  ImGui.SetCursorPos(ctx, full - bw - qw - 20 - ImGui.CalcTextSize(ctx, files) - 14, y + 11) text(files, K.text, bold)
+  ImGui.SetCursorPos(ctx, full - bw - qw - 8, y + 5)
   if ImGui.Button(ctx, "Render settings…", bw, 0) then r.defer(function() r.Main_OnCommand(40015, 0) end) end
+  ImGui.SameLine(ctx, 0, 6)
+  if ImGui.Button(ctx, "?", qw, 0) then open_page(TUTORIALS) end
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Tutorials") end
   ImGui.Unindent(ctx, 10) ImGui.Dummy(ctx, 1, 4)
 
   local room = select(2, ImGui.GetContentRegionAvail(ctx))
@@ -477,7 +493,7 @@ local function body()
   local ready = C.can_render()
   ImGui.BeginDisabled(ctx, not ready)
   ImGui.PushStyleColor(ctx, ImGui.Col_Button, K.yellow) ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered, 0xFFDF6BFF) ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive, 0xE5BC2BFF) ImGui.PushStyleColor(ctx, ImGui.Col_Text, K.black) ImGui.PushFont(ctx, bold)
-  if ImGui.Button(ctx, "Render to FMOD", 150, 34) then if dirty_at then C.save() dirty_at = nil end C.render() end
+  if ImGui.Button(ctx, "Render to FMOD", 150, 34) then if C.unsaved then C.save() end C.render() end
   ImGui.PopFont(ctx) ImGui.PopStyleColor(ctx, 4) ImGui.EndDisabled(ctx)
 end
 
@@ -494,7 +510,7 @@ function U.frame()
   if visible then body() ImGui.End(ctx) end
   ImGui.PopFont(ctx)
   ImGui.PopStyleVar(ctx, #vars) ImGui.PopStyleColor(ctx, #colors)
-  if dirty_at and r.time_precise() - dirty_at > .6 then C.save() dirty_at = nil end
+  if C.unsaved and r.time_precise() - dirty_at > .6 then C.save() end
   return is_open
 end
 

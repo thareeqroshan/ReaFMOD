@@ -1,43 +1,51 @@
 # ReaFMOD
 
-Render from REAPER straight into FMOD Studio events.
+**Render from REAPER straight into FMOD Studio events.**
 
 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, audio tracks, instruments, markers, loop regions, parameters, buses. If you know ReaWwise, you know the idea.
 
 ![Three REAPER tracks and three regions become one event with three Multi Instruments at their own times](docs/images/layers.png)
 
-## Start
+## Install
 
-1. Open your project in FMOD Studio and in REAPER.
-2. Run `ReaFMOD.lua` in REAPER.
-3. Set what to render in REAPER's own render settings, as always.
-4. Press **Render to FMOD**.
+In REAPER, choose **Extensions > ReaPack > Import repositories…** and paste this address:
 
-You begin with one row, `Event`, and get one event per file. Change its name to change the events: `SFX/$region` makes one event per region in the folder `SFX`, with all files of that region in it.
+```
+https://github.com/thareeqroshan/ReaFMOD/raw/main/index.xml
+```
 
-Press **+ Add** for the next thing. It lists what FMOD has at that place, so anything FMOD can hold can be a row. The bottom half always shows what you will get.
+Then install **ReaFMOD** and **ReaImGui** from **Extensions > ReaPack > Browse packages…**, and restart REAPER.
 
-## How rows work
+From FMOD Studio 2.03.14 on, also turn on **Edit > Preferences… > Interface > Enable Script Server** and restart FMOD Studio.
 
-- **A wildcard splits.** `$track` in an Audio Track row makes one track per REAPER track.
-- **The same name joins.** Three files that give the same event name end up in one event, as a Multi Instrument.
-- **A row only sees what it can use.** Destination Markers see REAPER's markers, Loop Regions see REAPER's regions, Tempo Markers see REAPER's tempo map, and the rest sees the rendered files.
+[Every step in detail](docs/install.md), also without ReaPack.
 
-These three are about time. `$start` is REAPER's own, `$position` and `$tempo` come from ReaFMOD:
+## Tutorials
 
-| Wildcard | In | Gives |
-| --- | --- | --- |
-| `$position` | Position | where the sound starts inside its region, so layers keep their timing |
-| `$start` | Position | where the file starts in the project, so files become a timeline |
-| `$tempo` | Tempo Marker | REAPER's tempo and time signature changes |
+Each one starts from an [example session](examples) and ends with a finished event.
 
-All other wildcards are REAPER's.
+1. [Footsteps with variations](docs/variations.md)
+2. [A jump in layers](docs/layers.md)
+3. [One footstep event for every surface](docs/surfaces.md)
+4. [Music that follows the game](docs/music.md)
+5. [A car engine](docs/engine.md)
+6. [Buses, banks and random pitch](docs/mixer.md)
+
+To look things up: [Rows and wildcards](docs/rows.md) and [Something is not working](docs/help.md). The **?** button in the window brings you here too.
+
+## How it works
+
+1. Open your project in FMOD Studio and in REAPER, and run **ReaFMOD** from REAPER's action list.
+2. Set what to render in REAPER's own render settings, as always.
+3. You start with one row, `Event`. Change its name to change the events: `SFX/$region` makes one event per region in the folder `SFX`.
+4. Press **+ Add** for the next thing. It lists what FMOD has at that place, so anything FMOD can hold can be a row.
+5. Press **Render to FMOD**. The bottom half of the window shows what you will get before you do.
 
 ![A music event with markers, conditional loop regions and volume automation per track](docs/images/music.png)
 
-## Rendering again
+## Render as often as you like
 
-Render as often as you like. ReaFMOD updates the audio and keeps your work in FMOD:
+ReaFMOD updates the audio and keeps your work in FMOD:
 
 - Events you renamed or moved are still found.
 - A setting you changed in FMOD stays as you set it.
@@ -49,8 +57,8 @@ ReaFMOD does not save the FMOD project. Look at the result, then save it yoursel
 
 ## You need
 
-- REAPER 7 with [ReaImGui](https://github.com/cfillion/reaimgui) (through ReaPack)
-- FMOD Studio 2.03 or 2.04. From 2.03.14 on, turn on the Script Server in FMOD's preferences.
+- REAPER 7 with [ReaImGui](https://github.com/cfillion/reaimgui)
+- FMOD Studio 2.03 or 2.04
 
 Tested on Windows with REAPER 7.86 and FMOD Studio 2.03.13 and 2.04.01. macOS is not tested yet.
 
@@ -61,6 +69,18 @@ Tested on Windows with REAPER 7.86 and FMOD Studio 2.03.13 and 2.04.01. macOS is
 - A region or marker is followed when you move it. A new name in an Event row makes a new event.
 - An event can never play itself through Event Instruments. ReaFMOD leaves such a row out and tells you, because FMOD Studio crashes on it.
 
+## What is inside
+
+Everything is a readable script. There is nothing to compile and no DLL.
+
+| File | Does |
+| --- | --- |
+| `ReaFMOD.lua` | Starts it |
+| `lib/ui.lua` | The window |
+| `lib/core.lua`, `plan.lua`, `session.lua`, `wav.lua`, `words.lua` | Reads REAPER's render settings, turns rows into a plan, renders |
+| `lib/bridge.eel` | Connects to FMOD Studio on your own computer (127.0.0.1, port 3663). It is written in EEL2 because REAPER gives Lua no network access |
+| `lib/fmod.js` | Runs inside FMOD Studio, which only understands JavaScript |
+
 ## Tests
 
 The tests drive the real REAPER and the real FMOD Studio on Windows, with their own settings and projects:
@@ -68,7 +88,7 @@ The tests drive the real REAPER and the real FMOD Studio on Windows, with their 
 ```
 cd tests
 python run.py app_first 2.04.01
-python run.py menu 2.04.01
+python run.py tutorials 2.04.01 --hidden
 ```
 
-`menu` builds every single thing **+ Add** offers and checks that FMOD accepts it. Close FMOD Studio first; the tests refuse to run while it is open.
+`menu` builds every single thing **+ Add** offers and checks that FMOD accepts it. `tutorials` does every tutorial and compares the result in FMOD. Close FMOD Studio first; the tests refuse to run while it is open.

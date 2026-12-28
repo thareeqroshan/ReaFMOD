@@ -12,13 +12,15 @@ function find(n,rows) for _,x in ipairs(rows or C.rows) do if x.n==n then return
 function names(nodes) local o={} for i,n in ipairs(nodes) do local s=n.t..":"..tostring(n.n or "-") if n.files then s=s.."x"..#n.files end o[i]=#n["in"]>0 and {s,names(n["in"])} or s end return o end
 '''
 class App:
-    def __init__(s,version,name,window=False):
+    def __init__(s,version,name,window=False,studio=False):
         shutil.rmtree(WORK,ignore_errors=True); WORK.mkdir(parents=True); s.n=0; s.proj=fresh(version,name); s.assets=s.proj.parent/'Assets'; s.version=version
         import math,array,wave
         for fn,f in (('s.wav',400),('t.wav',700)):
             w=wave.open(str(WORK/fn),'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes(array.array('h',[int(12000*math.cos(2*math.pi*f*i/48000)) for i in range(12000)]).tobytes()); w.close()
         (LAB/'reaper/drive.cfg').write_text('%s\n%s\n%s\n'%(str(WORK).replace('\\','/'),str(LAB.parent/'ReaFMOD/lib').replace('\\','/'),'window' if window else ''))
-        s.fmod,_=launch(version,s.proj,60); s.c=Client(timeout=30); s.c.until(b'\0')
+        if studio: from reaperlab import StudioWindow; s.fmod=StudioWindow(version,s.proj,*studio)
+        else: s.fmod,_=launch(version,s.proj,60)
+        s.c=Client(timeout=30); s.c.until(b'\0')
         s.reaper=Reaper(str(LAB/'reaper/drive.lua'),visible=window)
         try: s.lua('WAV="%s/" %s'%(str(WORK).replace('\\','/'),SETUP),60)
         except BaseException: s.close(); raise
@@ -35,7 +37,7 @@ class App:
     def tree(s): return s.js('return M.Event.findInstances().filter(function(e){return e.isValid}).map(function(e){return [e.getPath().slice(7),e.groupTracks.map(function(g){return [g.mixerGroup.name,g.modules.map(function(m){return [m.entity,+m.start.toFixed(4),+m.length.toFixed(4),(m.sounds||[m]).map(function(x){return x.audioFile?x.audioFile.assetPath:"-"})]})]})]}).sort(function(a,b){return a[0]<b[0]?-1:1})')
     def close(s):
         try: s.reaper.kill()
-        finally: s.fmod.kill(); s.fmod.wait()
+        finally: s.fmod.kill(); s.fmod.wait() if hasattr(s.fmod,'wait') else None
     def build(s):
         s.js('return P.save()'); R=subprocess.run([ROOT+s.version+'\\fmodstudiocl.exe','-build','-platforms','Desktop',str(s.proj)],capture_output=True,text=True,timeout=90); return R.returncode
 ok=bad=0

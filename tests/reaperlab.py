@@ -50,13 +50,13 @@ class Reaper:
             if not s.running(): return 'REAPER exited early'
             time.sleep(.1)
         return 'TIMEOUT windows=%r'%s.windows()
-def capture(pid,title,path):
+def capture(pid,title,path,any_title=False,crop=None):
     """Picture of a window, also when it is off-screen. Needs the real desktop."""
     import struct, zlib
     g=C.WinDLL('gdi32'); found=[]; T=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
     def cb(h,_):
         p=W.DWORD(); u.GetWindowThreadProcessId(h,C.byref(p)); b=C.create_unicode_buffer(300); u.GetWindowTextW(h,b,300)
-        if p.value==pid and u.IsWindowVisible(h) and (b.value.startswith(title) if title else b.value==''): found.append(h)
+        if p.value==pid and u.IsWindowVisible(h) and (any_title in b.value if isinstance(any_title,str) else b.value!='' if any_title else b.value.startswith(title) if title else b.value==''): found.append(h)
         return True
     u.EnumWindows(T(cb),0)
     if not found: return None
@@ -65,9 +65,27 @@ def capture(pid,title,path):
     dc=C.c_void_p(u.GetDC(None)); m=C.c_void_p(g.CreateCompatibleDC(dc)); bm=C.c_void_p(g.CreateCompatibleBitmap(dc,w,t)); g.SelectObject(m,bm); u.PrintWindow(h,m,3)
     class BI(C.Structure): _fields_=[('s',W.DWORD),('w',W.LONG),('h',W.LONG),('p',W.WORD),('b',W.WORD),('c',W.DWORD),('i',W.DWORD),('x',W.LONG),('y',W.LONG),('u',W.DWORD),('m',W.DWORD)]
     bi=BI(40,w,-t,1,32,0,0,0,0,0,0); buf=C.create_string_buffer(w*t*4); g.GetDIBits(m,bm,0,t,buf,C.byref(bi),0); g.DeleteObject(bm); g.DeleteDC(m); u.ReleaseDC(None,dc)
-    b=buf.raw; px=bytearray(w*t*3); px[0::3],px[1::3],px[2::3]=b[2::4],b[1::4],b[0::4]
+    b=buf.raw
+    if crop: x0,y0,x1,y1=crop(h); b=b''.join(b[(y*w+x0)*4:(y*w+x1)*4] for y in range(y0,min(y1,t))); w,t=x1-x0,min(y1,t)-y0
+    px=bytearray(w*t*3); px[0::3],px[1::3],px[2::3]=b[2::4],b[1::4],b[0::4]
     part=lambda n,x: struct.pack('>I',len(x))+n+x+struct.pack('>I',zlib.crc32(n+x))
     pathlib.Path(path).write_bytes(b'\x89PNG\r\n\x1a\n'+part(b'IHDR',struct.pack('>IIBBBBB',w,t,8,2,0,0,0))+part(b'IDAT',zlib.compress(b''.join(b'\0'+px[i*w*3:(i+1)*w*3] for i in range(t))))+part(b'IEND',b'')); return w,t
+def picture(R,path,w=1100,h=420):
+    """REAPER's tracks and timeline without the rest of its window."""
+    T=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM); main=[]
+    def cb(x,_):
+        p=W.DWORD(); u.GetWindowThreadProcessId(x,C.byref(p)); b=C.create_unicode_buffer(300); u.GetClassNameW(x,b,300)
+        if p.value==R.pid and b.value=='REAPERwnd': main.append(x)
+        return True
+    u.EnumWindows(T(cb),0); u.ShowWindow(main[0],4); u.SetWindowPos(main[0],1,40,40,w,h,0x10); time.sleep(1.2)
+    def crop(m):
+        o=W.POINT(0,0); u.ClientToScreen(m,C.byref(o)); r=[]
+        def kid(x,_):
+            b=C.create_unicode_buffer(100); u.GetClassNameW(x,b,100); q=W.RECT(); u.GetWindowRect(x,C.byref(q))
+            if u.IsWindowVisible(x) and b.value in ('REAPERTCPDisplay','REAPERTrackListWindow','REAPERTimeDisplay'): r.append((q.left-o.x,q.top-o.y,q.right-o.x,q.bottom-o.y))
+            return True
+        u.EnumChildWindows(m,T(kid),0); return max(0,min(x[0] for x in r)),max(0,min(x[1] for x in r)),max(x[2] for x in r),max(x[3] for x in r)
+    time.sleep(.3); return capture(R.pid,'',str(path),any_title='REAPER v',crop=crop)
 def idle():
     """Seconds since someone last used the PC."""
     class L(C.Structure): _fields_=[('s',W.UINT),('t',W.DWORD)]
@@ -79,3 +97,24 @@ class StudioGUI(Reaper):
         cmd='"C:\\Program Files\\FMOD SoundSystem\\FMOD Studio %s\\FMOD Studio.exe" -log-dir "%s" "%s"'%(version,log,project)
         if not k.CreateProcessW(None,C.create_unicode_buffer(cmd),None,None,False,0,None,None,C.byref(si),C.byref(pi)): raise C.WinError(C.get_last_error())
         s.h,s.pid=pi.p,pi.pid
+class StudioWindow(Reaper):
+    """FMOD Studio with its real window on the real desktop, behind the other windows and without taking focus, for pictures."""
+    def __init__(s,version,project,w=1280,h=760):
+        from fmodlab import no_crash_reports, owner_ok
+        si=SI(); si.cb=C.sizeof(SI); si.flags,si.show=1,7; pi=PI(); log=LAB/'out'/('gui-'+version); log.mkdir(parents=True,exist_ok=True); cwd="C:\\Program Files\\FMOD SoundSystem\\FMOD Studio "+version
+        if not k.CreateProcessW(None,C.create_unicode_buffer('"%s\\FMOD Studio.exe" -log-dir "%s" "%s"'%(cwd,log,project)),None,None,False,0,None,None,C.byref(si),C.byref(pi)): raise C.WinError(C.get_last_error())
+        s.h,s.pid,s.size=pi.p,pi.pid,(w,h); t=time.time()
+        while time.time()-t<60: # it shows its window by itself: move it away as soon as it is there
+            no_crash_reports(s.pid); s.park()
+            if owner_ok(s.pid): break
+            time.sleep(.1)
+        no_crash_reports(s.pid); time.sleep(1); s.park()
+    def handles(s):
+        out=[]; T=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
+        def cb(h,_):
+            p=W.DWORD(); u.GetWindowThreadProcessId(h,C.byref(p))
+            if p.value==s.pid and u.IsWindowVisible(h): out.append(h)
+            return True
+        u.EnumWindows(T(cb),0); return out
+    def park(s):
+        for h in s.handles(): u.ShowWindow(h,4); u.SetWindowPos(h,1,40,40,s.size[0],s.size[1],0x10) # behind everything and never active; outside the monitor it would not be painted

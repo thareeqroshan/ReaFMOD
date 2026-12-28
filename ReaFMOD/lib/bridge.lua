@@ -1,3 +1,4 @@
+-- @noindex
 -- Talks to FMOD Studio through bridge.eel. Calls run inside a coroutine and wait for FMOD's answer.
 local r, json = reaper, require "json"
 local SEC = "ReaFMOD_bridge"

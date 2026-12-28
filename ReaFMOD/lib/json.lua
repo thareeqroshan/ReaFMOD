@@ -1,3 +1,4 @@
+-- @noindex
 -- Small JSON reader and writer. Output is plain ASCII, so it survives being cut into pieces.
 local J = {}
 

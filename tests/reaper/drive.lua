@@ -1,3 +1,4 @@
+-- @noindex
 -- Runs ReaFMOD's core without its window and executes test steps that Python writes to a folder
 local dir = debug.getinfo(1, "S").source:match("@(.*[\\/])")
 local f = io.open(dir .. "drive.cfg") local work, lib, window = f:read("l"), f:read("l"), f:read("l") f:close()
@@ -12,17 +13,17 @@ local function write(v) local o = io.open(work .. "/tmp", "wb") o:write(json.enc
 local function open_window()
   package.path = reaper.ImGui_GetBuiltinPath() .. "/?.lua;" .. package.path
   local I = setmetatable({}, { __index = require "imgui" "0.9" })
-  local want, typed, seen, sticky, used = nil, nil, {}, nil, false
+  local want, typed, seen, sticky, used, boxes = nil, nil, {}, nil, false, 0
   function press(label, nth) want = { label, nth or 1 } wait(function() return not want end, 5) end
-  function fill(old, new) typed = { old, new } wait(function() return not typed end, 5) end
+  function fill(old, new, nth) typed = { old, new, nth or 1 } wait(function() return not typed end, 5) end
   local function hit(label) if not want then return false end
     seen[label] = (seen[label] or 0) + 1
     if want[1] == label and want[2] == seen[label] then want = nil return true end return false end
   local real = getmetatable(I).__index
-  function I.Begin(ctx, ...) seen = {} if not used then sticky = nil end used = false real.SetNextWindowPos(ctx, 3000, 60) real.SetNextWindowSize(ctx, 780, 760) return real.Begin(ctx, ...) end
+  function I.Begin(ctx, ...) seen, boxes = {}, 0 if not used then sticky = nil end used = false real.SetNextWindowPos(ctx, 3000, 60) real.SetNextWindowSize(ctx, 780, HEIGHT or 760) return real.Begin(ctx, ...) end
   function I.Button(ctx, label, ...) local b = real.Button(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.Selectable(ctx, label, ...) local b = real.Selectable(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
-  function I.InputText(ctx, id, v, ...) local a, b = real.InputText(ctx, id, v, ...) if typed and typed[1] == v then local x = typed typed = nil return true, x[2] end return a, b end
+  function I.InputText(ctx, id, v, ...) local a, b = real.InputText(ctx, id, v, ...) if typed and typed[1] == v then boxes = boxes + 1 if boxes == typed[3] then local x = typed typed = nil return true, x[2] end end return a, b end
   function I.InputTextWithHint(ctx, id, hint, v, ...) local a, b = real.InputTextWithHint(ctx, id, hint, v, ...) used = true if typed and typed[1] == "search" then sticky = typed[2] typed = nil end return a, sticky or b end
   package.loaded.imgui = function() return I end
   _G.U = require "ui"

@@ -1,3 +1,4 @@
+-- @noindex
 -- Reads and shortens WAV files, so an instrument can start where its sound starts.
 local W = {}
 
