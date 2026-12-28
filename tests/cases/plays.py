@@ -11,7 +11,7 @@ def heard(event,values):
     for v in values:
         a.js('var e=E("%s")[0];e.stopImmediate();e.parameters[0].setCursorPosition(%s);e.timeline.setCursorPosition(0);return 1'%(event,v)); time.sleep(.6); a.js('E("%s")[0].play();return 1'%event); t=time.time(); time.sleep(.3)
         while a.js('return E("%s")[0].isPlaying()'%event) and time.time()-t<6: time.sleep(.03)
-        s=time.time()-t; out.append('nothing' if s<.42 else SOUNDS[0] if s<1 else SOUNDS[1] if s<2 else SOUNDS[2] if s<3.2 else 'more than one: %.1f s'%s)
+        s=time.time()-t; out.append('nothing' if s<.42 else SOUNDS[0] if s<1 else SOUNDS[1] if s<2 else SOUNDS[2] if s<3.1 else SOUNDS[-1] if s<4 else 'more than one: %.1f s'%s)
     return out
 def render(): r=a.lua('return render()',120); check('no problems',r['problems'],{})
 def range_(event): return a.js('var p=E("%s")[0].parameters[0].preset;return [p.minimum,p.maximum]'%event)
@@ -32,4 +32,9 @@ try:
     print('-- a project from ReaFMOD 0.2.0, where the last label was out of range')
     a.js('E("Labels")[0].parameters[0].preset.maximum=2;E("Steps")[0].parameters[0].preset.maximum=3;return 1'); check('the last label plays the one before',heard('Labels',(2,)),['stone'])
     render(); check('rendering again repairs it',[heard('Labels',(0,1,2)),heard('Steps',(1,2,3))],[list(SOUNDS)]*2); check('ranges',[range_('Labels'),range_('Steps')],[[0,3],[0,4]])
+    print('-- a new surface: its region in REAPER, its name in Labels, and Render to FMOD')
+    a.lua('local T=reaper.GetTrack(0,0) local it=reaper.AddMediaItemToTrack(T) reaper.SetMediaItemTake_Source(reaper.AddTakeToMediaItem(it),reaper.PCM_Source_CreateFromFile(WAV.."s.wav")) reaper.SetMediaItemInfo_Value(it,"D_POSITION",12) reaper.SetMediaItemInfo_Value(it,"D_LENGTH",.25) region("snow",12,15.5,4) matrix() find("Labels",C.rows[1].rows).v="grass, stone, wood, snow" C.rows={C.rows[1]} C.changed() settle()')
+    before=a.js('return E("Labels")[0].groupTracks.map(function(g){return g.id})'); render()
+    check('one more track, the others are the same ones',a.js('return E("Labels")[0].groupTracks.map(function(g){return [g.mixerGroup.name,%s.indexOf(g.id)]})'%json.dumps(before)),[['grass',0],['stone',1],['wood',2],['snow',-1]]); check('range',range_('Labels'),[0,4])
+    SOUNDS+=('snow',); check('every surface plays its own sound',heard('Labels',(0,1,2,3)),list(SOUNDS))
 finally: a.close(); done()
