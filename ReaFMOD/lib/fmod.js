@@ -231,11 +231,13 @@
     if (props(h)[s.k]) {
       var v = convert(s.v, props(h)[s.k].dataType);
       if (v === undefined) { ctx.problems.push(where + ' cannot be "' + s.v + '"'); return; }
+      if (s.k === 'maximum' && h.parameterType === P.parameterType.UserEnumeration) return; // its labels decide
+      if (s.k === 'maximum' && h.parameterType !== undefined) v = top(h, v);
       if (!isNew) {
         if (last === undefined && s.auto) return; // made by hand before ReaFMOD: leave it
         if (last !== undefined && !same(h[s.k], last)) { ctx.byHand.push(where); return; }
       }
-      if (s.k === 'enumerationLabels' && v.length) h.parameterType = P.parameterType.UserEnumeration; // a labeled parameter
+      if (s.k === 'enumerationLabels' && v.length) { h.parameterType = P.parameterType.UserEnumeration; if (h.maximum !== v.length) h.maximum = v.length; } // a labeled parameter
       if (!same(h[s.k], v)) h[s.k] = v;
       if (!same(h[s.k], v)) ctx.problems.push('FMOD did not accept ' + s.v + ' for ' + where);
       mem.set[s.k] = h[s.k];
@@ -278,7 +280,9 @@
     var m = /^\s*(.+?)\s*=\s*(.+?)(?:\s+to\s+(.+?))?\s*$/.exec(text);
     return m ? { name: m[1], min: m[2], max: m[3] === undefined ? m[2] : m[3] } : null;
   }
+  function top(g, v) { return g.parameterType === P.parameterType.UserDiscrete || g.parameterType === P.parameterType.UserEnumeration ? v + 1 : v; } // FMOD keeps the maximum of a stepped or labeled parameter one above its last value; without that, the last value plays the one before it
   function onScale(g, v) { var i = (g.enumerationLabels || []).indexOf(v); return i >= 0 ? i : convert(v, 'Double'); }
+  function typeFirst(set) { var first = function (s) { return s.k === 'parameterType' || s.k === 'enumerationLabels'; }; return (set || []).filter(first).concat((set || []).filter(function (s) { return !first(s); })); } // the range depends on it
   function inRange(g) { if (g.initialValue < g.minimum) g.initialValue = g.minimum; if (g.initialValue > g.maximum) g.initialValue = g.maximum; }
   function order(list) { // the order of rows does not matter: parameters come first, because conditions and sheets need their labels and range
     var first = function (n) { return n.t === 'ParameterProxy'; };
@@ -337,11 +341,10 @@
     if (cond) {
       var lo = onScale(g, cond.min), hi = onScale(g, cond.max), odd = lo === undefined ? cond.min : hi === undefined ? cond.max : null;
       if (odd !== null) { ctx.problems.push(cond.name + ' has no label "' + odd + '". Add Labels to the ' + cond.name + ' row.'); return; }
-      if (g.parameterType !== P.parameterType.User && hi >= g.maximum && isNew) g.maximum = Math.max(g.maximum, hi);
-      if (hi > g.maximum) g.maximum = hi;
+      if (top(g, hi) > g.maximum) g.maximum = top(g, hi);
       apply(ctx, n, { k: 'maximum', v: hi, l: 'Condition' }, [o], mem, isNew); apply(ctx, n, { k: 'minimum', v: lo, l: 'Condition' }, [o], mem, isNew);
     }
-    (n.set || []).forEach(function (s) { apply(ctx, n, s, mine, mem, isNew); });
+    typeFirst(n.set).forEach(function (s) { apply(ctx, n, s, mine, mem, isNew); });
     if (isNew && (n.set || []).some(function (s) { return s.k === 'parameter'; }) && !(n.set || []).some(function (s) { return s.k === 'length' && !s.auto; })) spread(o, n.set.some(function (s) { return s.k === 'start'; }));
     if (!n.set || !n.set.some(function (s) { return s.k === 'initialValue'; })) { if (o.entity === 'ParameterProxy' && o.preset) inRange(o.preset); if (o.entity === 'ParameterPreset') inRange(o.parameter); }
     order(n['in'] || []).forEach(function (c) { visit(ctx, c, [o].concat(above)); });

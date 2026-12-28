@@ -3,7 +3,7 @@
 -- The window and the automated tests both drive this file.
 local r, json = reaper, require "json"
 local bridge, session, plan, wav, words = require "bridge", require "session", require "plan", require "wav", require "words"
-local C = { rows = {}, nodes = {}, problems = {}, folder = nil, types = nil, fmod = nil, look = nil, status = nil, busy = false, version = "0.2.0" }
+local C = { rows = {}, nodes = {}, problems = {}, folder = nil, types = nil, fmod = nil, look = nil, status = nil, busy = false, version = "0.2.1" }
 
 local SEC = "ReaFMOD"
 local next_id, thread, fingerprint, last_read, changed_at, looked, look_again = 1, nil, nil, 0, 0, false, 0

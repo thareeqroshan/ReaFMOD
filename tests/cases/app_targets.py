@@ -22,7 +22,7 @@ try:
     r=a.lua('return render()',120); print(json.dumps(r)[:400]); check('no problems',r['problems'],{})
     check('nested',a.js('var m=E("Nest")[0].groupTracks[0].modules;return m.map(function(x){return [x.name,x.sounds.map(function(s){return [s.entity,s.name,s.sounds.length,s.isValid]})]})'),[['Outer',[['MultiSound','kick',2,True],['MultiSound','snare',2,True]]]])
     check('transition goes to the marker made after it',a.js('return E("Nest")[0].timeline.markers.filter(function(m){return m.entity==="TransitionRegion"}).map(function(m){return m.destination&&m.destination.name})'),['End'])
-    check('labels',a.js('var p=E("Nest")[0].parameters[0].preset;return [p.enumerationLabels,p.parameterType,p.maximum]'),[['Grass','Stone','Wood'],2,a.js('return E("Nest")[0].parameters[0].preset.maximum')])
+    check('labels',a.js('var p=E("Nest")[0].parameters[0].preset;return [p.enumerationLabels,p.parameterType,p.maximum]'),[['Grass','Stone','Wood'],2,3])
     r=a.lua('return render()',120); check('again: nothing new',(r['problems'],r['new'],r['gone'],r['byHand'],a.js('return M.MultiSound.findInstances().filter(function(s){return s.isValid}).length')),({},0,{},{},3))
     check('bank build',a.build(),0)
 finally: a.close(); done()

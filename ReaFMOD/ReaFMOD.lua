@@ -1,13 +1,8 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.2.0
+-- @version 0.2.1
 -- @changelog
---   New: Event Folder, where your events go in FMOD. Type it or choose a folder from your project
---   New: a green dot at the top shows that FMOD Studio is connected, and to which project
---   New: Preview shows the events in their folders
---   Simpler window: every list opens with ▾, and a red frame shows which row needs something
---   Fixed: + Add stayed empty when FMOD opened a project after ReaFMOD was started
---   Fixed: two REAPER windows can use ReaFMOD with the same FMOD project
+--   Fixed: the last label of a parameter, and the highest step of a stepped one, played the sound before it. Press Render to FMOD again to repair events made with an older version
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD
