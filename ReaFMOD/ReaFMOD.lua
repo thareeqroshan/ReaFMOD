@@ -3,10 +3,11 @@
 -- @version 0.2.0
 -- @changelog
 --   New: Event Folder, where your events go in FMOD. Type it or choose a folder from your project
---   New: "In FMOD" shows the events in their folders
---   New: a green dot and the name of the FMOD project it is connected to
+--   New: a green dot at the top shows that FMOD Studio is connected, and to which project
+--   New: Preview shows the events in their folders
+--   Simpler window: every list opens with ▾, and a red frame shows which row needs something
 --   Fixed: + Add stayed empty when FMOD opened a project after ReaFMOD was started
---   + Add shows its list right away
+--   Fixed: two REAPER windows can use ReaFMOD with the same FMOD project
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD
@@ -25,7 +26,7 @@
 --   2. Open your project in FMOD Studio. From FMOD Studio 2.03.14 on, turn on **Preferences > Interface > Enable Script Server** and restart FMOD Studio.
 --   3. Run **ReaFMOD** from REAPER's action list.
 --
---   The **?** button in the window opens the tutorials.
+--   **Help** in the window opens the tutorials.
 -- @provides
 --   lib/*.lua
 --   lib/*.eel

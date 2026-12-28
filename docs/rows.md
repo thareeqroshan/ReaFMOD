@@ -8,7 +8,7 @@
 2. **The same name joins.** Files that give the same name end up in the same place.
 3. **A row only sees what it can use.** Markers see REAPER's markers, regions see REAPER's regions, and the rest sees the rendered files.
 
-The number at the end of a row tells you what it gives: `3 events`, `12 instruments`. If the number is not what you expect, look at the wildcard.
+The number at the end of a row tells you what it gives: `3 events`, `12 instruments`. If the number is not what you expect, look at the wildcard. It turns yellow when a row gives nothing.
 
 ## Where events go
 
@@ -58,7 +58,7 @@ You do not need an instrument row. Without one, a single file becomes a Single I
 
 ## Wildcards
 
-Type `$` in a box, or press **$**, to choose one. The list shows what each one gives for your first file.
+Type `$` in a box, or press **▾**, to choose one. The list shows what each one gives for your first file.
 
 All of REAPER's render wildcards work, such as `$region`, `$track`, `$parenttrack`, `$item`, `$regionnumber` and `$project`. ReaFMOD adds these:
 

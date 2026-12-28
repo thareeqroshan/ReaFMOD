@@ -122,11 +122,17 @@ function C.ask_choices(t) ask("choices " .. t, function() names[t] = bridge.call
 
 -- ---------- one job at a time ----------
 
+-- Messages for people are raised without a place in the code. Anything else is a mistake in ReaFMOD itself.
+local function message(err)
+  local where = tostring(err):match("[%w_]+%.lua:%d+: .*")
+  return where and "Something went wrong in ReaFMOD. Please report this: " .. where or tostring(err)
+end
+
 function C.run(fn, quiet)
   if thread then return false end
   thread = coroutine.create(function()
     local ok, err = pcall(fn)
-    if not ok and not quiet then C.status = { bad = true, text = tostring(err) } end
+    if not ok and not quiet then C.status = { bad = true, text = message(err) } end
     if not quiet then C.busy = false end
   end)
   if not quiet then C.busy = true C.status = nil end
@@ -144,7 +150,7 @@ function C.update()
   bridge.update()
   if thread then
     local ok, err = coroutine.resume(thread)
-    if not ok then C.status = { bad = true, text = tostring(err) } C.busy = false end
+    if not ok then C.status = { bad = true, text = message(err) } C.busy = false end
     if coroutine.status(thread) == "dead" then thread = nil end
     if thread then return end
     if C.after then local go = C.after C.after = nil go() return end
@@ -158,7 +164,7 @@ function C.update()
       if fingerprint and not C.busy then C.status = nil end -- something changed in REAPER, so the last message is old
       fingerprint, looked = f, false
       local ok, err = pcall(replan)
-      if not ok then C.status = { bad = true, text = tostring(err) } end
+      if not ok then C.status = { bad = true, text = message(err) } end
       fingerprint = session.fingerprint()
     end
   end
@@ -290,21 +296,21 @@ local function place_files(s)
   return #todo
 end
 
--- Is FMOD Studio there, with which project, and if not, what to do about it
+-- Is FMOD Studio there, with which project, and if not, what to do about it. Without the third value there is nothing to do but wait.
 function C.link()
-  if bridge.state ~= "up" then return false, "FMOD Studio is not open", "Open your project in FMOD Studio. Is it open already? Turn on Enable Script Server in FMOD's Preferences > Interface, and restart FMOD Studio." end
+  if bridge.state ~= "up" and not bridge.trying() then return false, "FMOD Studio is not open", "Open your project in FMOD Studio.\nAlready open? In FMOD Studio, turn on Edit > Preferences > Interface > Enable Script Server and restart it." end
   if bridge.waiting() > 8 and not C.busy then return false, "FMOD Studio is busy", "This can take a moment. If FMOD Studio shows a message, close it." end
-  if not C.fmod then return false, "FMOD Studio is opening" end
+  if not C.fmod then return false, "Connecting to FMOD Studio…" end
   if C.fmod.unsaved then return false, "Connected, but this FMOD project is not saved yet", "Save it once in FMOD Studio, or open another project there." end
   return true, "Connected to " .. C.fmod.name, "port 3663"
 end
 
--- The third value says that C.link() already explains it
+-- The third value says that the top of the window already explains it
 function C.can_render()
   if C.busy then return false, "Working…" end
   local ok, text, todo = C.link()
-  if not ok then return false, text .. (todo and ". " .. todo or ""), true end
-  if not C.session or #C.nodes == 0 then return false, "REAPER's render settings give no files." end
+  if not ok then return false, text .. (todo and ". " .. todo:gsub("\n", " ") or ""), true end
+  if not C.session or #C.nodes == 0 then return false, "REAPER's render settings give no files.", true end
   return true
 end
 

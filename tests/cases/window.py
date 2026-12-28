@@ -8,7 +8,7 @@ try:
     a.lua('C.load() ready()'); shot('0_new_project')
     a.lua('for i,n in ipairs{"whoosh","cloth","land"} do local o=({0,.062,.358})[i] track(n,{3+o,5+o+(i>1 and .004 or 0),7+o+(i>1 and .011 or 0)}) end for i=0,2 do region("jump",3+2*i,4+2*i,i+1) end matrix() settings("$track_$region_$regionnumber",8,3)')
     a.lua('C.rows={C.row("Event","Event","SFX/$region")} settle()'); shot('1_one_row')
-    a.lua('press("$")'); shot('1b'); print('popup',a.shot('1b_wildcards',True)); print([w for w in a.reaper.titles()]); a.lua('press("$track")')
+    a.lua('press("▾",2)'); shot('1b'); print('popup',a.shot('1b_wildcards',True)); print([w for w in a.reaper.titles()]); a.lua('press("$track")')
     a.lua('C.rows={C.row("Event","Event","SFX/$region",{C.row("GroupTrack","Audio Track","$track",{C.row("set:start","Position","$position")})})} settle()'); shot('2_layers')
     a.lua('render()',120); shot('2b_layers_rendered')
     a.lua('press("+ Add")'); shot('3_add'); a.lua('fill("search","com")'); shot('4_search'); a.lua('press("Compressor")')

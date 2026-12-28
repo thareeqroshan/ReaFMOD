@@ -23,6 +23,7 @@ class FMOD(threading.Thread):
     def need(s):
         if s.script is None: raise KeyError
     def eval(s,js):
+        js=re.sub(r'__reafmod_\w+','__reafmod',js) # every window has its own name
         m=re.match(r"typeof __reafmod==='undefined'\?'gone':(.*)$",js,re.S)
         if m:
             if s.script is None: return 'gone'
@@ -34,11 +35,11 @@ class FMOD(threading.Thread):
         if js.startswith('(0,eval)'): s.script=re.search(r"version: '(\w+)'",''.join(s.buf['source'][i] for i in sorted(s.buf['source'])))[1]; return 'ready'
         name=re.match(r'__reafmod\.call\("(\w+)"',js)[1]; job=json.loads(''.join(v for _,v in sorted(s.buf.pop('job').items()))); return json.dumps(getattr(s,'do_'+name)(job))
     def do_hello(s,j): return dict(project=s.project,id='{1}',assets='C:/none',version='2.3.13')
-    def do_types(s,j): return {'Event':{'root':True},'GroupTrack':{'track':True},'SingleSound':{'inst':True,'files':'one'},'MultiSound':{'inst':True,'files':'many'}}
+    def do_types(s,j): return {'Event':{'root':True},'EventSound':{'inst':True,'aims':'Event'},'NamedMarker':{'logic':'marker'},'LoopRegion':{'logic':'region'},'ParameterCondition':{},'MixerGroup':{'root':True},'GroupTrack':{'track':True},'SingleSound':{'inst':True,'files':'one'},'MultiSound':{'inst':True,'files':'many'}}
     def do_menu(s,j): return dict(inside=['GroupTrack','MultiSound','SingleSound'] if j['type'] else ['Event','MixerGroup'],set=[['volume','Double','0',True]],links=[])
     def do_folders(s,j): return dict(all=['Player','Player/Steps','UI'],selected='Player/Steps')
     def do_choices(s,j): return []
-    def do_look(s,j): return dict(events={n['k']:dict(state='new',path=n['n'],newFolder=n['n'].split('/')[0] not in ('Player','UI') and '/' in n['n']) for n in j['nodes']},problems=[],shared=[])
+    def do_look(s,j): return dict(events={n['k']:dict(state='old' if n['n']=='Player/Steps/jump' else 'new',path=n['n'],newFolder=n['n'].split('/')[0] not in ('Player','UI','Music') and '/' in n['n']) for n in j['nodes']},problems=[],shared=[])
 W=T/'reaper/mock'; shutil.rmtree(W,ignore_errors=True); W.mkdir(parents=True); shutil.copytree(SRC,W/'lib'); b=W/'lib/bridge.eel'; s=b.read_text(encoding='utf-8'); assert s.count(', 3663,')==1; b.write_text(s.replace(', 3663,',', 3664,'),encoding='utf-8')
 import math,array,wave; w=wave.open(str(W/'s.wav'),'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes(array.array('h',[int(12000*math.cos(2*math.pi*400*i/48000)) for i in range(12000)]).tobytes()); w.close()
 for n in ('ReaFMOD lists.json','ReaFMOD types.json'): (T/'reaper/cfg'/n).unlink(missing_ok=True) # the very first start
@@ -55,7 +56,8 @@ def picture(name): return capture(R.pid,'ReaFMOD',str(T/'out'/(name+'.png')))
 NOW='return {C.fmod and C.fmod.name or "-",(C.menu("Event") and C.menu("")) and "lists" or "no lists",(select(2,C.link()))}'
 try:
     lua('WAV="%s/" %s'%(str(W).replace('\\','/'),SETUP),60); lua('track("Hero",{1,3.1}) region("jump",1,2) region("land",3,4) matrix() settings("$region",8,3) C.load()')
-    time.sleep(1); check('FMOD is not open',lua(NOW),['-','no lists','FMOD Studio is not open']); shot('link-1')
+    check('does not say that FMOD is closed before it can know',lua('return (select(2,C.link()))'),'Connecting to FMOD Studio…'); shot('link-0')
+    time.sleep(4); check('FMOD is not open',lua(NOW),['-','no lists','FMOD Studio is not open']); shot('link-1')
     F=FMOD(); lua('wait(function() return C.fmod end)'); time.sleep(1.5); r=lua(NOW); check('the lists of + Add are there before anybody presses it',r[1:],['lists','Connected, but this FMOD project is not saved yet'])
     shot('link-2'); lua('C.load()'); F.open('D:/Game/Real.fspro'); time.sleep(5); check('FMOD finishes opening the project: ReaFMOD follows',lua(NOW),['Real','lists','Connected to Real'])
     shot('link-4'); a=F.asked; time.sleep(4); print('questions in 4 quiet seconds:',F.asked-a); check('does not keep FMOD busy',F.asked-a<12)
@@ -66,6 +68,10 @@ try:
     check('the folder is stored in the project',lua('C.save() C.folder.v="" C.load() return C.folder.v'),'Player')
     if WINDOW:
         lua('press("+ Add")'); time.sleep(.5); lua('press("×",2)'); lua('press("▾")'); time.sleep(1); lua('press("UI")'); check('chose a folder from the list',lua('return C.folder.v'),'UI'); lua('fill("Event Folder","New/Place")'); lua('settle()'); check('typed a new folder',lua('return {C.nodes[1].n,C.look.events[C.nodes[1].k].newFolder}'),['New/Place/jump',True])
+        lua('C.folder.v="" C.rows={C.row("Event","Event",""),C.row("Event","Event","x",{C.row("EventSound","Event Instrument","")})} settle()'); check('the row with a problem is marked',lua('return {C.rows[1].bad,C.rows[2].bad==nil,C.rows[2].rows[1].bad~=nil,#C.problems}'),['Type a name in the Event row.',True,True,2])
         if '--picture' in sys.argv:
+            shot('state-problem'); BIG='C.folder.v="Music" C.rows={C.row("Event","Event","Level",{C.row("GroupTrack","Audio Track","$track",{C.row("set:volume","Volume","-6")}),C.row("LoopRegion","Loop Region","$region",{C.row("ParameterCondition","Parameter Condition","Section = $region")}),C.row("NamedMarker","Destination Marker","$marker"),C.row("set:maxVoices","Max Instances","3"),C.row("link:banks","Bank","Music",nil,"Bank")}),C.row("MixerGroup","Group Bus","SFX")} settle()'
+            lua('HEIGHT=760 NEAR=3 '+BIG); time.sleep(.6); print(picture('state-big')); lua('WIDTH=480 NEAR=nil'); time.sleep(.6); print(picture('state-narrow')); lua('WIDTH=nil C.folder.v="" C.rows={C.row("Event","Event","$region")} settings("",32,4) C.changed()'); time.sleep(2); shot('state-nofiles'); lua('settings("$region",8,3) C.changed()'); time.sleep(1)
             for name,code in (('folder-1','C.folder.v="" C.changed() settle()'),('folder-2','press("▾") PAUSE()'),('folder-3','press("Player/Steps") settle()'),('folder-4','press("+ Add") PAUSE()')): lua('function PAUSE() local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>.8 end) end HEIGHT=520 '+code+' PAUSE()'); print(name,picture(name)); name=='folder-2' and print('list',capture(R.pid,'',str(T/'out/folder-list.png')))
+            lua('C.status={text="2 events updated. Save the project in FMOD to keep it."}'); time.sleep(.5); print(picture('state-done'))
 finally: R.kill(); done()

@@ -41,6 +41,10 @@ class App:
     def build(s):
         s.js('return P.save()'); R=subprocess.run([ROOT+s.version+'\\fmodstudiocl.exe','-build','-platforms','Desktop',str(s.proj)],capture_output=True,text=True,timeout=90); return R.returncode
 ok=bad=0
+def connected(): # did ReaFMOD put its part into the FMOD project that is open?
+    c=Client(timeout=10); c.until(b'\0')
+    try: return c.call('return Object.keys(globalThis).some(function(k){return k.indexOf("__reafmod")===0})')
+    finally: c.close()
 def check(name,got,want=True):
     global ok,bad; good=got==want
     if good: ok+=1; print('  ok   '+name)

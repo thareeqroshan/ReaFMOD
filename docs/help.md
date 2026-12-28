@@ -14,16 +14,16 @@ Install ReaImGui from ReaPack and restart REAPER. See [Install](install.md).
 - From FMOD Studio 2.03.14 on: turn on **Edit > Preferences… > Interface > Enable Script Server** and restart FMOD Studio.
 - Are two versions of FMOD Studio open? Close the one you do not need.
 
-**FMOD Studio is opening**
+**Connecting to FMOD Studio… stays there**
 Your project is still loading in FMOD Studio. ReaFMOD goes on by itself.
 
 **FMOD Studio is busy**
 It is loading or building something, or it shows a message that waits for your answer. Look at its window and close the message.
 
-**This FMOD project is not saved yet**
+**Connected, but this FMOD project is not saved yet**
 A new FMOD project has no folder for audio files until you save it once.
 
-**REAPER's render settings give no files**
+**No files from REAPER**
 Press **Render settings…** and check the source, the bounds and the file name. For the region render matrix, the regions need tracks assigned in REAPER's **Region Render Matrix**.
 
 ## Before rendering
@@ -31,13 +31,16 @@ Press **Render settings…** and check the source, the bounds and the file name.
 **The wrong number of events, tracks or instruments**
 Look at the number at the end of the row. A wildcard makes one of these for every different name. Less than you expect: some files give the same name. More than you expect: the wildcard is different in every file, such as `$regionnumber`.
 
+**A box has a red frame**
+Something is missing in this row. The message at the bottom of the window says what.
+
 **FMOD has no Bank called "…"** (or Output Bus, Tag, and so on)
 Press **▾** in the box and choose one from your project. To make a new one, add a row for it with **+ Add**.
 
 **The events go to the wrong place**
-Look at **Event Folder** at the top. Press **▾** to choose a folder from your FMOD project. Under **In FMOD** you see each event in the folder where it will be.
+Look at **Event Folder** at the top. Press **▾** to choose a folder from your FMOD project. Under **Preview** you see each event in the folder where it will be.
 
-**New event, but the event is already in FMOD**
+**It says New, but the event is already in FMOD**
 It is in another folder. Choose its folder in **Event Folder**.
 
 **Two events have this name**

@@ -3,9 +3,12 @@
 local r, json = reaper, require "json"
 local SEC = "ReaFMOD_bridge"
 local B = { state = "closed", session = 0, frames = {} }
+-- Every ReaFMOD window has its own place in FMOD, so a second REAPER or another version of ReaFMOD cannot get in between
+B.name = "__reafmod_" .. r.genGuid(""):gsub("%W", ""):sub(1, 12):lower()
 
 local dir = debug.getinfo(1, "S").source:match("@(.*[\\/])")
 local queued, read, partial, alive, starting, last_beat, beat_checks, command = 0, 0, "", 0, false, nil, 0, nil
+local started
 local late, asked_at = 0, nil -- answers nobody waits for any more, and since when a question is open
 
 local function get(k) return r.GetExtState(SEC, k) end
@@ -19,7 +22,7 @@ end
 
 -- A bridge left over from a crash is still running for a few seconds. Starting a second one would open a REAPER dialog.
 function B.start()
-  last_beat, beat_checks, starting = get("beat"), 0, true
+  last_beat, beat_checks, starting, started = get("beat"), 0, true, r.time_precise()
 end
 
 function B.stop()
@@ -34,6 +37,9 @@ end
 
 -- How long FMOD has been thinking about the last question, in seconds
 function B.waiting() return asked_at and r.time_precise() - asked_at or 0 end
+
+-- The first moments, when nobody can know yet whether FMOD is there
+function B.trying() return started ~= nil and r.time_precise() - started < 4 end
 
 function B.update()
   alive = alive + 1
@@ -96,7 +102,7 @@ B.silent = "FMOD Studio is not answering. Is a window open in FMOD that needs an
 
 -- FMOD forgets our script when it opens or reloads a project, so every request first checks that it is still there.
 local function ask(js, timeout)
-  local s = B.eval("typeof __reafmod==='undefined'?'gone':" .. js, timeout)
+  local s = B.eval(("typeof %s==='undefined'?'gone':%s"):format(B.name, js), timeout)
   if s == "gone" then B.installed = nil return nil end
   return s
 end
@@ -106,7 +112,7 @@ local function upload(key, text)
   while i <= #text do
     local e = math.min(i + size - 1, #text)
     while e < #text and (text:byte(e + 1) & 0xC0) == 0x80 do e = e - 1 end -- never cut inside a character
-    if not ask(("__reafmod.put(%s,%d,%s)"):format(json.quote(key), n, json.quote(text:sub(i, e)))) then return false end
+    if not ask(("%s.put(%s,%d,%s)"):format(B.name, json.quote(key), n, json.quote(text:sub(i, e)))) then return false end
     i, n = e + 1, n + 1
   end
   return true
@@ -120,11 +126,11 @@ local function install()
     local sum = 0
     for k = 1, #source do sum = (sum * 31 + source:byte(k)) % 4294967296 end
     B.version = ("%08x"):format(sum)
-    source = source:gsub("__VERSION__", B.version, 1)
+    source = source:gsub("__VERSION__", B.version, 1):gsub("globalThis%.__reafmod", "globalThis." .. B.name, 1)
   end
-  if B.eval("typeof __reafmod==='undefined'?'':String(__reafmod.version)") ~= B.version then
-    B.eval("globalThis.__reafmod={buf:{},put:function(k,i,s){(this.buf[k]=this.buf[k]||[])[i]=s;return 'ok'}};'ok'")
-    if not upload("source", source) or not ask("(0,eval)(__reafmod.buf.source.join(''))") then return end
+  if B.eval(("typeof %s==='undefined'?'':String(%s.version)"):format(B.name, B.name)) ~= B.version then
+    B.eval("globalThis." .. B.name .. "={buf:{},put:function(k,i,s){(this.buf[k]=this.buf[k]||[])[i]=s;return 'ok'}};'ok'")
+    if not upload("source", source) or not ask(("(0,eval)(%s.buf.source.join(''))"):format(B.name)) then return end
   end
   B.installed = true
 end
@@ -134,7 +140,7 @@ function B.call(name, args, timeout)
   local job = json.encode(args or {})
   for _ = 1, 5 do
     if not B.installed then install() end
-    local s = B.installed and upload("job", job) and ask(("__reafmod.call(%s,'job')"):format(json.quote(name)), timeout)
+    local s = B.installed and upload("job", job) and ask(("%s.call(%s,'job')"):format(B.name, json.quote(name)), timeout)
     if s then return json.decode(s) end
   end
   error("FMOD Studio is still opening the project", 0)

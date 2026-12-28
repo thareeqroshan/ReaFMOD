@@ -64,7 +64,7 @@ end
 -- types: what FMOD said about its object types (see types() in fmod.js)
 function P.build(rows, session, types, folder)
   local problems = {}
-  local function problem(s) for _, x in ipairs(problems) do if x == s then return end end problems[#problems + 1] = s end
+  local function problem(s, row) row.bad = s for _, x in ipairs(problems) do if x == s then return end end problems[#problems + 1] = s end
   local function kind(t) return types[t] or {} end
 
   local function setting(node, row, files, ev)
@@ -74,8 +74,8 @@ function P.build(rows, session, types, folder)
     if v == "$position" then
       node.position = true
       entry.v = min(files, function(f) return f.sound and f.offset + f.sound end)
-      if session.trims_start then problem("REAPER's render settings trim leading silence, so $position cannot know the timing.") end
-      for _, f in ipairs(files) do if not f.wav then problem("$position needs WAV files.") break end end
+      if session.trims_start then problem("REAPER's render settings trim leading silence, so $position cannot know the timing.", row) end
+      for _, f in ipairs(files) do if not f.wav then problem("$position needs WAV files.", row) break end end
       if not entry.v then entry.v, entry.pending = min(files, function(f) return f.offset + (f.guess or 0) end) or 0, true end
     elseif v == "$start" and key == "start" then entry.v = (min(files, function(f) return f.start end) or ev.from) - ev.from
     elseif v == "$length" then
@@ -90,7 +90,7 @@ function P.build(rows, session, types, folder)
   -- An Event Instrument, a Send or a Plug-in has to name what it plays or feeds
   local function unnamed(c)
     if not kind(c.t).aims or c.v:gsub("%s", "") ~= "" then return false end
-    problem((c.n or c.t) .. " is empty. Choose what it uses with ▾.")
+    problem((c.n or c.t) .. " is empty. Choose what it uses with ▾.", c)
     return true
   end
 
@@ -217,13 +217,13 @@ function P.build(rows, session, types, folder)
   end
 
   local nodes = {}
-  P.each(rows, function(row) row.count = nil end)
+  P.each(rows, function(row) row.count, row.bad = nil, nil end)
   for _, row in ipairs(rows) do
     local files = own(row, session.files)
     local g = group(row, files, folder)
     row.count = #g
     for _, x in ipairs(g) do
-      if (row.t == "Event" and x.name:match("[^/]*$") or x.name):gsub("[/%s]", "") == "" then problem(("Type a name in the %s row."):format(row.n or "Event")) goto continue end
+      if (row.t == "Event" and x.name:match("[^/]*$") or x.name):gsub("[/%s]", "") == "" then problem(("Type a name in the %s row."):format(row.n or "Event"), row) goto continue end
       local node = { k = row.id .. ":" .. x.name, t = row.t, l = row.n, n = x.name, set = {}, ["in"] = {}, rows = row, count = #x.files }
       local ev, apart = { from = math.huge, to = -math.huge }, false
       P.each(row.rows or {}, function(c) if c.v == "$start" then apart = true end end)

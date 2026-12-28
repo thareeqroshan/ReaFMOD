@@ -5,9 +5,9 @@ WRAP={'':[], 'Event':[],'GroupTrack':['GroupTrack'],'ReturnTrack':['ReturnTrack'
  'LoopRegion':['LoopRegion'],'NamedMarker':['NamedMarker'],'TransitionRegion':['TransitionRegion'],'TempoMarker':['TempoMarker'],'ParameterProxy':['ParameterProxy'],'ThreeEQEffect':['ThreeEQEffect'],'MixerSend':['MixerSend'],'LFOModulator':['GroupTrack','MultiSound','LFOModulator'],'Snapshot':[],'MixerGroup':[],'MixerReturn':[],'MixerVCA':[],'ParameterPreset':[]}
 AIM={'LFOModulator':'Volume','ADSRModulator':'Volume','RandomizerModulator':'Volume','AutopitchModulator':'Volume','SeekModulator':'Volume','SidechainModulator':'Volume','SpectralSidechainModulator':'Volume','EventSound':'Target','SnapshotModule':'Snap','MixerSend':'Verb','ProxyEffect':'Loc','PluginEffect':'Resonance Audio Source','PluginSound':'AudioGaming AudioWind'}
 def fm(name,job):
-    s=json.dumps(job); a.js('delete __reafmod.buf.test;return 1')
-    for i in range(0,len(s),12000): a.js('__reafmod.put("test",%d,%s);return 1'%(i//12000,json.dumps(s[i:i+12000])))
-    return json.loads(a.c.call('return __reafmod.call("%s","test")'%name,60))
+    s=json.dumps(job); slot=a.lua('return C.bridge.name'); a.js('delete %s.buf.test;return 1'%slot)
+    for i in range(0,len(s),12000): a.js('%s.put("test",%d,%s);return 1'%(slot,i//12000,json.dumps(s[i:i+12000])))
+    return json.loads(a.c.call('return %s.call("%s","test")'%(slot,name),60))
 def make(host,child=None,setting=None):
     global n
     n+=1; root={'k':'r%d'%n,'t':host if not WRAP[host] else 'Event','n':'T%d'%n,'in':[{'k':'r%d/d'%n,'t':'NamedMarker','n':'Dest'}] if setting and setting['v']=='Dest' else [],'set':[]}; at=root

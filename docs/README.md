@@ -28,4 +28,4 @@ For FMOD, use a new, empty project: **File > New**, then save it once.
 3. **Rows decide what those files become in FMOD.** You start with one row, `Event`, and add one thing at a time with **+ Add**.
 4. **Wildcards do the sorting.** `$region` in the Event row makes one event for each region name. Files that give the same name end up in the same event.
 
-The bottom half of the window, **In FMOD**, always shows what you will get. Nothing changes in FMOD until you press **Render to FMOD**.
+**Preview**, in the bottom half of the window, always shows what you will get. Nothing changes in FMOD until you press **Render to FMOD**.

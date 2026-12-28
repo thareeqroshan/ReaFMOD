@@ -31,7 +31,7 @@ Each one starts from an [example session](examples) and ends with a finished eve
 5. [A car engine](docs/engine.md)
 6. [Buses, banks and random pitch](docs/mixer.md)
 
-To look things up: [Rows and wildcards](docs/rows.md) and [Something is not working](docs/help.md). The **?** button in the window brings you here too.
+To look things up: [Rows and wildcards](docs/rows.md) and [Something is not working](docs/help.md). **Help** in the window brings you here too.
 
 ## How it works
 
@@ -40,7 +40,7 @@ To look things up: [Rows and wildcards](docs/rows.md) and [Something is not work
 3. **Event Folder** is where your events go in FMOD, for example `SFX`. Type it, or choose a folder with **▾**.
 4. **Event** is what they are called. `$region` makes one event per region.
 5. Press **+ Add** for the next thing. It lists what FMOD has at that place, so anything FMOD can hold can be a row.
-6. Press **Render to FMOD**. The bottom half of the window shows what you will get before you do.
+6. Press **Render to FMOD**. **Preview** shows what you will get before you do.
 
 ![A music event with markers, conditional loop regions and volume automation per track](docs/images/music.png)
 

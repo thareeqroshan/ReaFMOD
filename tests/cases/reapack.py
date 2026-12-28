@@ -1,5 +1,5 @@
 """Installs ReaFMOD with ReaPack into a brand-new REAPER, from a local copy of the index, and starts it like a user. argv: version, index.xml whose addresses start with http://127.0.0.1:8123/ (or an address on the internet)"""
-import sys, threading, http.server, functools, shutil, re; from fmodlab import *; from reaperlab import *; from applab import check, done
+import sys, threading, http.server, functools, shutil, re; from fmodlab import *; from reaperlab import *; from applab import check, done, connected
 v,index=sys.argv[1],sys.argv[2]; web=index.startswith('https://'); CFG=LAB/'reaper/staging/fresh'; RS=pathlib.Path(os.environ['APPDATA'])/'REAPER'; REPO=LAB.parent
 shutil.rmtree(CFG,ignore_errors=True); (CFG/'UserPlugins').mkdir(parents=True); shutil.copy2(RS/'UserPlugins/reaper_reapack-x64.dll',CFG/'UserPlugins'); shutil.copy2(LAB/'reaper/cfg/reaper.ini',CFG)
 for n in ('reaper-vstplugins64.ini','reaper-clap-win64.ini'): shutil.copy2(LAB/'reaper/cfg'/n,CFG) # the finished plug-in scan
@@ -21,5 +21,5 @@ R,r=run('first','say("x") reaper.Main_OnCommand(reaper.NamedCommandLookup("%s"),
 shutil.copy2(RS/'UserPlugins/reaper_imgui-x64.dll',CFG/'UserPlugins'); API='Scripts/ReaTeam Extensions/API'; (CFG/API).mkdir(parents=True); shutil.copy2(RS/API/'imgui.lua',CFG/API) # what ReaPack installs for ReaImGui
 p=fresh(v,'ReaPack'); proc,_=launch(v,p,60)
 try:
-    R,r=run('second','say("x") reaper.Main_OnCommand(reaper.NamedCommandLookup("%s"),0)'%cmd,7,True); t=[x[0] for x in R.titles()]; print(t); check('window opens and is connected',any(x.startswith('ReaFMOD') and x.endswith('Lab') for x in t)); capture(R.pid,'ReaFMOD',str(LAB/'out/reapack.png'))
+    R,r=run('second','say("x") reaper.Main_OnCommand(reaper.NamedCommandLookup("%s"),0)'%cmd,7,True); t=[x[0] for x in R.titles()]; print(t); check('window opens',any(x=='ReaFMOD' for x in t)); check('and is connected',connected()); capture(R.pid,'ReaFMOD',str(LAB/'out/reapack.png'))
 finally: R.kill(); proc.kill(); done()
