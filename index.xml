@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="ReaFMOD" commit="59e552efe9e12a93111fbebd440182826364b6dd">
+<index version="1" name="ReaFMOD" commit="93bbd38519d2ccb19dba1a8eb34ff167c575368f">
   <category name="ReaFMOD">
     <reapack name="ReaFMOD.lua" type="script" desc="ReaFMOD">
       <metadata>
@@ -17,7 +17,7 @@
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 1.\tab} Install {\b ReaImGui} from ReaPack too, then restart REAPER.\par}
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 2.\tab} Open your project in FMOD Studio. From FMOD Studio 2.03.14 on, turn on {\b Preferences > Interface > Enable Script Server} and restart FMOD Studio.\par}
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 3.\tab} Run {\b ReaFMOD} from REAPER's action list.\sa180\par}
-{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 The {\b ?} button in the window opens the tutorials.\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 {\b Help} in the window opens the tutorials.\par}
 }
 ]]></description>
         <link rel="website" href="https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md">Tutorials</link>
@@ -38,6 +38,25 @@
         <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/bridge.eel</source>
         <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/59e552efe9e12a93111fbebd440182826364b6dd/ReaFMOD/lib/fmod.js</source>
       </version>
+      <version name="0.2.0" author="tRoshan" time="2026-12-28T13:56:30Z">
+        <changelog><![CDATA[New: Event Folder, where your events go in FMOD. Type it or choose a folder from your project
+New: a green dot at the top shows that FMOD Studio is connected, and to which project
+New: Preview shows the events in their folders
+Simpler window: every list opens with ▾, and a red frame shows which row needs something
+Fixed: + Add stayed empty when FMOD opened a project after ReaFMOD was started
+Fixed: two REAPER windows can use ReaFMOD with the same FMOD project]]></changelog>
+        <source main="main">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/ReaFMOD.lua</source>
+        <source file="lib/bridge.lua">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/bridge.lua</source>
+        <source file="lib/core.lua">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/core.lua</source>
+        <source file="lib/json.lua">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/json.lua</source>
+        <source file="lib/plan.lua">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/plan.lua</source>
+        <source file="lib/session.lua">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/session.lua</source>
+        <source file="lib/ui.lua">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/ui.lua</source>
+        <source file="lib/wav.lua">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/wav.lua</source>
+        <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/words.lua</source>
+        <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/bridge.eel</source>
+        <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/93bbd38519d2ccb19dba1a8eb34ff167c575368f/ReaFMOD/lib/fmod.js</source>
+      </version>
     </reapack>
   </category>
   <metadata>
@@ -55,7 +74,7 @@
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 1.\tab} Install {\b ReaImGui} from ReaPack too, then restart REAPER.\par}
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 2.\tab} Open your project in FMOD Studio. From FMOD Studio 2.03.14 on, turn on {\b Preferences > Interface > Enable Script Server} and restart FMOD Studio.\par}
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 3.\tab} Run {\b ReaFMOD} from REAPER's action list.\sa180\par}
-{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 The {\b ?} button in the window opens the tutorials.\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 {\b Help} in the window opens the tutorials.\par}
 }
 ]]></description>
   </metadata>
