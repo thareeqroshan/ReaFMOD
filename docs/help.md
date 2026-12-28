@@ -9,18 +9,18 @@ Find the message or problem you see.
 **ReaFMOD needs one more thing: ReaImGui**
 Install ReaImGui from ReaPack and restart REAPER. See [Install](install.md).
 
-**FMOD is not connected**
+**FMOD Studio is not open**
 - Is your project open in FMOD Studio, on the same computer?
 - From FMOD Studio 2.03.14 on: turn on **Edit > Preferences… > Interface > Enable Script Server** and restart FMOD Studio.
 - Are two versions of FMOD Studio open? Close the one you do not need.
 
-**Waiting for FMOD Studio to finish opening**
+**FMOD Studio is opening**
 Your project is still loading in FMOD Studio. ReaFMOD goes on by itself.
 
-**FMOD Studio does not react**
-FMOD Studio is busy or shows a message that waits for your answer. Look at its window and close the message.
+**FMOD Studio is busy**
+It is loading or building something, or it shows a message that waits for your answer. Look at its window and close the message.
 
-**Open your project in FMOD Studio, or save the new one first**
+**This FMOD project is not saved yet**
 A new FMOD project has no folder for audio files until you save it once.
 
 **REAPER's render settings give no files**

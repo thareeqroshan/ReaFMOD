@@ -35,7 +35,7 @@ ReaFMOD talks to FMOD Studio on your own computer, through FMOD's Script Server.
 1. Open your project in FMOD Studio.
 2. In REAPER, open **Actions > Show action list…**, find **ReaFMOD**, and press **Run**.
 
-The title of the window shows the name of your FMOD project. That means they are connected.
+Next to **In FMOD** you see a green dot and **Connected to** with the name of your FMOD project. If not, the same line tells you what to do.
 
 In the action list you can also give ReaFMOD a shortcut, or put it on a toolbar.
 

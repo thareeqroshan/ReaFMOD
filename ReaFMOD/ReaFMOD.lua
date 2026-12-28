@@ -4,6 +4,7 @@
 -- @changelog
 --   New: Event Folder, where your events go in FMOD. Type it or choose a folder from your project
 --   New: "In FMOD" shows the events in their folders
+--   New: a green dot and the name of the FMOD project it is connected to
 --   Fixed: + Add stayed empty when FMOD opened a project after ReaFMOD was started
 --   + Add shows its list right away
 -- @links

@@ -290,12 +290,20 @@ local function place_files(s)
   return #todo
 end
 
+-- Is FMOD Studio there, with which project, and if not, what to do about it
+function C.link()
+  if bridge.state ~= "up" then return false, "FMOD Studio is not open", "Open your project in FMOD Studio. Is it open already? Turn on Enable Script Server in FMOD's Preferences > Interface, and restart FMOD Studio." end
+  if bridge.waiting() > 8 and not C.busy then return false, "FMOD Studio is busy", "This can take a moment. If FMOD Studio shows a message, close it." end
+  if not C.fmod then return false, "FMOD Studio is opening" end
+  if C.fmod.unsaved then return false, "Connected, but this FMOD project is not saved yet", "Save it once in FMOD Studio, or open another project there." end
+  return true, "Connected to " .. C.fmod.name, "port 3663"
+end
+
+-- The third value says that C.link() already explains it
 function C.can_render()
   if C.busy then return false, "Working…" end
-  if bridge.waiting() > 8 then return false, "FMOD Studio does not react. Close any open message in FMOD Studio." end
-  if bridge.state ~= "up" then return false, "Open your project in FMOD Studio. From FMOD 2.03.14 on, also turn on Preferences > Interface > Enable Script Server and restart FMOD Studio." end
-  if not C.fmod then return false, "Waiting for FMOD Studio to finish opening." end
-  if C.fmod.unsaved then return false, "Open your project in FMOD Studio, or save the new one first." end
+  local ok, text, todo = C.link()
+  if not ok then return false, text .. (todo and ". " .. todo or ""), true end
   if not C.session or #C.nodes == 0 then return false, "REAPER's render settings give no files." end
   return true
 end
@@ -307,7 +315,7 @@ function C.render(done)
   return C.run(function()
     C.progress = "Rendering" coroutine.yield() coroutine.yield()
     hello() -- the project may have changed since the last look
-    if C.fmod.unsaved then error("Open your project in FMOD Studio, or save the new one first.", 0) end
+    if C.fmod.unsaved then error("This FMOD project is not saved yet. Save it once in FMOD Studio.", 0) end
     replan()
     local s = C.session
     if #s.files > 0 then

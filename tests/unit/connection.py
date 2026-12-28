@@ -43,23 +43,25 @@ W=T/'reaper/mock'; shutil.rmtree(W,ignore_errors=True); W.mkdir(parents=True); s
 import math,array,wave; w=wave.open(str(W/'s.wav'),'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes(array.array('h',[int(12000*math.cos(2*math.pi*400*i/48000)) for i in range(12000)]).tobytes()); w.close()
 for n in ('ReaFMOD lists.json','ReaFMOD types.json'): (T/'reaper/cfg'/n).unlink(missing_ok=True) # the very first start
 (T/'reaper/drive.cfg').write_text('%s\n%s\n%s\n'%(str(W).replace('\\','/'),str(W/'lib').replace('\\','/'),'window' if WINDOW else ''))
-F=FMOD(); R=Reaper(str(T/'reaper/drive.lua'),visible='--picture' in sys.argv); n=0
+R=Reaper(str(T/'reaper/drive.lua'),visible='--picture' in sys.argv); n=0
 def lua(code,timeout=40):
     global n; n+=1; t=W/'tmpc'; t.write_text(code,encoding='utf-8'); os.replace(t,W/('cmd%d.lua'%n)); r=R.wait_file(W/('out%d.json'%n),timeout)
     try: j=json.loads(r)
     except ValueError: raise RuntimeError(r[:1500])
     if 'error' in j: raise RuntimeError(j['error'][:1500])
     return j.get('v')
+def shot(name): '--picture' in sys.argv and (lua('HEIGHT=440'),time.sleep(.6),print(name,picture(name)))
 def picture(name): return capture(R.pid,'ReaFMOD',str(T/'out'/(name+'.png')))
-NOW='return {C.fmod and C.fmod.name or "-",(C.menu("Event") and C.menu("")) and "lists" or "no lists",(select(2,C.can_render())) or "-"}'
+NOW='return {C.fmod and C.fmod.name or "-",(C.menu("Event") and C.menu("")) and "lists" or "no lists",(select(2,C.link()))}'
 try:
     lua('WAV="%s/" %s'%(str(W).replace('\\','/'),SETUP),60); lua('track("Hero",{1,3.1}) region("jump",1,2) region("land",3,4) matrix() settings("$region",8,3) C.load()')
-    lua('wait(function() return C.fmod end)'); time.sleep(1.5); r=lua(NOW); check('the lists of + Add are there before anybody presses it',r[:2],['New project, not saved yet','lists'])
-    lua('C.load()'); F.open('D:/Game/Real.fspro'); time.sleep(5); check('FMOD finishes opening the project: ReaFMOD follows',lua(NOW),['Real','lists','-'])
-    a=F.asked; time.sleep(4); print('questions in 4 quiet seconds:',F.asked-a); check('does not keep FMOD busy',F.asked-a<12)
+    time.sleep(1); check('FMOD is not open',lua(NOW),['-','no lists','FMOD Studio is not open']); shot('link-1')
+    F=FMOD(); lua('wait(function() return C.fmod end)'); time.sleep(1.5); r=lua(NOW); check('the lists of + Add are there before anybody presses it',r[1:],['lists','Connected, but this FMOD project is not saved yet'])
+    shot('link-2'); lua('C.load()'); F.open('D:/Game/Real.fspro'); time.sleep(5); check('FMOD finishes opening the project: ReaFMOD follows',lua(NOW),['Real','lists','Connected to Real'])
+    shot('link-4'); a=F.asked; time.sleep(4); print('questions in 4 quiet seconds:',F.asked-a); check('does not keep FMOD busy',F.asked-a<12)
     F.open('D:/Game/Other.fspro'); time.sleep(5); check('another project',lua(NOW)[0],'Other')
-    F.hang=True; time.sleep(12); check('FMOD hangs: says what to do',lua(NOW)[2],'FMOD Studio does not react. Close any open message in FMOD Studio.')
-    F.hang=False; time.sleep(4); check('and goes on by itself',lua(NOW),['Other','lists','-'])
+    F.hang=True; time.sleep(12); shot('link-3'); check('FMOD hangs: says what to do',lua(NOW)[2],'FMOD Studio is busy')
+    F.hang=False; time.sleep(4); check('and goes on by itself',lua(NOW),['Other','lists','Connected to Other'])
     check('folder and row together',lua('C.folder.v="Player" C.rows[1].v="$region" settle() local o={} for i,x in ipairs(C.nodes) do o[i]=x.n end return o'),['Player/jump','Player/land'])
     check('the folder is stored in the project',lua('C.save() C.folder.v="" C.load() return C.folder.v'),'Player')
     if WINDOW:

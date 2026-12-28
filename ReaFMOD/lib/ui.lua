@@ -241,7 +241,7 @@ local function add_panel(parent)
       if not add then break end
     end
     if add and #shown == 0 then
-      local why = #list > 0 and "Nothing found" or not C.fmod and "Open your project in FMOD Studio first" or nil -- the list itself takes a moment, the very first time
+      local why = #list > 0 and "Nothing found" or not C.link() and "Open your project in FMOD Studio first" or nil -- the list itself takes a moment, the very first time
       if why then ImGui.SetCursorPos(ctx, 10, 48) text(why, K.dim) end
     end
     if close or ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then add = nil end
@@ -493,6 +493,25 @@ end
 
 -- ---------- the window ----------
 
+-- "In FMOD  ● Connected to MyGame", or what to do when it is not
+local function connection()
+  local ok, s, more = C.link()
+  ImGui.Indent(ctx, 6)
+  text("In FMOD", K.text, bold)
+  ImGui.SameLine(ctx, 0, 14)
+  local x, y = ImGui.GetCursorScreenPos(ctx)
+  local d, h = ImGui.GetWindowDrawList(ctx), ImGui.GetTextLineHeight(ctx)
+  if ok then ImGui.DrawList_AddCircleFilled(d, x + 5, y + h / 2 + 1, 4.5, K.green) else ImGui.DrawList_AddCircle(d, x + 5, y + h / 2 + 1, 4, K.yellow, 0, 1.8) end
+  ImGui.Dummy(ctx, 10, h)
+  ImGui.SameLine(ctx, 0, 6)
+  text(s, ok and K.text or K.yellow)
+  if ok then ImGui.SameLine(ctx, 0, 8) text(more, K.edge)
+  elseif more then ImGui.PushTextWrapPos(ctx, 0) text(more, K.dim) ImGui.PopTextWrapPos(ctx) end
+  ImGui.Unindent(ctx, 6)
+  ImGui.Dummy(ctx, 1, 2)
+  return ok
+end
+
 local function notes()
   local seen, out = {}, {}
   local function note(s, color) if not seen[s] then seen[s] = true out[#out + 1] = { s, color } end end
@@ -509,9 +528,9 @@ end
 
 local function summary()
   if C.busy then return (C.progress or "Working") .. "…", K.text end
-  local ok, why = C.can_render()
+  local ok, why, said = C.can_render()
   if C.status and (ok or C.status.bad) then return C.status.text, C.status.bad and K.red or K.green end
-  if not ok then return why, K.dim end
+  if not ok then return said and "" or why, K.dim end
   local new, old, t = {}, 0, {}
   for _, n in ipairs(C.nodes) do local x = C.look and C.look.events[n.k] if x and x.state == "new" then new[#new + 1] = n elseif x and x.state == "old" and n.t == "Event" then old = old + 1 end end
   if #new > 0 then t[1] = words.tally(new, "new ") end
@@ -549,8 +568,15 @@ local function body()
     end
     ImGui.EndChild(ctx)
     ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx)
-    ImGui.Dummy(ctx, 1, 2) ImGui.Indent(ctx, 6) text("In FMOD", K.text, bold) ImGui.Unindent(ctx, 6)
+    ImGui.Dummy(ctx, 1, 2)
+    local there = connection()
+    local x, y = ImGui.GetCursorScreenPos(ctx)
+    local width = ImGui.GetContentRegionAvail(ctx)
     events()
+    if not there then -- the rows still work without FMOD, but this is not certain yet
+      local _, below = ImGui.GetCursorScreenPos(ctx)
+      ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), x, y, x + width, below, dim(K.window, .6))
+    end
   end
   ImGui.EndChild(ctx)
 
@@ -576,7 +602,7 @@ function U.frame()
   local vars = { { ImGui.StyleVar_WindowPadding, 10, 6 }, { ImGui.StyleVar_FramePadding, 8, 5 }, { ImGui.StyleVar_FrameRounding, 4 }, { ImGui.StyleVar_ChildRounding, 5 }, { ImGui.StyleVar_WindowRounding, 7 }, { ImGui.StyleVar_ItemSpacing, 6, 4 }, { ImGui.StyleVar_PopupRounding, 5 } }
   for _, v in ipairs(vars) do ImGui.PushStyleVar(ctx, v[1], v[2], v[3]) end
   ImGui.PushFont(ctx, font)
-  local title = "ReaFMOD" .. (C.fmod and "   ·   " .. C.fmod.name or "   ·   FMOD is not connected") .. "###ReaFMOD"
+  local title = "ReaFMOD" .. (C.link() and "   ·   " .. C.fmod.name or "") .. "###ReaFMOD"
   local visible, is_open = ImGui.Begin(ctx, title, true, ImGui.WindowFlags_NoCollapse)
   if visible then body() ImGui.End(ctx) end
   ImGui.PopFont(ctx)
