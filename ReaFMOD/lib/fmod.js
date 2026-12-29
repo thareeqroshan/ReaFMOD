@@ -588,7 +588,7 @@
   //   set: {setting: {l: label, from, to, isNew, auto}} that will change, kept: [labels of what was changed in FMOD and stays]
   //   audio: it has sounds that are there already. Only a render shows if they changed. more: how many sounds are new
   //   on: [tracks that already have these sounds, under another name], add: [new labels], has: [labels], used: [other events that get the change too], at: where an instrument starts that we did not put there
-  function bad(ctx, row, short, text) { if (row && !ctx.res.bad[row]) ctx.res.bad[row] = [short, text]; if (ctx.res.problems.indexOf(text) < 0) ctx.res.problems.push(text); }
+  function bad(ctx, row, short, text) { if (row && ctx.res.bad[row]) return; if (row) ctx.res.bad[row] = [short, text]; if (ctx.res.problems.indexOf(text) < 0) ctx.res.problems.push(text); }
   function shown(v) { return typeof v === 'number' ? +v.toFixed(3) : v; }
 
   function peek(ctx, n, above) {

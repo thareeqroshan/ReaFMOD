@@ -517,7 +517,7 @@ local function remarks(n, deep)
     if l.on and #l.on > 0 then out[#out + 1] = "already on " .. list_for.some(l.on) end
     for _, k in ipairs(l.kept or {}) do out[#out + 1] = "keeps your " .. k end
     local changes = {}
-    for _, c in pairs(l.set or {}) do if not c.auto then changes[#changes + 1] = c.from == "" and ("%s: %s"):format(c.l, shown(c.to)) or ("%s: %s → %s"):format(c.l, shown(c.from), shown(c.to)) end end
+    for _, c in pairs(l.set or {}) do if not c.auto then changes[#changes + 1] = c.l == "Name" and "was " .. shown(c.from) or c.from == "" and ("%s: %s"):format(c.l, shown(c.to)) or ("%s: %s → %s"):format(c.l, shown(c.from), shown(c.to)) end end
     table.sort(changes)
     table.move(changes, 1, #changes, #out + 1, out)
     if l.more then out[#out + 1] = "+ " .. count(l.more, "sound") end
@@ -852,7 +852,7 @@ local function body()
 
   local room = select(2, ImGui.GetContentRegionAvail(ctx))
   local list = notes()
-  local foot = 52 + math.min(4, #list) * 20
+  local foot = 52 + math.min(4, #list) * ImGui.GetTextLineHeightWithSpacing(ctx)
   if ImGui.BeginChild(ctx, "scroll", 0, room - foot) then
     ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.row) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 6, 5)
     if ImGui.BeginChild(ctx, "rows", 0, 0, ImGui.ChildFlags_AutoResizeY and (ImGui.ChildFlags_Border | ImGui.ChildFlags_AutoResizeY) or 0) then
