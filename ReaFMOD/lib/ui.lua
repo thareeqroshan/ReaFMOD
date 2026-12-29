@@ -53,6 +53,8 @@ local function icon(kind, x, y)
   local function box(a, b, c, e, col, round) ImGui.DrawList_AddRectFilled(d, x + a, y + b, x + c, y + e, col, round or 0) ImGui.DrawList_AddRect(d, x + a, y + b, x + c, y + e, k, round or 0) end
   local function line(a, b, c, e, col, w) ImGui.DrawList_AddLine(d, x + a, y + b, x + c, y + e, col or k, w or 1.3) end
   if kind == "event" then box(1, 3, 17, 15, grey, 3) ImGui.DrawList_AddTriangleFilled(d, x + 4, y + 6, x + 8, y + 9, x + 4, y + 12, k) line(10, 6.5, 14.5, 6.5) line(10, 9, 14.5, 9) line(10, 11.5, 14.5, 11.5)
+  elseif kind == "timeline" then box(1, 3, 17, 15, grey, 1.5) line(1.5, 7, 16.5, 7) line(5, 4, 5, 7) line(9, 4, 9, 7) line(13, 4, 13, 7) line(7, 7, 7, 14.5, K.black, 1.6)
+  elseif kind == "actions" then box(1, 3, 17, 15, grey, 1.5) for i = 0, 2 do ImGui.DrawList_AddRectFilled(d, x + 4, y + 5 + i * 3.2, x + 14, y + 7 + i * 3.2, k) end
   elseif kind == "folder" then ImGui.DrawList_AddRectFilled(d, x + 1, y + 3, x + 8, y + 8, grey, 1.5) box(1, 5, 17, 15, grey, 1.5) line(1.5, 7.5, 16.5, 7.5, 0x5A5A5AFF, 1)
   elseif kind == "track" then box(1, 4, 17, 14, grey, 1.5) line(3, 9, 5, 9) line(5, 9, 6.5, 6) line(6.5, 6, 8.5, 12) line(8.5, 12, 10, 8) line(10, 8, 11, 9) line(11, 9, 15, 9)
   elseif kind == "inst" then box(1, 4, 17, 14, 0x1E6D57FF) ImGui.DrawList_AddRectFilled(d, x + 2, y + 5, x + 16, y + 8.5, COLOR.MultiSound)
@@ -99,15 +101,17 @@ end
 
 local function kind(row) return words.rows[row.t] end
 
-local function logic_of(row) -- the marker or region row this one is, or sits in
-  local function go(rows, over)
+-- What the rows above this one say about it: the row of its sheet, the marker or region it belongs to, and the texts of these rows
+local function above(row)
+  local function go(rows, sheet, logic, texts)
     for _, x in ipairs(rows) do
-      local at = kind(x).logic and x or over
-      if x == row then return at or false end
-      local hit = go(x.rows, at) if hit ~= nil then return hit end
+      local a, b = kind(x).sheet and x or sheet, kind(x).logic and x or logic
+      if x == row then return true, a, b, texts end
+      local out = { go(x.rows, a, b, texts .. " " .. x.v) }
+      if out[1] then return table.unpack(out, 1, 4) end
     end
   end
-  return go(C.rows) or nil
+  return select(2, go(C.rows, nil, nil, ""))
 end
 
 -- Somebody is still typing here: "$tr", "Surface =" and an empty box are not finished, so they are no mistake yet
@@ -118,10 +122,11 @@ local function unfinished(row)
 end
 
 -- Everything the list under this box needs to know, see list.lua
-local function around(row, parent)
-  local env, names, logic = { number = row.t == "position" or row.t == "crossfade" }, kind(row).names, logic_of(row)
+local function around(row)
+  local env, names, sheet, logic, texts = { number = row.t == "position" and not row.place or row.t == "crossfade" }, kind(row).names, above(row)
+  if row.place then names, env.parameter = "parameter", sheet.v end
   env.gives, env.why = C.gives(row), not unfinished(row) and select(2, C.wrong(row)) or nil
-  if row.t == "crossfade" then return env end
+  if row.t == "crossfade" or kind(row).choices then return env end
   if logic then
     env.markers = C.session and C.session.markers or {}
     env.wild = logic.t == "TempoMarker" and {} or kind(logic).logic == "region" and { "$region", "$regionnumber" } or { "$marker", "$markernumber", "$region", "$regionnumber" }
@@ -129,14 +134,12 @@ local function around(row, parent)
   else
     env.wild, env.files = session.wildcards, {}
     for _, files in ipairs(row.from and #row.from > 0 and row.from or { C.session and C.session.files or {} }) do for _, f in ipairs(files) do if #env.files < 200 then env.files[#env.files + 1] = f end end end
-    if row.t == "position" then env.special = { { "$position", "same as in the region" }, { "$start", "same as in the project" } } end
-    if row.t == "position" or row.t == "output" or row.t == "bank" then env.single = row.from end
+    if row.t == "position" and not row.place then env.special = { { "$position", "same as in the region" }, { "$start", "same as in the project" } } end
+    if row.t == "output" or row.t == "bank" then env.single = row.from end
   end
-  -- What the row above splits by comes first: in a track called $region, a condition most likely wants $region too
-  local above = parent and parent.v or ""
-  if parent and parent.t == "Event" then for _, x in ipairs(parent.rows) do if x.t == "GroupTrack" then above = x.v break end end end
+  -- What the rows above split by comes first: in a track called $region, a condition most likely wants $region too
   local first, others = {}, {}
-  for _, w in ipairs(env.wild) do local list = above:find(w .. "%f[%A]") and first or others list[#list + 1] = w end
+  for _, w in ipairs(env.wild) do local list = (texts or ""):find(w .. "%f[%A]") and first or others list[#list + 1] = w end
   env.wild = table.move(others, 1, #others, #first + 1, first)
   if not names then return env end
 
@@ -179,8 +182,8 @@ function U.listed() -- what the open list says, for the tests
 end
 
 -- The list under the box. Enter takes the marked line, the arrow keys move the mark.
-local function suggestions(row, parent, x0, name_w, enter)
-  local sections, items, lines, h = list_for.list(row, box.q, around(row, parent)), {}, 0, 23
+local function suggestions(row, x0, name_w, enter)
+  local sections, items, lines, h = list_for.list(row, box.q, around(row)), {}, 0, 23
   local inner = ImGui.GetContentRegionAvail(ctx) - name_w - 40
   box.shown = sections
   for _, s in ipairs(sections) do
@@ -243,7 +246,12 @@ local function add_row(parent, m)
   local row, list = C.row(m.t, m.v or words.rows[m.t].v), parent and parent.rows or C.rows
   list[#list + 1] = row
   add = nil
-  if not m.v or m.more then show(row, m.v) focus, go_on = row.id, m.more and row.id or nil end -- found in FMOD: the row is done
+  local sheet = above(row)
+  if sheet and sheet.t == "sheet" and (kind(row).inst or m.t == "position") then -- on a parameter sheet it needs a place, and only you know which one
+    if kind(row).inst then row.rows[1] = C.row("position") row = row.rows[1] else row.v = "" end
+  end
+  if kind(row).plain or kind(row).inst then -- nothing you have to type
+  elseif not m.v or m.more then show(row, m.v) focus, go_on = row.id, m.more and row.id or nil end -- found in FMOD: the row is done
   edited()
 end
 
@@ -252,8 +260,8 @@ local function existing(list, q, target)
   local out = {}
   for _, m in ipairs(list) do
     local names, n = words.rows[m.t].names, 0
-    local parameter = names == "parameter" and m.t ~= "volume"
-    if parameter or names == "bus" or names == "bank" or names == "Event" then
+    local parameter = m.t == "condition"
+    if parameter or m.t == "sheet" or names == "bus" or names == "bank" or names == "Event" then
       for _, x in ipairs(C.choices(names, target and C.event_of(target)) or {}) do if n < 5 and x.n:lower():find(q, 1, true) then
         n = n + 1
         out[#out + 1] = { t = m.t, n = m.n, name = x.n, v = parameter and x.n .. " = " or m.t == "Event" and "event:/" .. x.n or x.n, more = parameter }
@@ -267,7 +275,7 @@ end
 local function add_panel(parent)
   local target, list = parent, {}
   if not parent then for _, x in ipairs(C.rows) do target = x end end
-  for i, x in ipairs(target and words.menu(target) or {}) do list[i] = { t = x.t, n = x.n } end
+  for i, x in ipairs(target and words.menu(target, (above(target))) or {}) do list[i] = { t = x.t, n = x.n } end
   if not parent then list[#list + 1] = { t = "Event", n = target and "Another Event" or "Event" } end
   local function into(m) return m.t ~= "Event" and target or nil end
   local q, shown = (add.q or ""):lower(), {}
@@ -323,14 +331,12 @@ end
 local function mark(row)
   local short, why = C.wrong(row)
   if short then return short, K.red, why end
-  if row.t == "folder" or not C.session or #C.session.files == 0 and not logic_of(row) then return end
+  if row.t == "folder" or kind(row).plain or not C.session or #C.session.files == 0 and not select(2, above(row)) then return end
   if row.t == "only" then return count(row.count or 0, "file"), (row.count or 0) == 0 and K.yellow or K.dim end
   local noun = row.t == "volume" and "curve" or kind(row).n:match("%S+$"):lower()
-  if row.t == "sheet" and row.from and #row.from > 1 and not plan.valued(row) then
-    return "whole range", K.dim, ("Every sound covers all of %s, so they play together. %s = $region gives each one its place."):format(row.v, row.v)
-  end
+  if row.whole then return "whole range", K.dim, ("Every sound covers all of %s, so they play together. A Position gives each one its place."):format(row.v) end
   if row.count == 0 then return "0 " .. words.plural(noun), K.yellow end
-  if not kind(row).names then return end
+  if not kind(row).names and not row.place then return end
   local gives, new = C.gives(row), {}
   if #gives == 0 then return end
   if not C.look or not gives[1].s then if row.v:find("$", 1, true) or #gives > 1 then return count(#gives, noun), K.dim end return end
@@ -339,14 +345,14 @@ local function mark(row)
   if #new == 0 and on then return #gives > 1 and "other names" or "other name", K.grey, "These sounds are already in this event, on " .. on .. "." end
   if #new == 0 then return #gives > 1 and #gives .. " in FMOD" or "in FMOD", K.grey end
   if #new == #gives then return #new > 1 and #new .. " new" or "New", K.blue, #new > 1 and table.concat(new, ", ", 1, math.min(20, #new)) or nil end
-  if row.t == "condition" or row.t == "sheet" then return "+ " .. table.concat(new, ", "), K.blue end
+  if row.t == "condition" or row.place then return "+ " .. table.concat(new, ", "), K.blue end
   return #new .. " new", K.blue, table.concat(new, ", ", 1, math.min(20, #new))
 end
 
 -- Icon, name, box, and what it gives. Every line above "+ Add" is one of these. While somebody types, the list is under it.
-local function line(row, level, parent)
+local function line(row, level)
   local full, x0, y0 = ImGui.GetContentRegionAvail(ctx), ImGui.GetCursorPosX(ctx), ImGui.GetCursorPosY(ctx)
-  local name_w, right, tall = math.min(230, full * .33), 112 + 24 + 24 + 10, ImGui.GetFrameHeight(ctx)
+  local name_w, right, tall = math.min(256, full * .35), 112 + 24 + 24 + 10, ImGui.GetFrameHeight(ctx)
   local sx, sy = ImGui.GetCursorScreenPos(ctx)
   local near = ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_AllowWhenBlockedByActiveItem) and ImGui.IsMouseHoveringRect(ctx, sx, sy - 2, sx + full, sy + tall + 3)
   if near then ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), sx - 2, sy - 2, sx + full + 2, sy + tall + 3, 0x585858FF, 4) end
@@ -354,6 +360,8 @@ local function line(row, level, parent)
   put_icon(row.t)
   ImGui.SameLine(ctx, 0, 7) ImGui.AlignTextToFramePadding(ctx)
   fit(kind(row).n, name_w - level * 16 - 36, K.text, bold)
+  local at = { x0 = x0, y0 = y0, full = full, name_w = name_w, quiet = near and K.text or 0xACACACFF, top = sy }
+  if kind(row).plain then return at end
   ImGui.SameLine(ctx, x0 + name_w)
   local bx, by = ImGui.GetCursorScreenPos(ctx)
   local bw = full - name_w - right
@@ -362,7 +370,7 @@ local function line(row, level, parent)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 8, pad)
   ImGui.SetNextItemWidth(ctx, bw)
   if focus == row.id then ImGui.SetKeyboardFocusHere(ctx) focus = nil end
-  local hint = row.t == "folder" and TOP or kind(row).names and "Type or choose" or row.t == "crossfade" and "How far into the next sound" or "Type a value"
+  local hint = row.t == "folder" and TOP or kind(row).inst and "Name (optional)" or kind(row).names and "Type or choose" or row.t == "crossfade" and "How far into the next sound" or row.place and "Where on this sheet" or "Type a value"
   local flags = go_on == row.id and ImGui.InputTextFlags_CallbackAlways or 0
   local changed, v = ImGui.InputTextWithHint(ctx, row.t == "folder" and "##folder" or "##v", hint, row.v, flags, flags ~= 0 and to_end or nil)
   ImGui.PopStyleVar(ctx) ImGui.PopFont(ctx)
@@ -383,31 +391,39 @@ local function line(row, level, parent)
     ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, x0 + full - right + 8, y0 - math.max(0, pad - 5)) ImGui.AlignTextToFramePadding(ctx) fit(label, 106, color)
     if more and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, more) end
   end
-  return { x0 = x0, y0 = y0, full = full, name_w = name_w, quiet = near and K.text or 0xACACACFF, enter = enter, top = by, open = open_here }
+  at.enter, at.top, at.open = enter, by, open_here
+  return at
 end
 
-local function list_under(row, parent, at) -- after the buttons at the end of the row
+local reach -- the lower and upper end of a list that just opened
+local function into_view(o, top) -- all of it should be seen, also when its row is at the bottom of the window
+  local y = ImGui.GetCursorPosY(ctx)
+  if o and o.y ~= y then o.y = y reach = { select(2, ImGui.GetCursorScreenPos(ctx)), top } end
+end
+
+local function list_under(row, at) -- after the buttons at the end of the row
   if not at.open or not box then return end
   box.top = at.top
   box.bottom = select(2, ImGui.GetCursorScreenPos(ctx))
-  suggestions(row, parent, at.x0, at.name_w, at.enter)
+  suggestions(row, at.x0, at.name_w, at.enter)
+  into_view(box, at.top)
 end
 
-local function rows(list, level, parent)
+local function rows(list, level)
   local remove
   for i, row in ipairs(list) do
     ImGui.PushID(ctx, row.id)
-    local at = line(row, level, parent)
+    local at = line(row, level)
     if kind(row).add then
       ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, at.x0 + at.full - 52, at.y0)
       if small("+", "Add to this " .. kind(row).n, at.quiet) then add = not (add and add.id == row.id) and { id = row.id, fresh = true } or nil box = nil end
     end
     ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, at.x0 + at.full - 27, at.y0)
     if small("×", "Remove", at.quiet) then remove = i end
-    list_under(row, parent, at)
-    if add and add.id == row.id then add_panel(row) end
+    list_under(row, at)
+    if add and add.id == row.id then add_panel(row) into_view(add, at.top) end
     ImGui.PopID(ctx)
-    rows(row.rows, level + 1, row)
+    rows(row.rows, level + 1)
   end
   if remove then table.remove(list, remove) add, box = nil, nil edited() end
 end
@@ -478,7 +494,7 @@ local function flow(chips)
 end
 
 local function timeline(e)
-  local marks, loops, chips, sheets, on = {}, {}, {}, { "" }, { [""] = {} } -- on: { track, its instruments there } for the Timeline and every parameter sheet
+  local marks, loops, chips, sheets, on = {}, {}, {}, { "" }, { [""] = {} } -- on: { track, its instruments there } for the Timeline and every parameter sheet, and the instruments of an Action Sheet
   for _, n in ipairs(e["in"]) do
     if n.t == "GroupTrack" then
       local lists = {}
@@ -489,6 +505,9 @@ local function timeline(e)
         table.insert(lists[s], m)
       end end
       if not next(lists) then table.insert(on[""], { n, {} }) end
+    elseif n.t == "ActionSheet" then
+      sheets[#sheets + 1], on[n] = n, {}
+      for i, m in ipairs(n["in"]) do on[n][i] = { m, { m } } end
     elseif n.t == "LoopRegion" then loops[#loops + 1] = n
     elseif n.t == "parameter" then chips[#chips + 1] = parameter_words(e, n)
     else marks[#marks + 1] = n end
@@ -505,11 +524,13 @@ local function timeline(e)
   local full, head = all - side, math.min(130, all * .22)
   for _, sheet in ipairs(sheets) do
     local lanes, min, max, names, first, last = on[sheet], 0, 0, nil, 0, 0
-    if sheet ~= "" then names, first, last = C.scale(e, sheet) min, max = first or 0, names and #names or last end -- its labels, or its range
+    local listed = type(sheet) == "table" -- a playlist: nothing has a place on it
+    if sheet ~= "" and not listed then names, first, last = C.scale(e, sheet) min, max = first or 0, names and #names or last end -- its labels, or its range
     for _, lane in ipairs(lanes) do for _, m in ipairs(lane[2]) do
       if m.on then
         local a, b, fade, cross = C.spot(m, names, first, last)
         m.x, m.w, m.fades = a, b - a, { fade, cross }
+      elseif listed then m.x, m.w = 0, 1
       else m.x, m.w = get(m, "start"), get(m, "length") if m.w == 0 then m.w = 1 end end
       min, max = math.min(min, m.x), math.max(max, m.x + m.w)
     end end
@@ -541,14 +562,18 @@ local function timeline(e)
       local function line(name, h, dark)
         ImGui.DrawList_AddRectFilled(d, x0, y, x0 + head, y + h, dark and 0x0B0B0BFF or K.track)
         ImGui.DrawList_AddRectFilled(d, lane_x, y, x0 + full, y + h, dark and 0x0B0B0BFF or K.lane)
-        if not dark then local v = zero while v < max do if v > min then ImGui.DrawList_AddLine(d, X(v), y, X(v), y + h, K.grid) end v = v + step end end
+        if not dark and not listed then local v = zero while v < max do if v > min then ImGui.DrawList_AddLine(d, X(v), y, X(v), y + h, K.grid) end v = v + step end end
         ImGui.DrawList_AddLine(d, x0, y, x0 + full, y, K.black)
         ImGui.DrawList_PushClipRect(d, x0, y, x0 + head - 4, y + h, true)
         ImGui.DrawList_AddTextEx(d, bold, 14, x0 + 8, middle(y, h), K.text, name)
         ImGui.DrawList_PopClipRect(d)
       end
-      line(sheet == "" and "Timeline" or sheet, 24, true)
-      local v = zero while v <= max + 1e-9 do
+      line(sheet == "" and "Timeline" or listed and "Action Sheet" or sheet, 24, true)
+      if listed then
+        local how = sheet.row and sheet.row.v or ""
+        ImGui.DrawList_AddText(d, lane_x + 3, middle(y, 24), K.dim, how) tell({ sheet }, 24)
+      end
+      local v = zero while not listed and v <= max + 1e-9 do
         local label = names and (names[math.floor(v + 1.5)] or "") or seconds(v)
         if names then
           ImGui.DrawList_PushClipRect(d, X(v), y, X(v + step) - 4, y + 24, true) ImGui.DrawList_AddText(d, X(v) + 3, middle(y, 24), K.dim, label) ImGui.DrawList_PopClipRect(d)
@@ -579,8 +604,8 @@ local function timeline(e)
       end
       for i, lane in ipairs(lanes) do
         local t = lane[1]
-        if i > 24 then line(("and %d more tracks"):format(#lanes - 24), 24, true) y = y + 24 break end
-        line(t.n, 40) tell({ t }, 40)
+        if i > 24 then line(("and %d more"):format(#lanes - 24), 24, true) y = y + 24 break end
+        line(listed and "" or t.n, 40) tell({ t }, 40)
         local tags = {}
         for _, m in ipairs(t["in"]) do if m.t == "volume" then
           ImGui.DrawList_AddBezierCubic(d, lane_x, y + 36, lane_x + lane_w * .5, y + 34, lane_x + lane_w * .6, y + 21, x0 + full, y + 20, K.curve, 2)
@@ -594,7 +619,7 @@ local function timeline(e)
           ImGui.DrawList_AddRect(d, a, y + 3, b, y + 38, K.black, 3)
           ImGui.DrawList_PushClipRect(d, a, y, b - 2, y + 40, true)
           local tx = (m.on and X(m.x + m.fades[1]) or a) + 5 -- next to the crossfade
-          ImGui.DrawList_AddTextEx(d, bold, 13, tx, middle(y + 3, 17), K.black, (m.n or "") ~= "" and m.n or words.rows[m.t].n)
+          ImGui.DrawList_AddTextEx(d, bold, 13, tx, middle(y + 3, 17), K.black, (m.n or "") ~= "" and m.n or m.files and #m.files == 1 and m.files[1].f:match("([^/]*)%.%w+$") or words.rows[m.t].n) -- as FMOD calls it
           ImGui.DrawList_AddTextEx(d, font, 13, tx, middle(y + 19, 20), K.text, not m.files and "Placeholder" or #m.files == 1 and "1 sound" or #m.files .. " in playlist")
           ImGui.DrawList_PopClipRect(d)
           for _, c in ipairs(m["in"]) do tags[#tags + 1] = c.n end
@@ -760,13 +785,19 @@ local function body()
   if ImGui.BeginChild(ctx, "scroll", 0, room - foot) then
     ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.row) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 6, 5)
     if ImGui.BeginChild(ctx, "rows", 0, 0, ImGui.ChildFlags_AutoResizeY and (ImGui.ChildFlags_Border | ImGui.ChildFlags_AutoResizeY) or 0) then
-      ImGui.PushID(ctx, "folder") list_under(C.folder, nil, line(C.folder, 0)) ImGui.PopID(ctx)
+      ImGui.PushID(ctx, "folder") list_under(C.folder, line(C.folder, 0)) ImGui.PopID(ctx)
       rows(C.rows, 0)
-      if add and add.id == 0 then add_panel(nil)
+      if add and add.id == 0 then add_panel(nil) into_view(add)
       elseif ImGui.Button(ctx, "+ Add", -1, 30) then add, box = { id = 0, fresh = true }, nil end
       ImGui.EndChild(ctx)
     end
     ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx)
+    if reach then
+      local top = select(2, ImGui.GetWindowPos(ctx))
+      local down = math.min(reach[1] + 6 - top - ImGui.GetWindowHeight(ctx), (reach[2] or math.huge) - top - 4)
+      if down > 0 then ImGui.SetScrollY(ctx, ImGui.GetScrollY(ctx) + down) end
+      reach = nil
+    end
     if box and ImGui.IsMouseClicked(ctx, 0) then -- a click anywhere else closes the list
       local _, my = ImGui.GetMousePos(ctx)
       if my < (box.top or my) - 2 or my > (box.bottom or my) + 2 then box = nil end

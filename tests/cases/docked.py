@@ -17,5 +17,5 @@ try:
     check('docked while it runs',a.lua('DOCK=-1 '+PAUSE+'return DOCKED')); print('sizes',a.lua('local o={} for k in pairs(SIZES) do o[#o+1]=k end return o'))
     check('it was very small at first',a.lua('for k in pairs(SIZES) do local w,h=k:match("(%d+)x(%d+)") if tonumber(h)<100 then return true end end return false')); show(1600,1300); time.sleep(1)
     a.lua('DOCK=0 '+PAUSE+'DOCK=nil '+PAUSE); a.lua('DOCK=-1 '+PAUSE); check('out and in again',a.lua('return DOCKED'))
-    a.lua('C.rows={C.row("Event","Steps",{C.row("GroupTrack","$track")})} settle() press("+",2)'); a.lua(PAUSE+'press("Parameter Condition")'); print('sizes',a.lua('local o={} for k in pairs(SIZES) do o[#o+1]=k end return o')); check('+ works in the docker',a.lua('return C.rows[1].rows[1].rows[1].t'),'condition')
+    a.lua('C.rows={Event("Steps",Timeline(Track("$track")))} settle() press("+",3)'); a.lua(PAUSE+'press("Multi Instrument")'); print('sizes',a.lua('local o={} for k in pairs(SIZES) do o[#o+1]=k end return o')); check('+ works in the docker',a.lua('return C.rows[1].rows[1].rows[1].rows[1].t'),'MultiSound')
 finally: a.close(); done()

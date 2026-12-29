@@ -53,13 +53,19 @@ The parameter in your FMOD project works with numbers, and your row gives names.
 This box needs one value, but its wildcard gives several. Use a wildcard that is the same for all files of this row, or move the row into a row that splits them, such as an **Audio Track** with `$track`.
 
 **… needs a parameter, and Timeline is not one**
-**Volume Automation** and **Parameter Condition** follow a parameter. Click into the box to choose one, or type a new name. To start a sound at a time, use **Position**.
+**Volume Automation**, **Parameter Condition** and **Parameter Sheet** follow a parameter. Click into the box to choose one, or type a new name. To start a sound at a time, use a **Timeline** row, and **Position** in its instrument.
 
 **All sounds on a parameter sheet play together**
-The row says only `RPM`, so every sound covers the whole range. Type `RPM = $region`, and each one gets its own place.
+No row says where they go, so every sound covers the whole sheet. Add a **Position** to the instrument and type `$region`, and each one gets its own place.
+
+**$position is a time, for the Timeline**
+On a parameter sheet, **Position** is a value of the parameter. Type a number, or a wildcard that gives one, such as `$region`.
+
+**What I want to add is not behind the +**
+Every **+** offers what comes next in that row. Instruments are in an **Audio Track**, tracks are in a **Timeline** or a **Parameter Sheet**, and those are in the event. See [the order of rows](rows.md#the-order-of-rows).
 
 **Crossfade needs …**
-A crossfade goes from one number to the next, so it works on a parameter with a range. The **Parameter Sheet** row next to it needs a value, such as `RPM = $region`.
+A crossfade goes from one sound to the next, so it needs a parameter with a range, and instruments with a **Position**, such as `$region`.
 
 **It is also used by …**
 Other events use the same parameter. They get the new labels too. That changes nothing for them: labels that were there keep their place.

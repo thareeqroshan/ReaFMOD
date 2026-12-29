@@ -1,6 +1,6 @@
 """Two events use the same labeled parameter. Whatever one of them asks for, the labels keep their numbers, because the other event and the game count on them. argv: version"""
 import sys; from applab import *; a=App(sys.argv[1],'Shared'); print('=====',sys.argv[1])
-def event(name,*labels): return 'C.row("Event","%s",{%s})'%(name,','.join('C.row("GroupTrack","%s",{C.row("only","*_%s"),C.row("condition","Surface = %s")})'%(x,x,x) for x in labels))
+def event(name,*labels): return 'Event("%s",Timeline(%s))'%(name,','.join('Track("%s",C.row("only","*_%s"),Multi("",C.row("condition","Surface = %s")))'%(x,x,x) for x in labels))
 def surface(): return a.js('var p=M.ParameterPreset.findInstances()[0].parameter;return [p.enumerationLabels.join(" "),p.maximum]')
 def plays(name): return a.js('var L=M.ParameterPreset.findInstances()[0].parameter.enumerationLabels;return E("%s")[0].groupTracks.map(function(g){return g.mixerGroup.name+"="+L[g.modules[0].triggerConditions[0].minimum]}).join(" ")'%name)
 def render(rows): a.lua('C.rows=%s C.changed() settle()'%rows); r=a.lua('return render()',120); return r['problems'],r['byHand']

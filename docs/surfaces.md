@@ -10,19 +10,19 @@ You make one event that plays the right footstep for the surface the game report
 
 1. Run **ReaFMOD** and type `Player` into **Event Folder**, and change the **Event** row to `Footsteps`. There is no wildcard in it, so all twelve files go into this one event.
 
-2. Press **+ Add**, choose **Audio Track**, and change its box to `$region`. Now every surface has its own track.
+2. Press **+ Add** and choose **Timeline**. With the small **+** in the **Timeline** row, add an **Audio Track**, and change its box to `$region`. Now every surface has its own track.
 
    ![Three tracks called grass, stone and wood](images/tutorials/surfaces-1.png)
 
-3. Press the small **+** at the right end of the **Audio Track** row and choose **Parameter Condition**. The big **+ Add** adds to the event. The small **+** in a row adds to that row.
+3. With the small **+** in the **Audio Track** row, add a **Multi Instrument**. It needs no name.
 
-4. Type `Surface = $region`. `Surface` is the name of the parameter. If your project does not have it, ReaFMOD makes it.
+4. With the small **+** in the **Multi Instrument** row, add a **Parameter Condition**, and type `Surface = $region`. `Surface` is the name of the parameter. If your project does not have it, ReaFMOD makes it.
 
    ![The list under the box shows that $region gives grass, stone and wood](images/tutorials/surfaces-list.png)
 
-   Every track now plays only when `Surface` has its name. The names of the regions become the labels of the parameter, so there is no list to type.
+   Every instrument now plays only when `Surface` has its name. The names of the regions become the labels of the parameter, so there is no list to type.
 
-   ![Each track with its condition, and the labels of Surface in blue because they are new](images/tutorials/surfaces-2.png)
+   ![Each instrument with its condition, and the labels of Surface in blue because they are new](images/tutorials/surfaces-2.png)
 
 5. Press **Render to FMOD**. In FMOD Studio, change `Surface` and press play.
 
@@ -35,15 +35,17 @@ You make one event that plays the right footstep for the surface the game report
 ```text
 Event Folder                Player
 Event                       Footsteps
-  Audio Track               $region
-    Parameter Condition     Surface = $region
+  Timeline
+    Audio Track             $region
+      Multi Instrument
+        Parameter Condition Surface = $region
 ```
 
 ## Good to know
 
 - A new surface needs one thing: regions with its name in REAPER. The row says `+ snow` before you render, and the label, the track and its condition are made for you.
 - Your game can use the number of a label: `grass` is 0, `stone` is 1. These numbers stay the same. ReaFMOD puts new labels at the end, and never moves or removes one.
-- You can also put the surfaces on a parameter sheet: a **Parameter Sheet** row with `Surface = $region` in place of the condition. The sounds then follow `Surface` while the event plays.
+- You can also put the surfaces on a parameter sheet: **Parameter Sheet** `Surface` in place of the Timeline, and **Position** `$region` in place of the condition. The sounds then follow `Surface` while the event plays.
 - Conditions also take numbers: `Speed = 3`, or a range: `Speed = 3 to 5`.
-- If the parameter is already in your FMOD project, search for its name in **+ Add**. It finds `Surface` and makes the condition row for it.
+- If the parameter is already in your FMOD project, search for its name behind the **+**. In an instrument it finds `Surface` for a condition, and in an event for a parameter sheet.
 - Do other events use the same parameter? The window tells you which ones before you add a label to it.

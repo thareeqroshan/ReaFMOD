@@ -2,7 +2,7 @@
 
 **A REAPER script that renders straight into FMOD Studio events.**
 
-REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, audio tracks, instruments, markers, loop regions, parameters, buses. If you know ReaWwise, you know the idea.
+REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, sheets, audio tracks, instruments, markers, loop regions, buses. If you know ReaWwise, you know the idea.
 
 ![Three REAPER tracks and three regions become one event with three Multi Instruments at their own times](docs/images/layers.png)
 
@@ -39,16 +39,18 @@ To look things up: [Rows and wildcards](docs/rows.md) and [Something is not work
 2. Set what to render in REAPER's own render settings, as always.
 3. **Event Folder** is where your events go in FMOD, for example `SFX`. Click into the box to choose one of your folders, or type a new one.
 4. **Event** is what they are called. `$region` makes one event per region.
-5. Press **+ Add** for the next thing: tracks, instruments, conditions, parameter sheets, loop regions, markers, a bus or a bank.
+5. Press **+** for the next thing, in the same order as in FMOD: an event has a timeline, parameter sheets or an action sheet, a sheet has tracks, and a track has instruments. Stop where you have what you need. The event alone works too.
 6. Look at **Preview**. Every line says if it is **New**, **Updated** or **No change**, and what will be different.
 7. Press **Render to FMOD**.
 
-Three rows make footsteps that follow the surface. The parameter and its labels come from the names in REAPER:
+These rows make footsteps that follow the surface. The parameter and its labels come from the names in REAPER:
 
 ```text
 Event                       Footsteps
-  Audio Track               $track
-    Parameter Condition     Surface = $track
+  Timeline
+    Audio Track             $track
+      Multi Instrument
+        Parameter Condition Surface = $track
 ```
 
 ![A music event with markers, conditional loop regions and volume automation per track](docs/images/music.png)
@@ -61,7 +63,8 @@ ReaFMOD updates the audio and keeps your work in FMOD:
 - A setting you changed in FMOD stays as you set it.
 - Effects, modulation, automation and everything else you add in FMOD stays as it is.
 - An instrument, marker or sound you deleted inside an event stays deleted.
-- ReaFMOD never deletes anything in FMOD.
+- New rows can move the sounds to another sheet, track or instrument. Everything you set on them comes along.
+- ReaFMOD never deletes a sound, an event or anything you made in FMOD.
 - Files whose audio did not change are not written, which keeps Perforce and Git quiet.
 
 ReaFMOD does not save the FMOD project. Look at the result, then save it yourself.

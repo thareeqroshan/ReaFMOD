@@ -3,8 +3,8 @@
 // REAPER sends a tree of nodes, see P.pack in plan.lua:
 //   {k: key, t: type, n: name, r: row, auto: made by us without a row,
 //    files: [{k, f: path in Assets, new: written just now, length}],
-//    set: [{k: setting, v: value, l: label, auto, guess: known better after the render}],
-//    c: {p: parameter, min, max, whole, names} of a condition, on: the same for a place on a parameter sheet, see place(),
+//    set: [{k: setting, v: value, l: label, auto, guess: known better after the render, names: words for the values 0, 1, …}],
+//    c: {p: parameter, min, max, whole, names} of a condition, on: the same for an instrument on a parameter sheet, see place(),
 //    needs: what the event needs from a parameter, see parameter(), in: [nodes]}
 // and a memory {key: {id, set: {setting: value we wrote last}, name: the name we gave it}}.
 //
@@ -12,14 +12,16 @@
 //   1. An object we made is found again by its id, so renaming or moving it in FMOD is fine.
 //   2. A setting is only written if it still has the value we wrote last. Changed by hand = kept. The same goes for a name.
 //   3. Something of ours that was deleted inside an event stays deleted.
-//   4. Nothing is ever deleted by ReaFMOD.
-//   5. What the whole project shares only grows: a parameter gets more labels or a wider range, never fewer or other ones.
+//   4. Rows that put sounds somewhere else move them, with everything somebody set on them. Only what ReaFMOD put there moves.
+//   5. What ReaFMOD made and is empty after that goes away: instruments, tracks, an Action Sheet. Nothing else is ever deleted.
+//   6. What the whole project shares only grows: a parameter gets more labels or a wider range, never fewer or other ones.
 //
 // The same walk looks and builds. With ctx.look it changes nothing and only says for every node what a render would do:
 //   s: new, up (something in it will change), same, gone (removed in FMOD, stays out), ask (found twice)
 //   set: {setting: {l: label, from, to, isNew, auto: not worth telling}} that will change, kept: [labels of what was changed in FMOD and stays]
 //   audio: it has sounds that are there already. Only a render shows if they changed. more: how many sounds are new
-//   on: [tracks that already have these sounds, under another name], at: where an instrument starts that we did not put there
+//   on: [tracks that already have these sounds, under another name], at: where an instrument starts that we did not put there,
+//   or "ActionSheet" for an event that has its sounds on one
 //   made: the parameter is new, has: [labels], add: [new labels], range: [from, to], used: [other events that get the change too]
 (function () {
   var P = studio.project, M = P.model;
@@ -35,6 +37,13 @@
   function pathOf(o) { return String(o.getPath()).replace(/^\w+:\//, '') || o.name; } // the Master Bus has an empty path
   function split(name) { var p = String(name).replace(/^\w+:\//, '').split('/').filter(function (x) { return x !== ''; }); return { name: p.pop() || '', path: p }; }
   function up(sound) { return sound.owner || sound.scattererOwner || sound.audioTrack; } // what an instrument sits in
+  // An Action Sheet has one Multi Instrument on the Master track of the event, and that is its playlist. Its node stands for this playlist
+  function actions(event) { var s = dests(event, 'parameters').filter(function (x) { return x.entity === 'ActionSheet' && x.modules; })[0]; return s ? s.modules : null; }
+  function listed(o) { return !!o.parameter && o.parameter.entity === 'ActionSheet'; } // is it such a playlist?
+  function top(sound) { // the instrument on a track or an Action Sheet that this sound is in, or the sound itself
+    for (var p = up(sound); p && !/Track$/.test(p.entity) && !listed(p); p = up(sound)) sound = p;
+    return sound;
+  }
   function eventOf(sound) { while (up(sound)) sound = up(sound); return sound.event || null; }
 
   // Things of the whole project. An event is found by its whole path, the rest in any folder: "Steps" is also the bus SFX/Steps
@@ -105,7 +114,14 @@
     l.all.push([a, b, region, row]);
     return l.t;
   }
-  function make(ctx, n, parent, from, at) { // from: sounds that leave another playlist, at: the values of a condition
+  function attach(ctx, o, parent, sheet) { // onto a track, or into a playlist. FMOD keeps everything somebody set on it
+    var was = o.owner || o.audioTrack; if (was) ctx.left[was.id] = was;
+    if (o.owner) o.relationships.owner.remove(o.owner);
+    if (o.audioTrack) o.relationships.audioTrack.remove(o.audioTrack);
+    if (o.parameter) o.relationships.parameter.remove(o.parameter);
+    if (parent.entity === 'GroupTrack') { o.audioTrack = parent; o.parameter = sheet; } else o.owner = parent;
+  }
+  function make(ctx, n, parent, at, from) { // at: the values of a condition, from: sounds that move here
     var e = ctx.event, v = {}, o;
     (n.set || []).forEach(function (s) { v[s.k] = s.v; });
     if (n.t === 'GroupTrack') return e.addGroupTrack(n.n);
@@ -114,9 +130,11 @@
     if (n.t === 'NamedMarker') return lane(ctx, n, v.position, v.position).addNamedMarker(n.n, v.position);
     if (n.t === 'LoopRegion') return lane(ctx, n, v.position, v.position + v.length).addRegion(v.position, v.length, n.n, P.regionLoopMode.Looping);
     if (n.t === 'TempoMarker') { o = P.create('TempoMarker'); o.markerTrack = lane(ctx, n, v.position, v.position); o.timeline = e.timeline; return o; }
-    if (from && n.t === 'SingleSound') { o = from[0]; o.relationships.owner.remove(o.owner); o.audioTrack = parent; o.parameter = e.timeline; return o; } // with everything somebody set on it
-    o = parent.addSound(e.timeline, n.t, 0, 1);
-    if (n.n) o.name = n.n;
+    if (n.t === 'ActionSheet') { o = P.create('ActionSheet'); o.event = e; return e.masterTrack.addSound(o, 'MultiSound', 0, 1); }
+    if (n.t === 'SingleSound' && from.length) take(ctx, o = from[0], parent, e.timeline);
+    else if (parent.entity === 'GroupTrack') o = parent.addSound(e.timeline, n.t, 0, 1);
+    else { o = P.create(n.t); o.owner = parent; }
+    if (n.n && !o.name) o.name = n.n;
     return o;
   }
 
@@ -145,12 +163,14 @@
   function sounds(o) { var p = playlist(o); return p ? dests(p, 'sounds') : [o]; }
   function pathsIn(o) { return sounds(o).filter(function (s) { return s.isValid && s.audioFile; }).map(function (s) { return s.audioFile.assetPath; }); }
 
-  function fill(ctx, n, o, isNew, from) { // puts the files into an instrument. Returns the instrument, because a Single can become a Multi
-    var list = n.files.map(function (f) { return { k: f.k, a: importAsset(f) }; }), box = playlist(o);
+  function fill(ctx, n, files, o, isNew, from) { // puts the files into an instrument. Returns the instrument, because a Single can become a Multi
+    var list = files.map(function (f) { return { k: f.k, a: importAsset(f) }; }), box = playlist(o);
     if (!box && list.length > 1) { // one sound became several: a new Multi takes the place of the Single, and the Single goes in it
-      var track = o.audioTrack, sheet = o.parameter, multi = track.addSound(sheet, 'MultiSound', o.start, o.length), old = ctx.mem[n.k];
-      FADES.forEach(function (f) { var x = fadeOf(o, f.curve); if (x) { multi[f.fn](x); o[f.fn](0); } });
-      o.relationships.audioTrack.remove(track); o.relationships.parameter.remove(sheet); o.owner = multi;
+      var parent = up(o), multi = P.create('MultiSound'), old = ctx.mem[n.k], fades = FADES.map(function (f) { return fadeOf(o, f.curve); });
+      attach(ctx, multi, parent, o.parameter);
+      if (parent.entity === 'GroupTrack') { multi.start = o.start; multi.length = o.length; }
+      FADES.forEach(function (f, i) { if (fades[i]) { multi[f.fn](fades[i]); o[f.fn](0); } });
+      attach(ctx, o, multi);
       if (old) {
         list.forEach(function (f) { if (f.a.id === old.set.audioFile) ctx.mem[f.k] = { id: o.id, set: { audioFile: f.a.id } }; });
         ctx.mem[n.k] = { id: multi.id, set: old.set };
@@ -167,13 +187,27 @@
       var had = !ctx.fresh && ctx.mem[f.k], s = had ? alive(had.id) : null;
       if (had && !s) { ctx.gone.push(f.a.assetPath); ctx.out[f.k] = had; return; } // removed from the playlist by hand
       if (!s) s = dests(box, 'sounds').filter(function (x) { return x.audioFile && x.audioFile.id === f.a.id; })[0];
-      if (!s) s = (from || []).filter(function (x) { return x.audioFile.id === f.a.id && x.owner && x.owner.id !== box.id; })[0];
-      if (s && s.owner && s.owner.id !== box.id && from) { s.relationships.owner.remove(s.owner); s.owner = box; }
+      if (!s) { s = from.filter(function (x) { return x.audioFile.id === f.a.id; })[0]; if (s) take(ctx, s, box); }
       if (!s) { s = P.create('SingleSound'); s.audioFile = f.a; s.owner = box; }
       else if (had && had.set.audioFile !== f.a.id && s.audioFile && s.audioFile.id === had.set.audioFile) s.audioFile = f.a; // same sound, new file name
       ctx.out[f.k] = { id: s.id, set: { audioFile: f.a.id } };
     });
     return o;
+  }
+
+  function take(ctx, s, parent, sheet) { // a sound out of another instrument of ours. An instrument that is empty now goes away
+    var was = s.owner;
+    forget(ctx, s.id); attach(ctx, s, parent, sheet);
+    if (was && !listed(was) && !dests(was, 'sounds').length) { was = was.scattererOwner || was; if (up(was)) ctx.left[up(was).id] = up(was); forget(ctx, was.id); P.deleteObject(was); }
+  }
+  function tidy(ctx) { // a track or an Action Sheet of ours that no row asks for any more, and that is empty because its sounds moved. Not when somebody did something with it
+    for (var id in ctx.left) {
+      var o = ctx.left[id], m = o.mixerGroup;
+      if (!o.isValid || !familiar(ctx, o) || ctx.used[id]) continue;
+      if (m ? !dests(o, 'modules').length && dests(m.effectChain, 'effects').length < 2 && !dests(m, 'automators').length && m.volume === 0 : listed(o) && !dests(o, 'sounds').length) {
+        forget(ctx, id); P.deleteObject(m ? o : o.parameter);
+      }
+    }
   }
 
   // ---------- settings ----------
@@ -182,13 +216,14 @@
   function bad(ctx, row, short, text) { if (row && !ctx.bad[row]) ctx.bad[row] = [short, text]; if (ctx.problems.indexOf(text) < 0) ctx.problems.push(text); }
   function keep(ctx, r, label) { r.kept = r.kept || []; if (r.kept.indexOf(label) < 0) { r.kept.push(label); ctx.byHand.push(label); } }
   function change(r, k, label, from, to, auto) { r.set = r.set || {}; return r.set[k] = { l: label, from: shown(from), to: shown(to), auto: auto }; }
+  function word(s, v) { return s.names ? s.names[v] : v; }
   function set(ctx, r, o, mem, s, free) { // free: nobody else decided about it yet
     if (!o) return;
     var now = o[s.k], last = mem.set[s.k];
     if (!free && last === undefined && (s.auto || s.sheet)) return; // made by hand before ReaFMOD: leave it
     if (!free && last !== undefined && !same(now, last)) { if (!same(now, s.v)) keep(ctx, r, s.l); return; }
     if (!same(now, s.v) && !(ctx.look && s.guess && Math.abs(now - s.v) < .05)) {
-      if (r.s !== 'new') change(r, s.k, s.l, now, s.v, s.auto);
+      if (r.s !== 'new') change(r, s.k, s.l, word(s, now), word(s, s.v), s.auto);
       if (!ctx.look) o[s.k] = s.v;
     }
     if (ctx.look) return;
@@ -260,7 +295,8 @@
     if (!list) {
       if (q.from !== undefined) { // a sound that starts at the very end needs room, also on a parameter of somebody else
         var end = mine || q.to >= hi ? Math.max(q.far, q.to + step(g)) : q.to + step(g);
-        lo = fresh ? q.from : Math.min(lo, q.from); hi = fresh ? end : Math.max(hi, end);
+        var unset = fresh || mine && lo === 0 && hi === 1 && !others(g, e).length; // still what a new one starts with
+        lo = unset ? q.from : Math.min(lo, q.from); hi = unset ? end : Math.max(hi, end);
       }
       if (q.lo !== undefined) { lo = Math.min(lo, q.lo); hi = Math.max(hi, q.hi + step(g)); }
       r.range = [lo, hi];
@@ -301,7 +337,29 @@
   // the next sound starts, cross: how far this one goes on into the next one, fade: how far the one before goes on into this one.
   var FADES = [{ curve: 'fadeInCurve', side: 'fade', fn: 'setFadeInCurve' }, { curve: 'fadeOutCurve', side: 'cross', fn: 'setFadeOutCurve' }];
   function fadeOf(o, k) { var c = dests(o, k)[0]; return c ? Math.abs(c.endPoint.position - c.startPoint.position) : 0; }
-  function place(ctx, n, r, o, mem) {
+  // The track and the sheet of an instrument. parent: the node of its track or Action Sheet, into: the same in FMOD, from: it was
+  // somewhere else, see adopt(). Returns true when it is there now, false when it was, and null when somebody put it on another sheet.
+  function settle(ctx, n, r, o, mem, parent, into, from) {
+    var g = n.on && ctx.params[n.on.p].g, want = parent.t === 'ActionSheet' ? 'actions' : n.on ? g ? g.id : '' : 'timeline';
+    var now = !o ? '' : o.owner ? 'actions' : o.parameter.preset ? o.parameter.preset.id : 'timeline', last = mem.set.sheet, isNew = r.s === 'new';
+    if (!isNew && !from) {
+      if (now === want) { if (!ctx.look) mem.set.sheet = want; return false; }
+      if (last !== undefined ? last !== now : want === 'timeline') { keep(ctx, r, 'Sheet'); return null; }
+    }
+    if (!isNew) {
+      var was = o.owner ? 'Action Sheet' : o.parameter.preset ? o.parameter.preset.presetOwner.name : 'Timeline', track = o.audioTrack ? nameOf(o.audioTrack) : '';
+      if (now !== want) change(r, 'sheet', 'Sheet', was, want === 'actions' ? 'Action Sheet' : n.on ? n.on.p : 'Timeline');
+      if (from && track && parent.n && track !== parent.n) change(r, 'track', 'Audio Track', track, parent.n);
+    }
+    if (ctx.look) return isNew || now !== want;
+    mem.set.sheet = want;
+    if (want === 'actions') { if (!isNew) attach(ctx, o, into); return true; }
+    var sheet = n.on ? proxy(ctx.event, g) : ctx.event.timeline;
+    if (from) attach(ctx, o, into, sheet); else if (now !== want) o.parameter = sheet;
+    if (!n.on) FADES.forEach(function (f) { if (mem.set[f.curve]) { o[f.fn](0); delete mem.set[f.curve]; } });
+    return isNew || now !== want;
+  }
+  function place(ctx, n, r, o, mem, moves) {
     var on = n.on, q = ctx.params[on.p], isNew = r.s === 'new', from = q.list ? 0 : q.lo, to = q.list ? q.list.length : q.hi;
     if (on.min !== undefined) {
       var at = spot(q, on);
@@ -314,13 +372,9 @@
       if (!q.list) to += on.cross || 0;
     }
     if (!o) return;
-    var sheet = q.g ? q.g.id : null, now = o.parameter && o.parameter.preset ? o.parameter.preset.id : '', last = mem.set.sheet, moves = now !== sheet;
-    if (!isNew && last !== undefined && last !== now) { if (moves) keep(ctx, r, 'Parameter Sheet'); return; } // on another sheet by hand
-    var was = q.g && ctx.job.was[sheet] || [q.lo, q.hi], had = { start: o.start, length: o.length, fades: FADES.map(function (f) { return fadeOf(o, f.curve); }) };
-    var free = isNew || moves || mem.set.start === undefined && o.start <= was[0] + 1e-6 && o.start + o.length >= was[1] - 1e-6; // it covers all of the sheet, so nobody gave it a place yet
+    var was = q.g && ctx.job.was[q.g.id] || [q.lo, q.hi], had = { start: o.start, length: o.length, fades: FADES.map(function (f) { return fadeOf(o, f.curve); }) };
+    var free = moves || mem.set.start === undefined && o.start <= was[0] + 1e-6 && o.start + o.length >= was[1] - 1e-6; // it covers all of the sheet, so nobody gave it a place yet
     var ours = free || same(o.start, from) && same(o.start + o.length, to) || same(o.start, mem.set.start) && same(o.length, mem.set.length);
-    if (moves && !isNew) change(r, 'sheet', 'Parameter Sheet', '', on.p);
-    if (!ctx.look) { if (moves) o.parameter = proxy(ctx.event, q.g); mem.set.sheet = sheet; }
     set(ctx, r, o, mem, { k: 'start', v: from, l: 'Position', sheet: true }, free);
     set(ctx, r, o, mem, { k: 'length', v: to - from, l: 'Length', sheet: true }, free);
     if (ours) FADES.forEach(function (f, i) { // an instrument with a place of its own gets no crossfade
@@ -334,17 +388,22 @@
     });
     var c = r.set || {};
     if (c.start && q.list) { c.start.from = q.list[Math.round(had.start)] || ''; c.start.to = q.list[from]; }
-    if (c.start && moves) c.start.from = '';
+    if (c.start && moves) c.start.auto = true;
     if (c.length) c.length.auto = !!(q.list || moves || c.crossfade); // it only follows from the rest
   }
 
   // ---------- finding what is there ----------
   function remember(ctx, n, o) { var m = o && ctx.mem[n.k]; m = m && m.id === o.id ? m : {}; return ctx.out[n.k] = { id: o ? o.id : null, set: m.set || {}, name: m.name }; }
   function named(n) { return !!n.r && !!n.n && n.t !== 'condition' && n.t !== 'volume'; } // another text in its row, or another name in REAPER, renames it
-  function own(ctx) { // the keys we remember in this event, and in ctx.keys the ones the rows ask for now
-    if (!ctx.keys) { ctx.keys = {}; (function go(x) { ctx.keys[x.k] = 1; (x['in'] || []).forEach(go); })(ctx.root); ctx.own = Object.keys(ctx.mem).filter(function (k) { return k.indexOf(ctx.root.k + '/') === 0; }); }
+  function own(ctx) { // the keys we remember in this event. ctx.keys: the nodes that the rows ask for now, ctx.wants: which of them want a file
+    if (!ctx.keys) {
+      ctx.keys = {}; ctx.wants = {};
+      (function go(x) { ctx.keys[x.k] = x; (x.files || []).forEach(function (f) { (ctx.wants[f.f] = ctx.wants[f.f] || []).push(x.k); }); (x['in'] || []).forEach(go); })(ctx.root);
+      ctx.own = Object.keys(ctx.mem).filter(function (k) { return k.indexOf(ctx.root.k + '/') === 0; });
+    }
     return ctx.own;
   }
+  function forget(ctx, id) { ctx.own = own(ctx).filter(function (k) { if (ctx.mem[k].id !== id) return true; delete ctx.mem[k]; ctx.drop.push(k); return false; }); }
   function rekey(ctx, from, to) { // with everything inside it and its sounds
     ctx.own = own(ctx).map(function (k) {
       if (k !== from && k.indexOf(from + '/') && k.indexOf(from + '|')) return k;
@@ -358,8 +417,8 @@
     if (ctx.keys[all[0]]) ctx.mem[n.k] = { id: o.id, set: JSON.parse(JSON.stringify(ctx.mem[all[0]].set || {})) }; else rekey(ctx, all[0], n.k);
     all.slice(1).forEach(function (k) { if (!ctx.keys[k]) { delete ctx.mem[k]; ctx.drop.push(k); } });
   }
-  // The row had another text: what it made then is the same thing, as long as these sounds are in it and nobody renamed it in FMOD.
-  // What we remember about it moves to the new key.
+  // The row had another text: what it made then is the same thing, as long as these sounds are in it. When somebody renamed it in FMOD,
+  // it must have no others, because then it is not clear what the name is for. What we remember about it moves to the new key.
   function moved(ctx, n) {
     if (!named(n)) return null;
     var stem = n.k.slice(0, -n.n.length), list = filesOf(n), hit = null;
@@ -367,7 +426,7 @@
     own(ctx).some(function (k) {
       if (k.indexOf(stem) || ctx.keys[k] || !ctx.mem[k]) return false;
       var o = alive(ctx.mem[k].id);
-      if (o && o.entity === n.t && !ctx.used[o.id] && k === stem + nameOf(o) && list.every(function (f) { return inside(o, f.f); })) hit = k;
+      if (o && o.entity === n.t && !ctx.used[o.id] && list.every(function (f) { return inside(o, f.f); }) && (k === stem + nameOf(o) || !others_in(o, list))) hit = k;
       return !!hit;
     });
     if (!hit) return null;
@@ -382,18 +441,13 @@
       var g = ctx.params[n.c.p].g;
       return g && dests(parent, 'triggerConditions').filter(function (x) { return x.entity === 'ParameterCondition' && x.parameter && x.parameter.id === g.id && free(x); })[0] || null;
     }
-    if (n.auto && n.files) { // an instrument in this track that already plays one of these files
-      var hit = dests(parent, 'modules').filter(function (m) {
-        var all = pathsIn(m), mine = all.filter(function (f) { return n.files.some(function (x) { return x.f === f; }); });
-        // One playlist for several values: when it is ours, the first value keeps it and the others take their sounds out, see sharing()
-        return mine.length && free(m) && (familiar(ctx, m) || !all.some(function (f) { return mine.indexOf(f) < 0 && sibling(ctx, n, f); }));
-      })[0] || null;
-      if (hit) recall(ctx, n, hit);
-      return hit;
-    }
-    var pool = n.t === 'GroupTrack' ? dests(parent, 'groupTracks') : parent.entity !== 'Event' ? dests(parent, 'modules') : dests(parent, 'markerTracks').reduce(function (l, t) { return l.concat(dests(t, 'markers')); }, []);
+    if (n.files) { var hit = instrument(ctx, n, parent); if (hit) { recall(ctx, n, hit); return hit; } }
+    if (!parent) return null;
+    if (n.t === 'ActionSheet') return actions(parent);
+    var pool = n.t === 'GroupTrack' ? dests(parent, 'groupTracks') : parent.entity !== 'Event' ? dests(parent, parent.entity === 'GroupTrack' ? 'modules' : 'sounds') : dests(parent, 'markerTracks').reduce(function (l, t) { return l.concat(dests(t, 'markers')); }, []);
     pool = pool.filter(function (x) { return x.entity === n.t && free(x); });
-    if (!n.auto) return pool.filter(function (x) { return nameOf(x) === n.n; })[0] || null;
+    if (!n.auto) return pool.filter(function (x) { return nameOf(x) === n.n && !node(ctx, x) && !(n.files && pathsIn(x).some(function (f) { return others_want(ctx, n, f); })); })[0] || null;
+    if (n.files) return null;
     // The track that has most of these sounds. Are they all there, on several tracks? Then nothing is missing
     var list = filesOf(n), has = function (t) { return list.filter(function (f) { return inside(t, f.f); }).length; };
     var best = pool.reduce(function (a, t) { return a && has(a) >= has(t) ? a : t; }, null);
@@ -403,34 +457,56 @@
     if (!ctx.ids) { ctx.ids = {}; for (var k in ctx.mem) ctx.ids[ctx.mem[k].id] = 1; }
     return !!ctx.ids[o.id];
   }
-  function trackOf(n) { return n.k.replace(/\/auto(:.*)?$/, ''); }
-  function sibling(ctx, n, file) { // does another instrument without a row, on the same track, get this sound?
-    if (!ctx.wants) { ctx.wants = {}; (function go(x) { if (x.auto && x.files) x.files.forEach(function (f) { ctx.wants[trackOf(x) + '|' + f.f] = x.k; }); (x['in'] || []).forEach(go); })(ctx.root); }
-    var k = ctx.wants[trackOf(n) + '|' + file]; return k !== undefined && k !== n.k;
+  function node(ctx, o) { // the node this belongs to now, if the rows still ask for it
+    var k = ctx.used[o.id] || own(ctx).filter(function (k) { return ctx.keys[k] && ctx.mem[k].id === o.id; })[0];
+    return k ? ctx.keys[k] : null;
   }
-  // A row was added that needs an instrument for every value, such as Surface = $track, after everything was rendered into one playlist.
-  // These are the sounds that move out of it.
-  function sharing(ctx, n, parent) {
-    if (!n.auto || !n.files) return null;
+  function others_in(o, files) { // does a track or an instrument have sounds that are not in this list?
+    return (o.entity === 'GroupTrack' ? dests(o, 'modules') : [o]).some(function (m) { return pathsIn(m).some(function (p) { return !plays({ files: files }, p); }); });
+  }
+  function plays(n, file) { return n.files.some(function (f) { return f.f === file; }); }
+  function others_want(ctx, n, file) { own(ctx); return (ctx.wants[file] || []).some(function (k) { return k !== n.k; }); }
+  function here(event, rel) { return users(rel).filter(function (s) { var e = eventOf(s); return !!e && e.id === event.id; }); } // the sounds of this event that play a file
+  // The instrument that has the sounds of this node: in its track, or one of ours that no row asks for any more, anywhere in the event
+  function instrument(ctx, n, parent) {
+    var seen = {}, hits = [];
+    n.files.forEach(function (f) { here(ctx.event, f.f).forEach(function (s) {
+      var m = top(s);
+      if (seen[m.id] || ctx.used[m.id] || !n.auto && m.entity !== n.t) return;
+      seen[m.id] = 1;
+      var inTrack = !!parent && up(m).id === parent.id, all = sounds(m).filter(function (x) { return x.audioFile && !ctx.taken[x.id]; }).map(function (x) { return x.audioFile.assetPath; });
+      var rest = all.filter(function (f) { return !plays(n, f); });
+      if (familiar(ctx, m) ? node(ctx, m) || !inTrack && rest.length : !inTrack || rest.some(function (f) { return others_want(ctx, n, f); })) return;
+      hits.push({ m: m, sum: (inTrack ? 1e6 : 0) + all.length - rest.length });
+    }); });
+    return hits.length ? hits.reduce(function (a, b) { return b.sum > a.sum ? b : a; }).m : null;
+  }
+  // The sounds for these files that move out of instruments of ours, because the rows want them somewhere else now
+  function loose(ctx, files) {
     var out = [];
-    dests(parent, 'modules').forEach(function (m) {
-      if (ctx.used[m.id] && familiar(ctx, m) && playlist(m)) sounds(m).forEach(function (s) { if (s.audioFile && n.files.some(function (f) { return f.f === s.audioFile.assetPath; })) out.push(s); });
+    if (ctx.event && !ctx.fresh) files.forEach(function (f) {
+      var s = here(ctx.event, f.f).filter(function (s) {
+        var m = top(s), p = playlist(m), n = node(ctx, m);
+        return !ctx.taken[s.id] && (s.id === m.id || p && s.owner && s.owner.id === p.id) && (familiar(ctx, m) || ctx.used[m.id]) && !(n && n.files && plays(n, f.f));
+      })[0];
+      if (s) out.push(s);
     });
-    return out.length ? out : null;
+    return out;
   }
 
   // ---------- the walk ----------
   function within(ctx, n, r, o) {
     (n['in'] || []).forEach(function (c) {
-      var x = visit(ctx, c, o);
+      var x = visit(ctx, c, o, n);
       if (x.s === 'new' || x.s === 'up') r.inside = 1;
       if (x.audio) r.audio = 1;
     });
     if (r.s === 'same' && (r.set || r.more || r.add || r.inside)) r.s = 'up';
     return r;
   }
+  function timed(n) { return /Marker$|Region$/.test(n.t) || n.t === 'GroupTrack' && (!n['in'] || n['in'].some(function (m) { return m.t !== 'volume' && !m.on; })); } // is it on the Timeline?
   function event(ctx, n) {
-    var r = ctx.nodes[n.k] = { s: 'same' }, known = ctx.mem[n.k], o = known ? alive(known.id) : null, hits = o ? [o] : find('Event', n.n), s = split(n.n);
+    var r = ctx.nodes[n.k] = { s: 'same' }, known = ctx.mem[n.k], o = known ? alive(known.id) : null, hits = o ? [o] : find('Event', n.n), s = split(n.n), parts = n['in'] || [];
     r.path = hits[0] ? pathOf(hits[0]) : s.path.concat(s.name).join('/');
     if (hits.length > 1) { r.s = 'ask'; bad(ctx, n.r, 'found twice', 'FMOD has ' + hits.length + ' events called ' + n.n + ' in the same folder. Rename one of them in FMOD.'); return; }
     o = hits[0] || null;
@@ -439,38 +515,50 @@
       if (!ctx.look) { o = P.create('Event'); o.name = s.name; note('Event', intoFolder(o, s.path)); }
     }
     ctx.event = o; ctx.fresh = r.s === 'new'; r.id = o ? o.id : undefined;
+    var sheet = o && !ctx.fresh ? actions(o) : null;
+    if (sheet && (filesOf(n).some(function (f) { return inside(sheet, f.f); }) || dests(sheet, 'sounds').length && !o.groupTracks.some(function (t) { return t.modules.length; }))) r.at = 'ActionSheet';
     var mem = remember(ctx, n, o);
     (n.set || []).forEach(function (s) { connect(ctx, r, o, mem, s); });
+    if (!ctx.look) { // as in FMOD: an event that only has an Action Sheet shows no Timeline
+      if (parts.some(timed)) { if (!o.timeline.isProxyEnabled) o.timeline.isProxyEnabled = true; }
+      else if (ctx.fresh && parts.some(function (x) { return x.t === 'ActionSheet'; })) o.timeline.isProxyEnabled = false;
+    }
     within(ctx, n, r, o);
+    if (!ctx.look) tidy(ctx);
   }
-  function visit(ctx, n, parent) { // parent: null when it is not there yet, so everything in it is new
-    var r = ctx.nodes[n.k] = { s: 'same' }, o = null, from = null, at = null;
+  function visit(ctx, n, parent, above) { // parent: null when it is not there yet, so everything in it is new. above: the node of it
+    var r = ctx.nodes[n.k] = { s: 'same' }, o = null, at = null, files = n.files, from = [], came = false;
     if (n.t === 'parameter') { parameter(ctx, n, r); return within(ctx, n, r, null); }
-    var known = !ctx.fresh && parent && (ctx.mem[n.k] || moved(ctx, n));
+    var known = !ctx.fresh && ctx.event && (ctx.mem[n.k] || moved(ctx, n));
     if (known) {
       o = alive(known.id);
       if (!o) { r.s = 'gone'; ctx.gone.push(n.n || n.t); ctx.out[n.k] = known; return r; } // deleted by hand: stays deleted
     }
-    if (!o && !ctx.fresh) {
-      if (parent) { o = adopt(ctx, n, parent); if (!o) from = sharing(ctx, n, parent); }
-      if (!o && !from && allUsed(ctx, n)) { // made by hand with other names, but the audio is already in there
-        var list = filesOf(n);
-        r.on = dests(ctx.event, 'groupTracks').filter(function (t) { return list.some(function (f) { return inside(t, f.f); }); }).map(nameOf);
+    if (!o && !ctx.fresh && (parent || files)) { o = adopt(ctx, n, parent); came = !!(o && files && !(parent && up(o).id === parent.id)); }
+    if (o) ctx.used[o.id] = n.k;
+    if (!ctx.fresh) {
+      if (n.auto && files && parent) files = files.filter(function (f) { return !here(ctx.event, f.f).some(function (s) { var m = top(s); return !(o && m.id === o.id) && up(m).id === parent.id && !node(ctx, m); }); }); // no row says how they are arranged in this track, so they stay as they are
+      if (n.auto && files && !files.length && !o) { r.audio = 1; return r; }
+      if (files) { var have = o ? pathsIn(o) : []; from = loose(ctx, files.filter(function (f) { return have.indexOf(f.f) < 0; })); }
+      if (!o && !from.length && allUsed(ctx, n) && (n.auto || !loose(ctx, filesOf(n)).length)) { // made by hand with other names, but the audio is already in there
+        var list = filesOf(n), sheet = actions(ctx.event), has = function (t) { return list.some(function (f) { return inside(t, f.f); }); };
+        r.on = dests(ctx.event, 'groupTracks').filter(has).map(nameOf).concat(sheet && has(sheet) ? ['Action Sheet'] : []);
         return r;
       }
+      from.forEach(function (s) { ctx.taken[s.id] = 1; });
     }
     if (n.t === 'condition') {
       at = spot(ctx.params[n.c.p], n.c);
       if (at.missing !== undefined) { if (o) remember(ctx, n, o); else { r.s = 'new'; noLabel(ctx, n.r, n.c.p, at.missing); } return r; } // renamed in FMOD: a condition that is there still has its number
     }
-    if (!o) { r.s = 'new'; if (!ctx.look) o = make(ctx, n, parent, from, at); }
+    if (!o) { r.s = 'new'; if (!ctx.look) o = make(ctx, n, parent, at, from); }
     var isNew = r.s === 'new';
-    if (n.files && !ctx.look) o = fill(ctx, n, o, isNew, from);
-    else if (n.files && o) {
-      var have = pathsIn(o);
-      n.files.forEach(function (f) { var m = ctx.mem[f.k]; if (m && !alive(m.id)) return; if (m || have.indexOf(f.f) >= 0) r.audio = 1; else r.more = (r.more || 0) + 1; });
-    } else if (n.files && n.files.some(function (f) { return elsewhere(ctx.event, f.f).length; })) r.at = 0; // another event plays these files from their start, so they stay whole
-    if (o) { r.id = o.id; ctx.used[o.id] = 1; }
+    if (files && !ctx.look) o = fill(ctx, n, files, o, isNew, from);
+    else if (files && o) {
+      var had = pathsIn(o);
+      files.forEach(function (f) { var m = ctx.mem[f.k]; if (m && !alive(m.id)) return; if (m || had.indexOf(f.f) >= 0) r.audio = 1; else r.more = (r.more || 0) + 1; });
+    } else if (files && files.some(function (f) { return elsewhere(ctx.event, f.f).length; })) r.at = 0; // another event plays these files from their start, so they stay whole
+    if (o) { r.id = o.id; ctx.used[o.id] = n.k; }
     var mem = remember(ctx, n, o);
     if (named(n) && o) {
       if (!isNew && mem.name !== undefined && mem.name !== n.n && nameOf(o) !== n.n) {
@@ -480,10 +568,14 @@
       if (nameOf(o) === n.n) mem.name = n.n;
     }
     if (at) [['maximum', at[1]], ['minimum', at[0]]].forEach(function (x) { set(ctx, r, o, mem, { k: x[0], v: x[1], l: 'Condition' }, isNew); });
-    if (n.on) place(ctx, n, r, o, mem);
+    var moves = isNew;
+    if (above.t === 'GroupTrack' && n.t !== 'volume' || above.t === 'ActionSheet') moves = settle(ctx, n, r, o, mem, above, parent, came);
+    if (n.on && moves !== null) place(ctx, n, r, o, mem, moves);
     (n.set || []).forEach(function (s) {
-      if (s.k === 'start' && o && !isNew && mem.set.start === undefined) r.at = o.start;
-      set(ctx, r, o, mem, s, isNew);
+      var where = s.k === 'start' || s.k === 'length';
+      if (where && moves === null) return; // it is on another sheet
+      if (s.k === 'start' && o && !moves && mem.set.start === undefined) r.at = o.start;
+      set(ctx, r, o, mem, s, where ? moves : isNew);
     });
     return within(ctx, n, r, o);
   }
@@ -492,7 +584,7 @@
     index = {};
     var shared = { made: {}, was: {} }; // the parameters made in this job, and the ranges before it
     return job.nodes.map(function (n) {
-      var ctx = { look: look, job: shared, root: n, mem: job.mem, nodes: {}, out: {}, drop: [], used: {}, params: {}, byHand: [], gone: [], problems: [], bad: {}, event: null, fresh: false };
+      var ctx = { look: look, job: shared, root: n, mem: job.mem, nodes: {}, out: {}, drop: [], used: {}, taken: {}, left: {}, params: {}, byHand: [], gone: [], problems: [], bad: {}, event: null, fresh: false };
       try { event(ctx, n); } catch (e) { ctx.problems.push(n.n + ': ' + (e.message || e)); }
       return ctx;
     });

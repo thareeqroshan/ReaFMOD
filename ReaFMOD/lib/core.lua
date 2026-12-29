@@ -158,7 +158,7 @@ function C.red()
   return n
 end
 
-local function each_node(nodes, fn, root) for _, n in ipairs(nodes) do fn(n, root or n) each_node(n["in"] or {}, fn, root or n) end end
+local function each_node(nodes, fn, root, into) for _, n in ipairs(nodes) do fn(n, root or n, into) each_node(n["in"] or {}, fn, root or n, n) end end
 
 -- new, up, same, gone or ask. Nothing when FMOD has not said yet.
 function C.state(n)
@@ -169,14 +169,15 @@ function C.state(n)
 end
 
 -- The names a row gives, each with its state: { { n = name, s = new, same or gone, on = tracks that have these sounds already } }.
--- Labels and values of conditions count as names.
+-- Labels and values of a parameter count as names.
 function C.gives(row)
   if given[row.id] then return given[row.id] end
   local out, by = {}, {}
-  local function add(name, s, on)
+  local function add(name, s, on, id) -- id: for things that can have the same name
     name = tostring(name or "")
-    if by[name] then if s == "new" then by[name].s = s end return end
-    by[name] = { n = name, s = s, on = on and #on > 0 and table.concat(on, ", ") or nil } out[#out + 1] = by[name]
+    id = id or name
+    if by[id] then if s == "new" then by[id].s = s end return end
+    by[id] = { n = name, s = s, on = on and #on > 0 and table.concat(on, ", ") or nil } out[#out + 1] = by[id]
   end
   local function label(root, parameter, name) -- is this label or this parameter new?
     for _, p in ipairs(root["in"]) do if p.t == "parameter" and p.n == parameter then
@@ -187,10 +188,12 @@ function C.gives(row)
     end end
     return "same"
   end
-  each_node(C.nodes, function(n, root)
+  each_node(C.nodes, function(n, root, into)
     local s, x = C.state(n)
-    if n.row == row then
-      if n.c then add(n.c.min == n.c.max and n.c.min or n.c.min .. " to " .. n.c.max, label(root, n.c.p, n.c.min)) else add(n.own or n.n, s, x and x.on) end
+    if n.row == row or n.also and n.also[row] then
+      if n.t == "parameter" then add(n.n, s and (x.made and "new" or "same"))
+      elseif n.c then add(n.c.min == n.c.max and n.c.min or n.c.min .. " to " .. n.c.max, label(root, n.c.p, n.c.min)) elseif n.files or n.t == "ProgrammerSound" then add(n.n ~= "" and n.n or into.n or "Action Sheet", s, x and x.on, n.k)
+      else add(n.own or n.n, s, x and x.on) end
     end
     if n.on and n.on.row == row then add(n.on.whole or n.on.min or n.on.p, label(root, n.on.p, n.on.min)) end
     for _, e in ipairs(n.set) do if e.row == row then

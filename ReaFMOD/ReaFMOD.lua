@@ -2,10 +2,11 @@
 -- @author tRoshan
 -- @version 0.4.0
 -- @changelog
---   Parameter Sheet: RPM = $region gives every sound its place by its number, Surface = $track by its label
---   Crossfade: how far each sound on a parameter sheet goes on into the next one
---   + Add shows only what helps to get the sounds into FMOD, and all of it at once. Mixing, effects and modulation are done in FMOD and stay when you render again
---   A Parameter Condition or Parameter Sheet that is added after a render splits the playlist into one instrument for each value
+--   Rows have the same order as in FMOD: an event has sheets, a sheet has tracks, a track has instruments. Every + offers only what comes next
+--   Timeline, Parameter Sheet and Action Sheet are rows, and an event can have all of them
+--   On a parameter sheet, Position gives every sound its place: $region by its number, $track by its label. Crossfade lets them go on into each other
+--   Rows that are added after a render move the sounds to their new sheet, track or instrument, with everything you set on them in FMOD
+--   + Add shows only what helps to get the sounds into FMOD. Mixing, effects and modulation are done in FMOD and stay when you render again
 --   Tempo Marker also brings the tempo an event starts in
 --   FMOD reads only the audio files again that changed, which keeps Perforce and Git quiet
 -- @links
@@ -18,7 +19,7 @@
 --   Render from REAPER straight into FMOD Studio events.
 --
 --   REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD:
---   events, audio tracks, instruments, markers, loop regions, parameters, buses.
+--   events, sheets, audio tracks, instruments, markers, loop regions, buses.
 --
 --   ## Before you start
 --

@@ -1,7 +1,7 @@
 -- @noindex
 -- What the list under a box offers: things that are in FMOD, wildcards with what they give, and the typed text as a new name.
 -- No window in here, only the choice of what to show.
-local plan = require "plan"
+local plan, words = require "plan", require "words"
 local L = {}
 
 local function has(s, part) return s:lower():find(part:lower(), 1, true) ~= nil end
@@ -25,13 +25,16 @@ end
 -- row, and q: what is typed. Nothing typed yet: q is nil.
 -- env: wild = wildcards that work here, special = { { wildcard, what it means } }, files or markers = what they are filled in with,
 --   names = what FMOD has: { { n = name, h = hint, l = labels } }, title = heading over them. A name that is not there can be made
---   number = the box takes a number, gives, why = what the row gives now, or why it cannot,
+--   parameter = the parameter this box needs a value of, number = the box takes a number, gives, why = what the row gives now, or why it cannot,
 --   single = lists of files, when each of them has to give the same one thing
 -- Returns sections: { title, items = { { label, text = for the box, hint, new, more = the text goes on } }, rest } or { title, gives } or { says }
 function L.list(row, q, env)
-  if row.t == "loop" then return { { items = { { label = "on", text = "on", hint = "" }, { label = "off", text = "off", hint = "" } } } } end
-  local out, cond = {}, row.t == "condition" or row.t == "sheet"
-  local pre, t, parameter = "", q or "", nil
+  local out, cond, choices = {}, row.t == "condition", words.rows[row.t].choices
+  if choices then
+    for i, x in ipairs(choices) do out[i] = { label = x, text = x, hint = "" } end
+    return { { items = out } }
+  end
+  local pre, t, parameter = "", q or "", env.parameter
   if cond then
     local a, b = (q or row.v):match("^(.-=%s*)(.*)$")
     if a then pre, t, parameter = a:match("%s$") and a or a .. " ", q and b or "", a:match("^%s*(.-)%s*=") end
@@ -87,12 +90,11 @@ function L.list(row, q, env)
   local function from_reaper() put("From REAPER", longer) end
   if parameter and t == "" then
     from_reaper() in_fmod()
-    if row.t == "sheet" then put(nil, { { label = "Whole range", text = parameter, hint = "every sound covers all of it" } }) end
     return out
   end
   in_fmod()
-  if t:find("%S") and not there and env.names then
-    put(nil, { { label = "New: " .. t, text = pre .. t .. (cond and not parameter and " = " or ""), hint = cond and not parameter and "makes a new parameter" or "", new = true, more = cond and not parameter } })
+  if t:find("%S") and not there and env.names and not (parameter and tonumber(t)) then
+    put(nil, { { label = "New: " .. t, text = pre .. t .. (cond and not parameter and " = " or ""), hint = words.rows[row.t].names == "parameter" and not parameter and "makes a new parameter" or "", new = true, more = cond and not parameter } })
   end
   from_reaper()
   return out

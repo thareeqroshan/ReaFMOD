@@ -18,12 +18,12 @@ def range_(event): return a.js('var p=E("%s")[0].parameters[0].preset;return [p.
 try:
     a.lua('track("steps",{3,5,8}) for i,x in ipairs{{"grass",3,3.5},{"stone",5,6.5},{"wood",8,10.5}} do region(x[1],x[2],x[3],i) end matrix() settings("step_$region",8,3) C.load() ready()')
     a.js('P.workspace.addGameParameter({name:"Level",type:P.parameterType.UserDiscrete,min:0,max:1});return 1') # one with steps, made in FMOD
-    rows=lambda event,condition: 'C.row("Event","%s",{C.row("GroupTrack","$region",{C.row("MultiSound","$region",{C.row("condition","%s")})})})'%(event,condition)
+    rows=lambda event,condition: 'Event("%s",Timeline(Track("$region",Multi("$region",C.row("condition","%s")))))'%(event,condition)
     a.lua('C.rows={%s} settle()'%','.join([rows('Labels','Surface = $region'),rows('Steps','Level = $regionnumber'),rows('Smooth','Speed = $regionnumber')])); render()
     check('labels: every one plays its own sound',heard('Labels',(0,1,2)),list(SOUNDS))
     check('stepped: every step plays its own sound',heard('Steps',(1,2,3)),list(SOUNDS)); check('and there is room for the last one',range_('Steps'),[0,4])
     check('continuous',heard('Smooth',(1,2,3)),list(SOUNDS)); check('its range ends at the last value',range_('Smooth'),[0,3])
-    print('-- on a parameter sheet'); keep=a.lua('KEEP=C.rows C.rows={C.row("Event","Sheet",{C.row("sheet","Floor = $region")}),C.row("Event","Numbers",{C.row("sheet","Number = $regionnumber")})} settle()'); render()
+    print('-- on a parameter sheet'); keep=a.lua('KEEP=C.rows C.rows={Event("Sheet",Sheet("Floor",Track("x",Multi("",C.row("position","$region"))))),Event("Numbers",Sheet("Number",Track("x",Multi("",C.row("position","$regionnumber")))))} settle()'); render()
     check('labels: every space plays its own sound',heard('Sheet',(0,1,2),True),list(SOUNDS)); check('numbers',heard('Numbers',(1.5,2.5,3.5),True),list(SOUNDS)); a.lua('C.rows=KEEP settle()')
     print('-- a new surface: only its region in REAPER, and Render to FMOD')
     a.lua('local T=reaper.GetTrack(0,0) local it=reaper.AddMediaItemToTrack(T) reaper.SetMediaItemTake_Source(reaper.AddTakeToMediaItem(it),reaper.PCM_Source_CreateFromFile(WAV.."s.wav")) reaper.SetMediaItemInfo_Value(it,"D_POSITION",12) reaper.SetMediaItemInfo_Value(it,"D_LENGTH",.25) region("snow",12,15.5,4) matrix() C.rows={C.rows[1]} C.changed() settle()')
