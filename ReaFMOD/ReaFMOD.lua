@@ -1,8 +1,8 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.2.3
+-- @version 0.2.4
 -- @changelog
---   Fixed: ReaFMOD could stop with an error when it was docked in REAPER
+--   Fixed: the Labels of one event could change the order of a parameter that other events use too. Labels in FMOD keep their place now, and new ones go to the end
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

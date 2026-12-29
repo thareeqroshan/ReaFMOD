@@ -225,6 +225,20 @@
     var n = typeof v === 'number' ? v : /^\s*[-+]?[\d.,]+\s*(db|st|s|hz|%|x)?\s*$/i.test(v) ? parseFloat(String(v).replace(',', '.')) : NaN;
     return isNaN(n) ? undefined : n;
   }
+  // The whole project shares a parameter, and its other events and the game know a label by its number. So the ones that
+  // are there keep their place and new ones go to the end. A label that was removed or renamed in FMOD does not come back.
+  function labels(ctx, h, want, last, mem, where) {
+    var have = h.parameterType === P.parameterType.UserEnumeration ? (h.enumerationLabels || []).slice() : [], before = last || [], all = have.slice(), kept = false;
+    want.forEach(function (x) { if (all.indexOf(x) >= 0) return; if (before.indexOf(x) >= 0) kept = true; else all.push(x); });
+    if (kept) ctx.byHand.push(where);
+    if (all.length) {
+      if (h.parameterType !== P.parameterType.UserEnumeration) h.parameterType = P.parameterType.UserEnumeration;
+      if (h.maximum !== all.length) h.maximum = all.length;
+      if (!same(h.enumerationLabels, all)) h.enumerationLabels = all;
+      if (!same(h.enumerationLabels, all)) ctx.problems.push('FMOD did not accept ' + want.join(', ') + ' for ' + where);
+    }
+    mem.set.enumerationLabels = all.concat(before.filter(function (x) { return all.indexOf(x) < 0; }));
+  }
   function apply(ctx, n, s, objects, mem, isNew) {
     var h = objects.filter(function (x) { return props(x)[s.k] || (rels(x)[s.k] && !/^ui/.test(s.k)); })[0], last = mem.set[s.k], where = (s.l || s.k);
     if (!h) { ctx.problems.push(where + ' does not exist on ' + (n.l || n.t)); return; }
@@ -233,11 +247,11 @@
       if (v === undefined) { ctx.problems.push(where + ' cannot be "' + s.v + '"'); return; }
       if (s.k === 'maximum' && h.parameterType === P.parameterType.UserEnumeration) return; // its labels decide
       if (s.k === 'maximum' && h.parameterType !== undefined) v = top(h, v);
+      if (s.k === 'enumerationLabels') { labels(ctx, h, v, last, mem, where); return; }
       if (!isNew) {
         if (last === undefined && s.auto) return; // made by hand before ReaFMOD: leave it
         if (last !== undefined && !same(h[s.k], last)) { ctx.byHand.push(where); return; }
       }
-      if (s.k === 'enumerationLabels' && v.length) { h.parameterType = P.parameterType.UserEnumeration; if (h.maximum !== v.length) h.maximum = v.length; } // a labeled parameter
       if (!same(h[s.k], v)) h[s.k] = v;
       if (!same(h[s.k], v)) ctx.problems.push('FMOD did not accept ' + s.v + ' for ' + where);
       mem.set[s.k] = h[s.k];

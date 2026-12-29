@@ -43,7 +43,7 @@ The names are FMOD's own. If you know what you would add in FMOD Studio, search 
 | **Programmer Instrument** | a name | A placeholder. Your code chooses the sound |
 | **Position** | `$position`, `$start` or a number | Where instruments start, in seconds, or in the units of their parameter sheet |
 | **Parameter** | a name | Adds the parameter to the event. Makes it if the project does not have it |
-| **Labels** | `grass, stone, wood` | Makes it a labeled parameter |
+| **Labels** | `grass, stone, wood` | Makes it a labeled parameter. If it has labels already, new ones go to the end |
 | **Parameter Condition** | `Surface = grass`, `RPM = 1000 to 3000` | When an instrument, marker or loop region is active |
 | **Parameter Sheet** | a parameter | Puts instruments on that parameter and not on the timeline |
 | **Loop Region**, **Transition Region** | `$region` | One per region in REAPER |

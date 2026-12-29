@@ -49,5 +49,6 @@ Event                       Footsteps
 ## Good to know
 
 - A new surface needs two things: regions with its name in REAPER, and its name in **Labels**.
+- Your game can use the number of a label: `grass` is 0, `stone` is 1. These numbers stay the same. ReaFMOD puts new labels at the end, and never moves or removes one.
 - Conditions also take numbers: `Speed = 3`, or a range: `Speed = 3 to 5`.
 - If the parameter is already in your FMOD project, press **▾** in the box and choose it. ReaFMOD uses the one you have.
