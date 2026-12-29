@@ -495,7 +495,11 @@
     parts(parent).forEach(function (p) { for (var r in rels(p)) if (!one(rels(p)[r]) && !/^ui/.test(r)) pool = pool.concat(dests(p, r)); });
     if (fits(n.t, 'Marker') || fits(n.t, 'Region')) dests(parent, 'markerTracks').forEach(function (t) { pool = pool.concat(dests(t, 'markers')); });
     pool = pool.filter(function (x) { return x.entity === n.t && !ctx.used[x.id]; });
-    if (n.auto) return pool[0] || null;
+    if (n.auto) { // the track that has most of these sounds. Are they all there, on several tracks? Then nothing is missing
+      var list = filesOf(n), has = function (t) { return list.filter(function (f) { return inside(t, f.f); }).length; };
+      var best = pool.reduce(function (a, t) { return a && has(a) >= has(t) ? a : t; }, null);
+      return best && list.length && has(best) < list.length && allUsed(ctx, n) ? null : best;
+    }
     if (to) return pool.filter(function (x) { var d = dests(x, to.r)[0]; return d && (aimed ? d.id === aimed.id : d.identifier === n.n); })[0] || null;
     return pool.filter(function (x) { return n.n !== undefined && nameOf(x) === n.n; })[0] || null;
   }
@@ -612,7 +616,7 @@
     } else if (!o && parent && n.c) o = g && waits(parent, n.t, g, ctx.used);
     else if (!o && parent && n.t !== 'ParameterProxy') {
       if (M[n.t].properties.nameOfPropertyBeingModulated) above.some(function (a) { return a.o && (o = parts(a.o).reduce(function (hit, p) { return hit || (rels(p).modulators ? dests(p, 'modulators').filter(function (x) { return x.entity === n.t && x.nameOfPropertyBeingModulated === n.n; })[0] : null); }, null)); });
-      else o = adopt({ used: ctx.used }, n, parent, to, aimed);
+      else o = adopt(ctx, n, parent, to, aimed);
       if (!o && allUsed(ctx, n)) { r.on = where(ctx, n); return r; } // made by hand with other names, but the audio is already in there
     }
     if (odd !== null && !o && String(odd).trim() !== '') bad(ctx, n.r, 'no label ' + odd, n.c.p + ' has no label "' + odd + '" in FMOD.');
