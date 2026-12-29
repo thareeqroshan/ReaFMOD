@@ -3,7 +3,7 @@
 -- The window and the automated tests both drive this file.
 local r, json = reaper, require "json"
 local bridge, session, plan, wav, words = require "bridge", require "session", require "plan", require "wav", require "words"
-local C = { rows = {}, nodes = {}, problems = {}, folder = nil, types = nil, fmod = nil, look = nil, status = nil, busy = false, at = {}, version = "0.3.0" }
+local C = { rows = {}, nodes = {}, problems = {}, folder = nil, types = nil, fmod = nil, look = nil, status = nil, busy = false, at = {}, version = "0.4.0" }
 
 local SEC = "ReaFMOD"
 local next_id, thread, fingerprint, last_read, changed_at, looked, look_again = 1, nil, nil, 0, 0, false, 0
@@ -233,12 +233,38 @@ function C.gives(row)
       else
         local s, x = C.state(n)
         local change = x and x.set and x.set[e.k]
-        add(type(e.v) == "number" and ("%.3f"):format(e.v):gsub("%.?0+$", "") or e.v, s and (change and change.isNew and "new" or "same"))
+        if n.on and e.k == "parameter" then add(n.on.whole or n.on.min, C.look and label(root, n.on.p, n.on.min))
+        else add(type(e.v) == "number" and ("%.3f"):format(e.v):gsub("%.?0+$", "") or e.v, s and (change and change.isNew and "new" or "same")) end
       end
     end end
   end)
   given[row.id] = out
   return out
+end
+
+-- A parameter of an event: its labels in FMOD's order with the new ones at the end, or the two ends of its range
+function C.scale(event, name)
+  for _, p in ipairs(event["in"]) do if p.t == "ParameterProxy" and p.n == name then
+    local _, x = C.state(p)
+    local q, labels = p.needs or {}, {}
+    for _, l in ipairs(x and x.has or {}) do labels[#labels + 1] = l end
+    for _, l in ipairs(x and x.add or not x and q.labels or {}) do labels[#labels + 1] = l end
+    if #labels > 0 then return labels end
+    return nil, x and x.range and x.range[1] or q.from or 0, x and x.range and x.range[2] or q.far or 1
+  end end
+end
+
+-- Where an instrument is on its parameter sheet: from, to, and how far the crossfades go at both ends. The same as spot() in fmod.js
+function C.spot(n, labels, last)
+  local on = n.on
+  local a, b = tonumber((on.min:gsub(",", "."))), tonumber((on.max:gsub(",", ".")))
+  for i, l in ipairs(labels or {}) do if l == (on.whole or on.min) then a, b = i - 1, i - 1 break end if l == on.min then a = i - 1 end if l == on.max then b = i - 1 end end
+  if not a or not b then return 0, 0, 0, 0 end
+  if labels then return a, b + 1, 0, 0 end
+  a, b = math.min(a, b), math.max(a, b)
+  local to = on.range and b or on.next or last
+  if to <= a then to = a + 1 end
+  return a, to + (on.cross or 0), on.fade or 0, on.cross or 0
 end
 
 -- The event in FMOD that a row belongs to: its id and its name

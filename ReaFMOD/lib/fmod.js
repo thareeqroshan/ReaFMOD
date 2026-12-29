@@ -6,7 +6,8 @@
 // REAPER sends a tree of nodes:
 //   {k: key, t: type, n: name, r: row, auto: made by us without a row, files: [{k, f: path in Assets}],
 //    set: [{k: setting or link, v: value, l: label, r: row, auto, guess: known better after the render}], in: [nodes],
-//    c: {p: parameter, min, max, whole, names} of a condition, needs: what an event needs from a parameter, see grow()}
+//    c: {p: parameter, min, max, whole, names} of a condition, on: the same for a place on a parameter sheet, see spot(),
+//    needs: what an event needs from a parameter, see grow()}
 // and a memory {key: {id, set: {setting: value we wrote last}, name: the name we gave it}}.
 //
 // Rules for changing an existing project:
@@ -302,16 +303,20 @@
   }
   // What an event needs from a parameter. labels: names. lo, hi: numbers in conditions. from, to: where instruments on its sheet start,
   // far: where the last one ends. Minimum and Maximum rows decide over the sheet.
+  function ends(g, q, mine) { // where the sheet has to end. A sound that starts at the very end needs room, also on a parameter of somebody else
+    return mine || q.to >= g.maximum ? Math.max(q.far, top(g, q.to)) : top(g, q.to);
+  }
   function wider(g, n, fresh, mine) {
     var q = n.needs, a = g.minimum, b = g.maximum, typed = function (k) { return (n.set || []).some(function (s) { return s.k === k; }); };
     if (q.from !== undefined) {
       if (!typed('minimum')) a = fresh ? q.from : Math.min(a, q.from);
-      if (!typed('maximum')) b = fresh ? top(g, q.far) : Math.max(b, top(g, mine ? q.far : q.to));
+      if (!typed('maximum')) b = fresh ? ends(g, q, true) : Math.max(b, ends(g, q, mine));
     }
     if (q.lo !== undefined) { a = Math.min(a, q.lo); b = Math.max(b, top(g, q.hi)); }
     return [a, b];
   }
   function grow(ctx, g, n, mem) {
+    if (!ctx.job.before[g.id]) ctx.job.before[g.id] = [g.minimum, g.maximum];
     if (n.needs.labels) labels(ctx, g, n.needs.labels, mem.set.enumerationLabels, mem, 'Labels');
     if (labeled(g)) return;
     var fresh = ctx.job.made[g.id] === 1, mine = fresh || ours(g, mem), r = wider(g, n, fresh, mine);
@@ -330,8 +335,8 @@
       if (s.k === 'maximum' && h.parameterType !== undefined) v = top(h, v);
       if (s.k === 'enumerationLabels') { labels(ctx, h, v, last, mem, where); return; }
       if (!isNew) {
-        if (last === undefined && s.auto) return; // made by hand before ReaFMOD: leave it
-        if (last !== undefined && !same(h[s.k], last)) { ctx.byHand.push(where); return; }
+        if (last === undefined && (s.auto || s.sheet && !s.free)) return; // made by hand before ReaFMOD: leave it
+        if (last !== undefined && !s.free && !same(h[s.k], last)) { ctx.byHand.push(where); return; }
       }
       if (!same(h[s.k], v)) h[s.k] = v;
       if (!same(h[s.k], v)) ctx.problems.push('FMOD did not accept ' + s.v + ' for ' + where);
@@ -352,6 +357,44 @@
       link(h, s.k, d);
     }
     mem.set[s.k] = d.id;
+  }
+
+  // ---------- places on a parameter sheet ----------
+  // "RPM = $region" gives n.on: {p, min, max, whole, names} as in a condition, and range: min and max are its ends, next: where the next
+  // sound starts, cross: how far this one goes on into the next one, fade: how far the one before goes on into this one.
+  // list: the labels of the parameter, or null when it has numbers. end: where its range ends.
+  function spot(n, list, g, end) {
+    var at = scale(list, n.on), odd = missing(at), from, to, typed = (n.set || []).filter(function (s) { return s.k === 'start'; })[0];
+    if (odd !== null) return { odd: odd };
+    if (list) { from = at[0]; to = at[1] + 1; } // every label has a space of its own
+    else { from = Math.min(at[0], at[1]); to = n.on.range ? (g ? top(g, Math.max(at[0], at[1])) : Math.max(at[0], at[1])) : n.on.next !== undefined ? n.on.next : end; }
+    if (typed && !isNaN(+typed.v)) from = +typed.v;
+    if (!(to > from)) to = from + 1;
+    return { from: from, to: to + (list ? 0 : n.on.cross || 0), free: false };
+  }
+  function placed(n, at) { // Position and Length, unless they have rows of their own
+    var set = (n.set || []).slice(), has = function (k) { return set.some(function (s) { return s.k === k; }); };
+    if (!has('start')) set.push({ k: 'start', v: at.from, l: 'Position', sheet: true, free: at.free });
+    if (!has('length')) set.push({ k: 'length', v: at.to - at.from, l: 'Length', sheet: true, free: at.free });
+    return set;
+  }
+  function loose(o, g, was, mem) { // nobody gave it a place on this sheet yet: it is somewhere else, or it covers all of it
+    if (!o.parameter || !o.parameter.preset || o.parameter.preset.id !== g.id) return true;
+    return mem.set.start === undefined && o.start <= was[0] + 1e-6 && o.start + o.length >= was[1] - 1e-6;
+  }
+  var FADES = [['fadeInCurve', 'fade', 'setFadeInCurve'], ['fadeOutCurve', 'cross', 'setFadeOutCurve']];
+  function fadeOf(o, k) { var c = rels(o)[k] ? dests(o, k)[0] : null; return c ? Math.abs(c.endPoint.position - c.startPoint.position) : 0; }
+  function shape(o) { return { fades: FADES.map(function (f) { return fadeOf(o, f[0]); }), start: o.start, length: o.length }; }
+  function crossfade(ctx, n, o, at, mem, had) { // had: its shape before it got its place
+    var there = same(o.start, at.from) && same(o.start + o.length, at.to), stays = same(o.start, had.start) && same(o.length, had.length), kept = false;
+    FADES.forEach(function (f, i) {
+      var want = n.on[f[1]] || 0, last = mem.set[f[0]];
+      if (!rels(o)[f[0]] || last === undefined && !want) return;
+      if (!there || !at.free && !same(had.fades[i], last || 0)) { kept = kept || !same(had.fades[i], want); return; } // changed by hand
+      if (!stays || !same(had.fades[i], want)) o[f[2]](want); // a fade that is right keeps the curve somebody gave it
+      mem.set[f[0]] = want;
+    });
+    if (kept && there) ctx.byHand.push('Crossfade');
   }
 
   function spread(o, placed) { // on a parameter sheet with no length given: go on to the end of the range
@@ -450,13 +493,15 @@
       }
     }
     if (!o && !root && !ctx.fresh) o = cond ? waits(above[0], n.t, g, ctx.used) : adopt(ctx, n, above[0], to, aimed);
-    if (!o && !root && !ctx.fresh && allUsed(ctx, n)) return; // made by hand with other names, but the audio is already in there
+    var from = !o && !root && !ctx.fresh ? sharing(ctx, n, above[0]) : null;
+    if (!o && !root && !ctx.fresh && !from && allUsed(ctx, n)) return; // made by hand with other names, but the audio is already in there
     if (!o) {
       isNew = true;
       if (to && to.to === 'Plugin') {
         try { o = P.workspace.createPlugin(n.n); } catch (e) { o = null; }
         if (!o || o.entity !== n.t) { if (o) P.deleteObject(o); ctx.problems.push('FMOD has no ' + (n.l || n.t) + ' called "' + n.n + '"'); return; }
-      } else o = P.create(n.t);
+      } else if (from && n.t === 'SingleSound') { o = from[0]; o.relationships.owner.remove(o.owner); } // it leaves the playlist, with everything somebody set on it
+      else o = P.create(n.t);
       complete(o); if (aimed) { link(o, to.r, aimed); if (aimed.entity === 'Event') ctx.job.edges.push([ctx.event.id, aimed.id]); }
       if (root) { var s = split(n.n); o.name = s.name; if (s.path.length) folderFor(o, s.path); }
       else if (label !== undefined && label !== '' && nameHolder(o)) nameHolder(o).name = label;
@@ -465,7 +510,7 @@
       place(o, above); ctx.count++;
     }
     if (root) { ctx.event = o; ctx.fresh = isNew; }
-    if (n.files && n.files.length) o = files(ctx, n, o, isNew);
+    if (n.files && n.files.length) o = files(ctx, n, o, isNew, from);
     var mem = remember(ctx, n.k, o), mine = parts(o).concat(extra);
     ctx.used[o.id] = 1;
     if (named && nameHolder(o)) {
@@ -481,15 +526,29 @@
       if (!labeled(g) && top(g, at[1]) > g.maximum) g.maximum = top(g, at[1]);
       apply(ctx, n, { k: 'maximum', v: at[1], l: 'Condition' }, [o], mem, isNew); apply(ctx, n, { k: 'minimum', v: at[0], l: 'Condition' }, [o], mem, isNew);
     }
-    typeFirst(n.set).forEach(function (s) { apply(ctx, n, s, mine, mem, isNew); });
+    var set = n.set, at = null, had = null;
+    if (n.on && parameter(n.on.p)) {
+      var sheet = parameter(n.on.p);
+      at = spot(n, labeled(sheet) ? sheet.enumerationLabels : null, sheet, sheet.maximum);
+      if (at.odd !== undefined) { if (isNew) ctx.problems.push(n.on.p + ' has no label "' + at.odd + '" in FMOD.'); at = null; }
+      else { at.free = isNew || loose(o, sheet, ctx.job.before[sheet.id] || [sheet.minimum, sheet.maximum], mem); set = placed(n, at); had = shape(o); }
+    }
+    typeFirst(set).forEach(function (s) { apply(ctx, n, s, mine, mem, isNew); });
+    if (at) crossfade(ctx, n, o, at, mem, had);
     if (n.needs) grow(ctx, o.preset, n, mem);
-    if (isNew && (n.set || []).some(function (s) { return s.k === 'parameter'; }) && !(n.set || []).some(function (s) { return s.k === 'length' && !s.auto; })) spread(o, n.set.some(function (s) { return s.k === 'start'; }));
+    if (isNew && !n.on && (n.set || []).some(function (s) { return s.k === 'parameter'; }) && !(n.set || []).some(function (s) { return s.k === 'length' && !s.auto; })) spread(o, n.set.some(function (s) { return s.k === 'start'; }));
     if (!n.set || !n.set.some(function (s) { return s.k === 'initialValue'; })) { if (o.entity === 'ParameterProxy' && o.preset) inRange(o.preset); if (o.entity === 'ParameterPreset') inRange(o.parameter); }
     order(n['in'] || []).forEach(function (c) { visit(ctx, c, [o].concat(above)); });
   }
   function adopt(ctx, n, parent, to, aimed) { // something with this name is already there
     if (n.files && n.files.length && n.auto) { // an instrument in this track that already plays one of these files
-      return dests(parent, 'modules').filter(function (m) { return n.files.some(function (f) { return sounds(m).some(function (s) { return s.audioFile && s.audioFile.assetPath === f.f; }); }); })[0] || null;
+      var hit = dests(parent, 'modules').filter(function (m) {
+        var all = playing(m), mine = all.filter(function (f) { return n.files.some(function (x) { return x.f === f; }); });
+        // One playlist for several values: when it is ours, the first value keeps it and the others take their sounds out, see sharing()
+        return mine.length && !ctx.used[m.id] && (familiar(ctx, m) || !all.some(function (f) { return mine.indexOf(f) < 0 && sibling(ctx, n, f); }));
+      })[0] || null;
+      if (hit) for (var k in ctx.mem) if (ctx.mem[k].id === hit.id) { ctx.mem[n.k] = { id: hit.id, set: JSON.parse(JSON.stringify(ctx.mem[k].set || {})) }; break; } // what we remember about it
+      return hit;
     }
     var pool = [];
     parts(parent).forEach(function (p) { for (var r in rels(p)) if (!one(rels(p)[r]) && !/^ui/.test(r)) pool = pool.concat(dests(p, r)); });
@@ -502,6 +561,27 @@
     }
     if (to) return pool.filter(function (x) { var d = dests(x, to.r)[0]; return d && (aimed ? d.id === aimed.id : d.identifier === n.n); })[0] || null;
     return pool.filter(function (x) { return n.n !== undefined && nameOf(x) === n.n; })[0] || null;
+  }
+  function playing(m) { return sounds(m).filter(function (s) { return s.isValid && rels(s).audioFile && s.audioFile; }).map(function (s) { return s.audioFile.assetPath; }); }
+  function familiar(ctx, o) { // did ReaFMOD make this, or find it earlier?
+    if (!ctx.ids) { ctx.ids = {}; for (var k in ctx.mem) ctx.ids[ctx.mem[k].id] = 1; }
+    return !!ctx.ids[o.id];
+  }
+  function sibling(ctx, n, file) { // does another instrument without a row, on the same track, get this sound?
+    if (!ctx.wants) { ctx.wants = {}; (function go(x) { if (x.auto && x.files) x.files.forEach(function (f) { ctx.wants[trackOf(x) + '|' + f.f] = x.k; }); (x['in'] || []).forEach(go); })(ctx.root); }
+    var k = ctx.wants[trackOf(n) + '|' + file]; return k !== undefined && k !== n.k;
+  }
+  function trackOf(n) { return n.k.replace(/\/auto(:.*)?$/, ''); }
+  // A row was added that needs an instrument for every value, such as Surface = $track, after everything was rendered into one playlist.
+  // These are the sounds that move out of it.
+  function sharing(ctx, n, parent) {
+    if (!n.auto || !n.files || !n.files.length || !parent) return null;
+    var out = [];
+    dests(parent, 'modules').forEach(function (m) {
+      if (!ctx.used[m.id] || !familiar(ctx, m) || !playlist(m)) return;
+      sounds(m).forEach(function (s) { if (rels(s).audioFile && s.audioFile && n.files.some(function (f) { return f.f === s.audioFile.assetPath; })) out.push(s); });
+    });
+    return out.length ? out : null;
   }
   function waits(parent, type, g, used) { // a condition for this parameter that is there already. Two of them would never both be true
     return (rels(parent).triggerConditions ? dests(parent, 'triggerConditions') : []).filter(function (x) { return x.entity === type && x.parameter && x.parameter.id === g.id && !used[x.id]; })[0] || null;
@@ -520,7 +600,7 @@
     return dests(o, 'sound')[0] || null;
   }
   function sounds(o) { var p = playlist(o); return p ? dests(p, 'sounds') : [o]; }
-  function files(ctx, n, o, isNew) {
+  function files(ctx, n, o, isNew, from) { // from: sounds that move here out of another playlist
     var list = n.files.map(function (f) { return { k: f.k, a: importAsset(f.f) }; }), box = playlist(o, true), longest = 0;
     if (!box && rels(o).audioFile && list.length > 1) { // one sound became several: turn the Single into a Multi, and keep it inside
       var multi = P.create('MultiSound'), track = o.audioTrack, sheet = o.parameter;
@@ -543,6 +623,8 @@
       longest = Math.max(longest, f.a.length);
       if (had && !s) { ctx.gone.push(f.a.assetPath); ctx.out[f.k] = had; return; } // removed from the playlist by hand
       if (!s) s = dests(box, 'sounds').filter(function (x) { return x.audioFile && x.audioFile.id === f.a.id; })[0];
+      if (!s) s = (from || []).filter(function (x) { return x.audioFile.id === f.a.id && x.owner && x.owner.id !== box.id; })[0];
+      if (s && s.owner && s.owner.id !== box.id && from) { s.relationships.owner.remove(s.owner); s.owner = box; }
       if (!s) { s = P.create('SingleSound'); s.audioFile = f.a; s.owner = box; }
       else if (had && had.set.audioFile !== f.a.id && s.audioFile && s.audioFile.id === had.set.audioFile) s.audioFile = f.a; // same sound, new file name
       ctx.out[f.k] = { id: s.id, set: { audioFile: f.a.id } };
@@ -617,7 +699,7 @@
     else if (!o && parent && n.t !== 'ParameterProxy') {
       if (M[n.t].properties.nameOfPropertyBeingModulated) above.some(function (a) { return a.o && (o = parts(a.o).reduce(function (hit, p) { return hit || (rels(p).modulators ? dests(p, 'modulators').filter(function (x) { return x.entity === n.t && x.nameOfPropertyBeingModulated === n.n; })[0] : null); }, null)); });
       else o = adopt(ctx, n, parent, to, aimed);
-      if (!o && allUsed(ctx, n)) { r.on = where(ctx, n); return r; } // made by hand with other names, but the audio is already in there
+      if (!o && !sharing(ctx, n, parent) && allUsed(ctx, n)) { r.on = where(ctx, n); return r; } // made by hand with other names, but the audio is already in there
     }
     if (odd !== null && !o && String(odd).trim() !== '') bad(ctx, n.r, 'no label ' + odd, n.c.p + ' has no label "' + odd + '" in FMOD.');
     if (o) { r.id = o.id; ctx.used[o.id] = 1; } else r.s = 'new';
@@ -633,7 +715,22 @@
       });
     }
     if (n.c && o && odd === null) at.forEach(function (v, i) { if (!same(o[i ? 'maximum' : 'minimum'], v)) differ(ctx, n, { k: i ? 'maximum' : 'minimum', v: v, l: 'Condition' }, [o], mem, r); });
-    typeFirst(n.set).forEach(function (s) { differ(ctx, n, s, objects, mem, r); });
+    var set = n.set;
+    if (n.on) {
+      var sheet = parameter(n.on.p), list = ctx.labels[n.on.p] || (sheet && labeled(sheet) ? sheet.enumerationLabels : null), there = spot(n, list, sheet, (ctx.ranges[n.on.p] || (sheet ? [0, sheet.maximum] : [0, 1]))[1]);
+      if (there.odd !== undefined) { if (!o && String(there.odd).trim() !== '') bad(ctx, (n.set.filter(function (s) { return s.k === 'parameter'; })[0] || {}).r || n.r, 'no label ' + there.odd, n.on.p + ' has no label "' + there.odd + '" in FMOD.'); }
+      else {
+        there.free = !o || !sheet || loose(o, sheet, [sheet.minimum, sheet.maximum], mem); set = placed(n, there);
+        if (list) set.forEach(function (s) { if (s.sheet) s.names = list; });
+        var mine = there.free || same(o.start, there.from) && same(o.start + o.length, there.to) || same(o.start, mem.set.start) && same(o.length, mem.set.length);
+        if (o && mine) FADES.forEach(function (f) { // an instrument with a place of its own gets no crossfade
+          var last = mem.set[f[0]] || 0, want = n.on[f[1]] || 0;
+          if (!same(last, want) && (there.free || same(fadeOf(o, f[0]), last))) (r.set = r.set || {}).crossfade = { l: 'Crossfade', from: shown(last), to: shown(want) };
+        });
+      }
+    }
+    typeFirst(set).forEach(function (s) { differ(ctx, n, s, objects, mem, r); });
+    if (r.set && r.set.crossfade && r.set.length) r.set.length.auto = true; // it is longer because of the crossfade
     if (n.files && !o && n.files.some(function (f) { return usedOutside(ctx.event, f.f); })) r.at = 0; // another event plays these files from their start, so they stay whole
     if (n.needs) wishes(ctx, n, g, mem, r);
     if (n.t === 'ParameterProxy' && g && (r.add || r.set)) { r.used = users(g, ctx.event).sort(); }
@@ -661,9 +758,10 @@
       if (s.k === 'enumerationLabels') { wish(ctx, n, h, v, last, mem, r, s.r); return; }
       if (!h || r.s === 'new' && n.t !== 'ParameterProxy') return;
       if (s.k === 'maximum' && h.parameterType !== undefined) { if (labeled(h)) return; v = top(h, v); }
-      if (s.k === 'start' && last === undefined) r.at = h[s.k];
-      if (last === undefined && s.auto) return;
-      if (last !== undefined && !same(h[s.k], last)) { if (!same(h[s.k], v)) (r.kept = r.kept || []).push(label); return; }
+      if (s.k === 'start' && last === undefined && !s.sheet) r.at = h[s.k];
+      if (last === undefined && (s.auto || s.sheet && !s.free)) return;
+      if (s.names) { if (s.k === 'start' && !same(h[s.k], v) && (s.free || same(h[s.k], last))) change(last === undefined ? '' : s.names[Math.round(h[s.k])] || '', s.names[v]); return; } // in labels, not in numbers
+      if (last !== undefined && !s.free && !same(h[s.k], last)) { if (!same(h[s.k], v)) (r.kept = r.kept || []).push(label); return; }
       if (!same(h[s.k], v) && !(s.guess && Math.abs(h[s.k] - v) < .05)) change(h[s.k], v);
       return;
     }
@@ -691,8 +789,11 @@
   function wishes(ctx, n, g, mem, r) { // grow(), only looking
     var q = n.needs;
     if (q.labels) wish(ctx, n, g, q.labels, mem.set.enumerationLabels, mem, r, q.r);
-    if (!g || labeled(g) || ctx.labels[n.n]) return;
-    var x = wider(g, n, false, ours(g, mem));
+    if (g && labeled(g) || ctx.labels[n.n]) return;
+    var x = g ? wider(g, n, false, ours(g, mem)) : [q.from !== undefined ? q.from : Math.min(0, q.lo || 0), q.far !== undefined ? q.far : Math.max(1, q.hi || 0)];
+    ctx.ranges[n.n] = r.range = x.slice();
+    (n.set || []).forEach(function (s) { var v = +s.v; if (!isNaN(v) && s.k === 'minimum') r.range[0] = v; if (!isNaN(v) && s.k === 'maximum') r.range[1] = g ? top(g, v) : v; });
+    if (!g) return;
     if (x[0] !== g.minimum || x[1] !== g.maximum) (r.set = r.set || {}).range = { l: 'Range', from: range(g), to: x[0] + ' to ' + (top(g, 0) ? x[1] - 1 : x[1]) };
   }
 
@@ -774,7 +875,7 @@
       (function go(l) { l.forEach(function (x) { if (x.n && !(M[x.t] && aim(x.t))) { var s = split(x.n), p = s.path.concat(s.name); while (p.length) { coming[p.join('/')] = 1; p.shift(); } } go(x['in'] || []); }); })(job.nodes); // names that rows are about to make
       job.nodes.forEach(function (n) {
         if (!M[n.t]) return;
-        var ctx = { root: n, mem: job.mem, res: res, coming: coming, used: {}, event: null, labels: {}, job: { made: {} } }, r = peek(ctx, n, []), o = ctx.event;
+        var ctx = { root: n, mem: job.mem, res: res, coming: coming, used: {}, event: null, labels: {}, ranges: {}, job: { made: {}, before: {} } }, r = peek(ctx, n, []), o = ctx.event;
         res.events[n.k] = { state: r.s === 'ask' ? 'ask' : o ? 'old' : 'new', path: r.path, first: r.first, newFolder: r.folder };
         (function go(x) {
           (x.files || []).forEach(function (f) {
@@ -788,7 +889,7 @@
     },
 
     build: function (job) {
-      check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, drop: [], count: 0 }, shared = { made: {} };
+      check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, drop: [], count: 0 }, shared = { made: {}, before: {} };
       function safely(ctx, fn) { try { fn(); } catch (e) { ctx.problems.push((ctx.n.n || ctx.n.t) + ': ' + (e.message || e)); } }
       var all = job.nodes.map(function (n) {
         var ctx = { n: n, root: n, drop: res.drop, mem: job.mem, out: {}, made: res.made, byHand: [], gone: [], problems: [], used: {}, count: 0, fresh: false, event: null, later: [], late: false, job: shared };

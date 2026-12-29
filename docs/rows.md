@@ -63,7 +63,8 @@ The names are FMOD's own. If you know what you would add in FMOD Studio, search 
 | **Programmer Instrument** | a name | A placeholder. Your code chooses the sound |
 | **Position** | `$position`, `$start` or a number | Where instruments start, in seconds, or in the units of their parameter sheet. On an Audio Track you need it only for another place than in REAPER |
 | **Parameter Condition** | `Surface = $track`, `Surface = grass`, `RPM = 1000 to 3000` | When an instrument, marker or loop region is active. In an Audio Track or Event row, it goes to all its instruments. The parameter gets the labels or the range it needs |
-| **Parameter Sheet** | a parameter | Puts instruments on that parameter and not on the timeline. The parameter gets the range it needs |
+| **Parameter Sheet** | `RPM = $region`, `Surface = $track`, `RPM = 1000 to 3000` | Puts instruments on that parameter and not on the timeline. Each sound starts at its number and goes on until the next one starts, or fills the space of its label. The parameter gets the labels or the range it needs. Only `RPM` means that every sound covers the whole range |
+| **Crossfade** | a number, such as `500` | How far each sound goes on into the next one on the parameter sheet, while they fade into each other. It is in the list behind **+** of the row that has the Parameter Sheet |
 | **Parameter** | a name | Only to set more about a parameter, such as its **Initial Value**. Conditions and sheets add theirs by themselves |
 | **Labels** | `grass, stone, wood` or `$track` | Labels of a parameter. If it has labels already, new ones go to the end |
 | **Loop Region**, **Transition Region** | `$region` | One per region in REAPER |

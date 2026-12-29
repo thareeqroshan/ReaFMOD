@@ -16,26 +16,23 @@ Four loops. Each region is called after the RPM of its loop. This name does all 
 
 2. Press **+ Add**, search for **Single Instrument**, and change its box to `$region`. This gives one instrument per loop.
 
-3. With the small **+** in the **Single Instrument** row, add:
-   - **Parameter Sheet** `RPM`: the instruments sit on RPM and not on the timeline. If your project has no parameter with this name, ReaFMOD makes it.
-   - **Position** `$region`: every loop starts at its own RPM.
-   - **Length** `2000`: and covers the next 2000.
+3. With the small **+** in the **Single Instrument** row, add **Parameter Sheet** and type `RPM = $region`. The instruments now sit on `RPM` and not on the timeline, each one at the number in its name. It goes on until the next one starts.
 
-   The first loop starts at 1000 and the last one ends at 9000, so that is the range of `RPM`.
+   If your project has no parameter called `RPM`, ReaFMOD makes it, with the range the loops need.
 
-   ![The preview shows a sheet called RPM with four instruments next to each other](images/tutorials/engine-1.png)
+4. Press the same **+** again and choose **Crossfade**. With `500`, every loop goes on for 500 RPM into the next one, while they fade into each other.
 
-4. With the same **+**, add **Loop** `on` and **Autopitch**. Then press the small **+** in the **Autopitch** row and add **Root Pitch** `$region`.
+   ![The preview shows a sheet called RPM with four instruments that cross into each other](images/tutorials/engine-1.png)
+
+5. With the same **+**, add **Loop** `on` and **Autopitch**. Then press the small **+** in the **Autopitch** row and add **Root Pitch** `$region`.
 
    Root Pitch is the RPM at which a loop sounds as you recorded it. Above that, the pitch rises.
 
    ![All rows of the engine](images/tutorials/engine-2.png)
 
-5. Press **Render to FMOD**. In FMOD Studio, press play and turn `RPM`. Autopitch is in the instrument's **Automation & Modulation**.
+6. Press **Render to FMOD**. In FMOD Studio, press play and turn `RPM`. Autopitch is in the instrument's **Automation & Modulation**.
 
    ![The engine in FMOD Studio on its RPM sheet](images/tutorials/engine-3.png)
-
-6. For smooth changes between the loops, drag their edges over each other in FMOD, so they crossfade. Your crossfades stay when you render again.
 
 ## Your rows
 
@@ -43,9 +40,8 @@ Four loops. Each region is called after the RPM of its loop. This name does all 
 Event Folder                Vehicles
 Event                       Engine
   Single Instrument         $region
-    Parameter Sheet         RPM
-    Position                $region
-    Length                  2000
+    Parameter Sheet         RPM = $region
+    Crossfade               500
     Loop                    on
     Autopitch               Pitch
       Root Pitch            $region
@@ -55,4 +51,7 @@ Event                       Engine
 
 - Any box can use a wildcard, also boxes that need a number. Name things in REAPER after the number, and one row sets them all.
 - For another range, add a **Parameter** row called `RPM` with **Minimum** and **Maximum**. A parameter that is in FMOD already only gets wider, never smaller.
-- Without **Length**, an instrument on a parameter sheet goes on to the end of the range.
+- Another loop needs one thing: a region with its number in REAPER. The loop before it makes room.
+- Labels work the same way: `Surface = $track` gives every track the space of its label.
+- To say both ends yourself, call a region `1000 to 3500`, or add **Position** and **Length** rows. They decide over the name.
+- Change a place or a fade in FMOD, and yours stays when you render again.

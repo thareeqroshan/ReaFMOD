@@ -43,6 +43,7 @@ Event                       Footsteps
 
 - A new surface needs one thing: regions with its name in REAPER. The row says `+ snow` before you render, and the label, the track and its condition are made for you.
 - Your game can use the number of a label: `grass` is 0, `stone` is 1. These numbers stay the same. ReaFMOD puts new labels at the end, and never moves or removes one.
+- You can also put the surfaces on a parameter sheet: a **Parameter Sheet** row with `Surface = $region` in place of the condition. The sounds then follow `Surface` while the event plays.
 - Conditions also take numbers: `Speed = 3`, or a range: `Speed = 3 to 5`.
 - If the parameter is already in your FMOD project, search for its name in **+ Add**. It finds `Surface` and makes the condition row for it.
 - Do other events use the same parameter? The window tells you which ones before you add a label to it.

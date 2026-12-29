@@ -7,7 +7,7 @@ local PARAMETER = { inside = { "Automator", "SnapshotProperty" }, links = {}, se
 local INSTRUMENT = { inside = { "ParameterCondition", "LFOModulator" }, links = { { "parameter", "ParameterProxy" } }, set = { s("volume", true), s("pitch", true), s "start", s "looping" } }
 local function case(name, type, kind, menu, rows, want)
   local have, got = {}, {}
-  for i, t in ipairs(rows) do have[i] = { t = t } end
+  for i, t in ipairs(rows) do have[i] = { t = t:match("^%S+"), v = t:match("^%S+%s(.*)$") or "" } end
   for i, m in ipairs(words.menu(type, kind, menu, have)) do got[i] = m.n end
   got = table.concat(got, ", ")
   if got == want then ok = ok + 1 else bad = bad + 1 print(("FAIL %s\n  got  %s\n  want %s"):format(name, got, want)) end
@@ -18,6 +18,9 @@ for _, t in ipairs { "ParameterProxy", "ParameterPreset" } do
   case("minimum", t, "other", PARAMETER, { "set:minimum" }, "Maximum, Initial Value, Seek Speed, Global, Hold Value, Parameter Type, Read-only, Labels, Only files named")
   case("both", t, "other", PARAMETER, { "set:minimum", "set:maximum" }, "Initial Value, Seek Speed, Global, Hold Value, Parameter Type, Read-only, Labels, Only files named")
 end
-case("instrument", "MultiSound", "inst", INSTRUMENT, {}, "Position, Parameter Sheet, Volume, Pitch, Parameter Condition, Volume Automation, Loop, LFO, Only files named, Pitch Automation")
+case("instrument", "MultiSound", "inst", INSTRUMENT, {}, "Parameter Sheet, Position, Volume, Pitch, Parameter Condition, Volume Automation, Loop, LFO, Only files named, Pitch Automation")
 case("a setting is there once, the rest as often as you like", "MultiSound", "inst", INSTRUMENT, { "set:start", "link:parameter", "ParameterCondition", "auto:volume", "LFOModulator", "only" }, "Volume, Pitch, Parameter Condition, Volume Automation, Loop, LFO, Only files named, Pitch Automation")
+case("a place on a sheet can have a crossfade", "MultiSound", "inst", INSTRUMENT, { "set:start", "link:parameter RPM = $region" }, "Crossfade, Volume, Pitch, Parameter Condition, Volume Automation, Loop, LFO, Only files named, Pitch Automation")
+case("once", "MultiSound", "inst", INSTRUMENT, { "set:start", "link:parameter RPM = $region", "crossfade 100" }, "Volume, Pitch, Parameter Condition, Volume Automation, Loop, LFO, Only files named, Pitch Automation")
+case("a track", "GroupTrack", "track", { set = { s "volume" } }, {}, "Parameter Condition, Parameter Sheet, Volume, Position, Only files named")
 print(ok .. " ok, " .. bad .. " failed")

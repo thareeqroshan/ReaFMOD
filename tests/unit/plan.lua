@@ -64,6 +64,27 @@ local function jump(...) return { R("Event", "$region", { R("GroupTrack", "$trac
 n = build(jump(), late) check("an older setup starts at 0", start(find(n, "GroupTrack", "land")["in"][1]), 0)
 n = build(jump(), late, nil, { place = true }) check("a new one where the sound is", { start(find(n, "GroupTrack", "whoosh")["in"][1]), start(find(n, "GroupTrack", "land")["in"][1]), find(n, "GroupTrack", "land")["in"][1].position }, { 0, .52, true })
 n = build(jump(R("set:start", "0")), late, nil, { place = true }) check("a Position row decides", start(find(n, "GroupTrack", "land")["in"][1]), "0")
+-- places on a parameter sheet: "RPM = $region"
+local function on(n, list) list = list or {} for _, x in ipairs(n) do if x.on then local o = {} for _, k in ipairs { "min", "next", "cross", "fade", "range", "names" } do if x.on[k] then o[k] = x.on[k] end end list[#list + 1] = o end on(x["in"], list) end return list end
+local function loops(...) local out = {} for i, r in ipairs { ... } do out[i] = file { track = "Engine", region = r, start = i } end return out end
+local function sheet(v, more, files) return build({ R("Event", "Engine", { R("link:parameter", v), table.unpack(more or {}) }) }, files or loops("1000", "3000", "7000")) end
+n, p = sheet("RPM = $region") check("two rows: every sound goes on until the next one starts", { p, on(n), needs(n) }, { {}, { { min = "1000", next = 3000 }, { min = "3000", next = 7000 }, { min = "7000" } }, { from = 1000, to = 7000, far = 11000 } })
+check("one instrument for each", tree(n[1]["in"][2]["in"]), { "SingleSound:-x1", "SingleSound:-x1", "SingleSound:-x1" })
+n, p = sheet("RPM = $region", { R("crossfade", "500") }) check("crossfade", { p, on(n), needs(n) }, { {}, { { min = "1000", next = 3000, cross = 500 }, { min = "3000", next = 7000, cross = 500, fade = 500 }, { min = "7000", fade = 500 } }, { from = 1000, to = 7000, far = 11000 } })
+n = sheet("RPM = $region", { R("crossfade", "9000") }, loops("0", "1", "3")) check("a crossfade never goes past the next sound", on(n), { { min = "0", next = 1, cross = 2 }, { min = "1", next = 3, cross = 2, fade = 2 }, { min = "3", fade = 2 } })
+n, p = sheet("Surface = $track", nil, steps("grass", "stone")) check("labels", { p, on(n), needs(n) }, { {}, { { min = "grass", names = true }, { min = "stone", names = true } }, { labels = { "grass", "stone" } } })
+n, p = sheet("Surface = $track", { R("crossfade", "1") }, steps("grass", "stone")) check("no crossfade between labels", p, { "crossfade needs a parameter with numbers, and Surface has labels." })
+n, p = sheet("RPM", { R("crossfade", "1") }) check("a crossfade needs places", p, { "crossfade needs a Parameter Sheet with a value, such as RPM = $region." })
+n = sheet("RPM = $region", nil, loops("1000 to 3500", "3000 to 5500")) check("a region can say both ends", { on(n), needs(n) }, { { { min = "1000", range = true }, { min = "3000", range = true } }, { from = 1000, to = 3000, far = 5500 } })
+n = sheet("RPM = 1000 to 3000") check("typed", { on(n), needs(n) }, { { { min = "1000", range = true } }, { from = 1000, to = 1000, far = 3000 } })
+n = sheet("RPM = $region", { R("set:length", "2000"), R("crossfade", "100") }, loops("1000", "3000")) check("a Length row decides", { needs(n), n[1]["in"][2]["in"][1].set[2].v }, { { from = 1000, to = 3000, far = 5000 }, 2100 })
+local two = {} for _, t in ipairs { "Exhaust", "Intake" } do for _, r in ipairs(t == "Intake" and { "0", "4000" } or { "0", "2000", "4000" }) do two[#two + 1] = file { track = t, region = r } end end
+n = build({ R("Event", "Engine", { R("GroupTrack", "$track"), R("link:parameter", "RPM = $region") }) }, two) check("every track for itself", { on(n), needs(n).far }, { { { min = "0", next = 2000 }, { min = "2000", next = 4000 }, { min = "4000" }, { min = "0", next = 4000 }, { min = "4000" } }, 6000 })
+n = build({ R("Event", "Engine", { R("GroupTrack", "$region", { R("link:parameter", "RPM = $region") }) }) }, loops("0", "2000", "4000")) check("a track for each sound", on(n), { { min = "0", next = 2000 }, { min = "2000", next = 4000 }, { min = "4000" } })
+n, p = build({ R("Event", "Engine", { R("MultiSound", "all", { R("link:parameter", "RPM = $region") }) }) }, loops("0", "2000")) check("one instrument, two places", p, { "One instrument can have one place, and this gives 0 and 2000." })
+n, p = sheet("RPM = ") check("no value", p, { "link:parameter needs a value for RPM." })
+n, p = sheet("RPM") check("a name alone is the whole range, as before", { p, on(n), tree(n[1]["in"][2]["in"]) }, { {}, {}, { "MultiSound:-x3" } })
+
 n = build(jump(R("link:parameter", "RPM")), late, nil, { place = true }) check("not on a parameter sheet", start(find(n, "GroupTrack", "land")["in"][1]), nil)
 n = build(jump(), late, nil, { place = true, at = function(k) return k:find("land") and 0 or nil end }) check("what somebody placed in FMOD stays there", start(find(n, "GroupTrack", "land")["in"][1]), 0)
 n = build(jump(), late, nil, { place = true, at = function(k) return k:find("land") and .52 or nil end }) check("the same place is ours", start(find(n, "GroupTrack", "land")["in"][1]), .52)

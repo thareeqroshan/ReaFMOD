@@ -3,7 +3,7 @@
 -- so what you see is what gets built.
 --
 -- A row is { id, t = FMOD type, n = its name in FMOD, v = the text in the box, rows = rows inside it }.
--- Other kinds of t: "set:<setting>", "link:<link>" with to = <type>, "auto:<setting>" for automation, "only".
+-- Other kinds of t: "set:<setting>", "link:<link>" with to = <type>, "auto:<setting>" for automation, "only", "crossfade".
 --
 -- Three rules cover everything: a wildcard splits, the same name joins, and a row only sees what it can use
 -- (Destination Marker sees markers, Loop Region sees regions, everything else sees the rendered files).
@@ -13,7 +13,7 @@ local words = require "words"
 local P = {}
 
 -- These belong to the instrument, even when the row was added to a track or an event
-local TO_INSTRUMENT = { ["set:start"] = true, ["set:length"] = true, ["link:parameter"] = true, ParameterCondition = true }
+local TO_INSTRUMENT = { ["set:start"] = true, ["set:length"] = true, ["link:parameter"] = true, ParameterCondition = true, crossfade = true }
 
 function P.each(rows, fn, parent)
   for _, row in ipairs(rows) do
@@ -36,13 +36,16 @@ local function number(v) -- also "-6 dB"
   return n and UNITS[unit:lower()] and tonumber((n:gsub(",", "."))) or nil
 end
 
--- "Surface = grass", "RPM = 1000 to 3000"
+-- "Surface = grass", "RPM = 1000 to 3000". The same for a Parameter Condition and a place on a Parameter Sheet.
 function P.condition(v)
   local name, rest = v:match("^%s*(.-)%s*=%s*(.-)%s*$")
   if not name then return nil end
   local a, b = rest:match("^(.-)%s+to%s+(.+)$")
   return { name = name, min = a or rest, max = b or rest, whole = a and rest or nil }
 end
+
+-- A row that names a parameter and a value of it
+function P.valued(row) return row.t:find("Condition$") ~= nil or row.t == "link:parameter" and (row.v or ""):find("=", 1, true) ~= nil end
 
 -- The parts of a box that REAPER fills in one by one. It gives names, and a name can hold a comma, " to " or anything else
 -- that means something in the box itself.
@@ -51,7 +54,7 @@ function P.parts(row)
   if row.t == "Event" or row.t == "folder" then return { plain(v) } end
   if row.t == "only" then return split(v, "*") end
   if row.t == "set:enumerationLabels" then local out = {} for _, x in ipairs(split(v, ",")) do x = x:match("^%s*(.-)%s*$") if x ~= "" then out[#out + 1] = x end end return out end
-  local c = row.t:find("Condition$") and P.condition(v)
+  local c = P.valued(row) and P.condition(v)
   return c and { v, c.name, c.min, c.max } or { v }
 end
 
@@ -126,12 +129,13 @@ function P.build(rows, session, types, folder, opt)
     local k, v = kind(row.t), row.v or ""
     if k.logic then in_logic = row end
     if blank(v) then
-      if row.t:find("^%a+:") or row.t == "only" or k.root or k.track or k.aims or row.t == "ParameterProxy" or row.t == "ParameterCondition" then problem(row, "empty", label(row) .. " is empty.") end
+      if row.t:find("^%a+:") or row.t == "only" or row.t == "crossfade" or k.root or k.track or k.aims or row.t == "ParameterProxy" or row.t == "ParameterCondition" then problem(row, "empty", label(row) .. " is empty.") end
     else
-      local c = row.t == "ParameterCondition" and P.condition(v)
+      local c = (row.t == "ParameterCondition" or P.valued(row)) and P.condition(v)
       if row.t == "ParameterCondition" and not c then problem(row, 'no "="', label(row) .. " needs a parameter and a value, such as Surface = grass.")
       elseif c and blank(c.name) then problem(row, "no parameter", label(row) .. " needs a parameter before the =.")
-      elseif c and blank(c.min) then problem(row, "no value", ("%s needs a value for %s."):format(label(row), c.name)) end
+      elseif c and blank(c.min) then problem(row, "no value", ("%s needs a value for %s."):format(label(row), c.name))
+      elseif row.t == "crossfade" and not number(v) then problem(row, "not a number", label(row) .. " needs a number.") end
       local f = session.files[1]
       if in_logic then
         local w = for_marker(in_logic.v:find("$tempo", 1, true) and { tempo = 0 } or { name = "", number = "" })(v):match("%$%a+")
@@ -180,6 +184,23 @@ function P.build(rows, session, types, folder, opt)
     if blank(node.c.min) and not blank(c.min) then problem(row, "no name", ("%s has no value for %s."):format(label(row), node.c.p)) end
   end
 
+  -- "RPM = $region": the place of an instrument on a parameter sheet. parameters() finds out where it ends.
+  local function sheet(node, row, files)
+    local c, f = P.condition(row.v), files[1]
+    if not c or blank(c.name) or blank(c.min) then return end
+    local function say(s) return f and f.w[s] or s end
+    local on = { p = say(c.name), min = say(c.min), max = say(c.max), whole = c.whole and say(c.whole) }
+    local seen, all = {}, {}
+    for _, x in ipairs(files) do local s = x.w[row.v] if not seen[s] then seen[s] = true all[#all + 1] = x.w[c.min] .. (c.whole and " to " .. x.w[c.max] or "") end end
+    if on.p:lower() == "timeline" then problem(row, "no parameter", "To place sounds on the Timeline, use a Position row.") return end
+    if #all > 1 then problem(row, #all .. " results", ("One instrument can have one place, and this gives %s."):format(some(all))) end
+    if blank(on.min) then problem(row, "no name", ("%s has no value for %s."):format(label(row), on.p)) return end
+    local a, b = on.min:match("^%s*([-+]?[%d.,]+)%s+to%s+([-+]?[%d.,]+)%s*$") -- a region called "1000 to 3500"
+    if a and not c.whole then on.whole, on.min, on.max = on.min, a, b end
+    node.on, node.on_row = on, row
+    return on.p
+  end
+
   -- Labels: what is typed, and every name the wildcards give
   local function labels(row, files, ev)
     local out, seen = {}, {}
@@ -199,10 +220,12 @@ function P.build(rows, session, types, folder, opt)
 
   local function setting(node, row, files, ev)
     local v, key = row.v, row.t:match("^%w+:(.+)$")
+    if row.t == "crossfade" then node.cross = { v = number(v), row = row } return end
     local entry = { k = key, l = row.n, link = row.t:match("^link:") and (row.to or "") or nil, rows = row }
     row.from = row.from or {} row.from[#row.from + 1] = files
     if blank(v) then return end
-    if key == "enumerationLabels" then entry.v = labels(row, files, ev)
+    if P.valued(row) then entry.v = sheet(node, row, files) if not entry.v then return end
+    elseif key == "enumerationLabels" then entry.v = labels(row, files, ev)
     elseif v == "$position" then
       node.position = true
       if session.trims_start then problem(row, "no timing", "REAPER's render settings trim leading silence, so $position cannot know the timing.") end
@@ -261,8 +284,13 @@ function P.build(rows, session, types, folder, opt)
     for _, s in ipairs(node.set) do has[s.k] = s end
     if has.parameter and type(has.parameter.v) == "string" and has.parameter.v:lower() ~= "timeline" and not blank(has.parameter.v) then
       local p = parameter(ev, has.parameter.v)
-      p.at[#p.at + 1] = { has.start and number(has.start.v), has.length and number(has.length.v) }
+      if has.start and has.parameter.rows then has.parameter.rows.placed = true end
+      if node.on then -- Position and Length rows decide over the value
+        local u = { c = node.on, row = node.on_row, track = ev.track, cross = node.cross, from = has.start and number(has.start.v), len = has.length and number(has.length.v), length = has.length }
+        p.uses[#p.uses + 1], u.sheet = u, true
+      else p.at[#p.at + 1] = { has.start and number(has.start.v), has.length and number(has.length.v) } end
     end
+    if node.cross and not node.on then problem(node.cross.row, "no place", label(node.cross.row) .. " needs a Parameter Sheet with a value, such as RPM = $region.") end
     if ev.place and node.files and not (has.start or has.parameter or inside or session.trims_start) then
       local v, pending = heard(files)
       for _, f in ipairs(files) do if not f.wav then v = 0 end end
@@ -306,9 +334,9 @@ function P.build(rows, session, types, folder, opt)
     local apart, conditions = false, {}
     for _, x in ipairs(extra) do
       if x.t == "set:start" and x.v == "$start" then apart = true end
-      if x.t == "ParameterCondition" and x.v:find("$", 1, true) then conditions[#conditions + 1] = x.v end
+      if P.valued(x) and x.v:find("$", 1, true) then conditions[#conditions + 1] = x.v end
     end
-    local at, order = {}, {} -- $start puts every file at its own time, and every value of a condition needs an instrument of its own
+    local at, order = {}, {} -- $start puts every file at its own time, and every value of a condition or a sheet needs an instrument of its own
     for _, f in ipairs(files) do
       local s = apart and ("%.6f"):format(f.start) or ""
       for _, v in ipairs(conditions) do s = s .. "|" .. f.w[v] end
@@ -377,10 +405,37 @@ function P.build(rows, session, types, folder, opt)
       local k = kind(c.t)
       if c.t == "only" or k.inst or k.track then -- handled by the caller
       elseif extra and TO_INSTRUMENT[c.t] then extra[#extra + 1] = c
-      elseif c.t:match("^set:") or c.t:match("^link:") then setting(node, c, files, ev)
+      elseif c.t:match("^set:") or c.t:match("^link:") or c.t == "crossfade" then setting(node, c, files, ev)
       elseif k.logic then logic(node, c, node.k, ev)
       else inner(node, c, files, ev) end
     end
+  end
+
+  -- Every sound on a parameter sheet goes on until the next one starts: the next one on its track, or in the whole event when each track has one.
+  local function neighbours(on)
+    local function after(u, at, same) -- where the next one starts, and if there are others at all
+      local next, others
+      for _, o in ipairs(on) do if o.row == u.row and (not same or o.track == u.track) then
+        if o.from > at + 1e-9 and (not next or o.from < next) then next = o.from end
+        others = others or math.abs(o.from - u.from) > 1e-9
+      end end
+      return next, others
+    end
+    local hi, before = -math.huge, -math.huge
+    for _, u in ipairs(on) do hi = math.max(hi, u.from) end
+    for _, u in ipairs(on) do if u.from < hi - 1e-9 then before = math.max(before, u.from) end end
+    for _, u in ipairs(on) do
+      local _, others = after(u, u.from, true)
+      local next = after(u, u.from, others)
+      if not u.to then u.c.next = next end
+      if u.cross and u.cross.v and next and (not u.to or math.abs(u.to - next) < 1e-9) then
+        local over = after(u, next, others) -- never past the end of the next one. The last one is as long as the one before it
+        u.c.cross = math.min(u.cross.v, over and over - next or hi - before)
+        if u.len then u.length.v = u.len + u.c.cross end
+        for _, o in ipairs(on) do if o.row == u.row and (not others or o.track == u.track) and math.abs(o.from - next) < 1e-9 then o.c.fade = math.max(o.c.fade or 0, u.c.cross) end end
+      end
+    end
+    return hi - before
   end
 
   -- An event that uses a parameter also has it, with every name and number the rows ask for. So conditions and parameter sheets
@@ -391,23 +446,33 @@ function P.build(rows, session, types, folder, opt)
       local function wide(lo, hi) needs.lo = math.min(needs.lo or lo, lo) needs.hi = math.max(needs.hi or hi, hi) end
       local function value(u, v) if u.row.v:find("$", 1, true) then return v:find("^%s*[-+]?[%d.,]+%s*$") and number(v) end return number(v) end
       for _, u in ipairs(p.uses) do if not (value(u, u.c.min) and value(u, u.c.max)) then names[u.row] = true end end -- tracks called 1, 2 and kick: all three are names
+      local on = {} -- the sounds that have a place on its sheet, by numbers
       for _, u in ipairs(p.uses) do
-        if not names[u.row] then wide(value(u, u.c.min), value(u, u.c.max))
+        local lo, hi = value(u, u.c.min), value(u, u.c.max)
+        if not names[u.row] and u.sheet then
+          u.from, u.range = u.from or math.min(lo, hi), u.c.whole and lo ~= hi or nil
+          u.to = u.len and u.from + u.len or u.range and math.max(lo, hi) or nil
+          u.c.range, on[#on + 1] = u.range, u
+        elseif not names[u.row] then wide(lo, hi)
         elseif u.c.whole then u.c.names = true -- "walk to run" is a range of labels that are there, or one label
         else
           u.c.names = true
           if not blank(u.c.min) and not has[u.c.min] then has[u.c.min] = true needs.labels, needs.r = needs.labels or {}, needs.r or u.row.id table.insert(needs.labels, u.c.min) end
         end
+        if names[u.row] and u.cross then problem(u.cross.row, "has labels", ("%s needs a parameter with numbers, and %s has labels."):format(label(u.cross.row), p.name)) end
       end
-      local first, last, stop, n = nil, nil, nil, 0
+      local gap = neighbours(on)
+      for _, u in ipairs(on) do p.at[#p.at + 1] = { u.from, u.to and u.to - u.from } end
+      local first, last, starts, stop, closed, seen = nil, nil, 0, 0, false, {}
       for _, x in ipairs(p.at) do if x[1] then
-        n = n + 1
+        if not seen[x[1]] then seen[x[1]], starts = true, starts + 1 end
         first, last = math.min(first or x[1], x[1]), math.max(last or x[1], x[1])
-        if x[2] then stop = math.max(stop or 0, x[1] + x[2]) end
+        if x[2] then stop = math.max(stop, x[1] + x[2]) end
       end end
+      for _, x in ipairs(p.at) do closed = closed or x[1] == last and x[2] ~= nil end
       if first then
         needs.from, needs.to = first, last
-        needs.far = math.max(stop or 0, stop and last or last + (n > 1 and (last - first) / (n - 1) or 0)) -- without a Length, the last one is as long as the others are apart
+        needs.far = math.max(stop, closed and last or last + (starts < 2 and 0 or #on == #p.at and gap or (last - first) / (starts - 1))) -- nothing says where the last one ends: it is as long as the others
         if needs.far <= first then needs.far = first + 1 end
       end
       local owner
@@ -421,7 +486,7 @@ function P.build(rows, session, types, folder, opt)
   end
 
   local nodes = {}
-  P.each(rows, function(row) row.count, row.bad, row.from = nil, nil, nil end)
+  P.each(rows, function(row) row.count, row.bad, row.from, row.placed = nil, nil, nil, nil end)
   if opt.folder then opt.folder.bad = nil check(opt.folder) end
   for _, row in ipairs(rows) do
     check(row)
@@ -441,6 +506,7 @@ function P.build(rows, session, types, folder, opt)
       for _, c in ipairs(tracks) do
         local mine, some_only = own(c, x.files)
         for _, y in ipairs(named(c, group(c, mine))) do
+          on_track.track = c.id .. ":" .. y.name
           local tn = { k = node.k .. "/" .. c.id .. ":" .. y.name, t = c.t, l = c.n, n = y.name, set = {}, ["in"] = {}, rows = c }
           local more = { table.unpack(extra) }
           children(tn, c, y.files, on_track, more)
@@ -474,7 +540,7 @@ end
 function P.pack(nodes)
   local out = {}
   for i, n in ipairs(nodes) do
-    local c = { k = n.k, t = n.t, l = n.l, n = n.n, auto = n.auto, r = n.rows and n.rows.id, c = n.c, needs = n.needs }
+    local c = { k = n.k, t = n.t, l = n.l, n = n.n, auto = n.auto, r = n.rows and n.rows.id, c = n.c, needs = n.needs, on = n.on }
     if n.files and #n.files > 0 then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, f = f.f } end end
     if #n.set > 0 then c.set = {} for j, s in ipairs(n.set) do c.set[j] = { k = s.k, v = s.v, l = s.l, link = s.link, auto = s.auto, r = s.rows and s.rows.id, guess = s.pending } end end
     if #n["in"] > 0 then c["in"] = P.pack(n["in"]) end

@@ -29,7 +29,7 @@ end
 --   single = lists of files, when each of them has to give the same one thing
 -- Returns sections: { title, items = { { label, text = for the box, hint, new, more = the text goes on } }, rest } or { title, gives } or { says }
 function L.list(row, q, env)
-  local out, cond, labels = {}, row.t == "ParameterCondition", row.t == "set:enumerationLabels"
+  local out, cond, labels = {}, row.t == "ParameterCondition" or row.t == "link:parameter", row.t == "set:enumerationLabels"
   local pre, t, parameter = "", q or "", nil
   if cond then
     local a, b = (q or row.v):match("^(.-=%s*)(.*)$")
@@ -85,7 +85,11 @@ function L.list(row, q, env)
   for i = #found, limit + 1, -1 do found[i] = nil end
   local function in_fmod() put(title, found, rest > 0 and ("%d more. Type to find them."):format(rest) or nil) end
   local function from_reaper() put("From REAPER", longer) end
-  if (cond and parameter or labels) and t == "" then from_reaper() in_fmod() return out end
+  if (cond and parameter or labels) and t == "" then
+    from_reaper() in_fmod()
+    if parameter and row.t == "link:parameter" then put(nil, { { label = "Whole range", text = parameter, hint = "every sound covers all of it" } }) end
+    return out
+  end
   if env.yesno then for _, x in ipairs { "on", "off" } do if has(x, t) then found[#found + 1] = { label = x, text = x, hint = "" } end end in_fmod() from_reaper() return out end
   in_fmod()
   if t:find("%S") and not there and not env.number then

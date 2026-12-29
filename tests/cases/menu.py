@@ -24,7 +24,7 @@ try:
         info={s[0]:s for s in (items[1] or [])}; print('%-16s %d: %s'%(host or '(top)',len(items[0]),', '.join(x['n'] for x in items[0]) if '-v' in sys.argv else ''),flush=True)
         for it in items[0]:
             t=it['t']; kind,_,key=t.partition(':'); total+=1; now=(host,t)
-            if t=='only' or (key=='start' and key not in info) or t=='ParameterCondition' and host in ('Event','GroupTrack'): continue # plan.lua gives these to the instruments
+            if t=='only' or (key=='start' and key not in info) or t in ('ParameterCondition','link:parameter') and host in ('Event','GroupTrack'): continue # plan.lua gives these to the instruments
             if host=='Snapshot' and AIM.get(t)=='Volume': r=make(host,{'t':t,'n':'snapshotIntensity','l':it['n']})
             elif key=='destination': r=make(host,setting={'k':key,'v':'Dest','l':it['n'],'link':it['to']})
             elif kind=='set': r=make(host,setting={'k':key,'v':info[key][2] or ('Grass, Stone' if 'List' in info[key][1] else '1'),'l':it['n']})

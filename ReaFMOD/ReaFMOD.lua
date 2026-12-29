@@ -1,15 +1,11 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.3.0
+-- @version 0.4.0
 -- @changelog
---   Fewer rows: a Parameter Condition such as Surface = $track makes the parameter with its labels, and a parameter sheet its range
---   Every box has a list that fits it: what is in your FMOD project, and wildcards with what they give. Text and wildcards can be mixed
---   + Add also finds buses, banks, events and parameters in your FMOD project by their name
---   Preview says for every line if it is New, Updated or No change, and what will be different
---   A row that cannot work turns red and says why, before you render
---   Audio Tracks keep their timing from REAPER without a Position row. Setups you already have stay as they are
---   Output Bus, Bank and Tag rows make what is not there yet
---   Another text in an Audio Track or instrument row renames what it made, and so does another name of a region or marker
+--   A Parameter Sheet row gives every sound its place: RPM = $region with numbers, Surface = $track with labels. No Position and Length rows needed
+--   Crossfade: how far each sound on a parameter sheet goes on into the next one
+--   Parameter Sheet can be added to the event or an Audio Track too, and works without an instrument row
+--   Fixed: a Parameter Condition or Parameter Sheet that is added after a render splits the playlist into one instrument for each value
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

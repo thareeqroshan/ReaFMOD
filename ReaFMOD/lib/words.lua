@@ -27,9 +27,9 @@ W.hidden_settings = { "^ui", "^derived", "^isDefault$", "^cursorPosition$", "^na
 
 -- Shown first under + Add. Everything else is one search away.
 W.first = {
-  Event = { "GroupTrack", "ParameterCondition", "MultiSound", "NamedMarker", "LoopRegion", "link:output", "link:banks", "ParameterProxy", "set:start" },
-  track = { "ParameterCondition", "auto:volume", "set:volume", "set:start", "MultiSound", "SoundScatterer", "ProgrammerSound", "ThreeEQEffect", "MixerSend" },
-  inst = { "set:start", "link:parameter", "set:volume", "set:pitch", "ParameterCondition", "auto:volume", "set:playlistMode", "set:looping" },
+  Event = { "GroupTrack", "ParameterCondition", "link:parameter", "NamedMarker", "LoopRegion", "link:output", "link:banks", "MultiSound", "ParameterProxy", "set:start" },
+  track = { "crossfade", "ParameterCondition", "link:parameter", "auto:volume", "set:volume", "set:start", "MultiSound", "SoundScatterer", "ProgrammerSound", "ThreeEQEffect", "MixerSend" },
+  inst = { "crossfade", "link:parameter", "set:start", "set:volume", "set:pitch", "ParameterCondition", "auto:volume", "set:playlistMode", "set:looping" },
   logic = { "ParameterCondition", "set:triggerProbability", "set:quantizationInterval", "set:position" },
   other = { "set:volume", "set:minimum", "set:maximum", "set:initialValue" },
   -- A Parameter row: at the start, once it has labels, and once it has a range
@@ -70,6 +70,7 @@ end
 function W.name(t)
   local kind, key = t:match("^(%a+):(.+)$")
   if t == "only" then return "Only files named" end
+  if t == "crossfade" then return "Crossfade" end
   if kind == "set" then return W.setting(key) end
   if kind == "link" then return W.links[key] or spaced(key) end
   if kind == "auto" then return W.setting(key) .. " Automation" end
@@ -94,9 +95,11 @@ end
 -- rows is what the row already has: a setting is there once, so it is not offered again.
 function W.menu(type, kind, menu, rows)
   local all, seen, has, off = {}, {}, {}, {}
+  local sheet = false
   for _, c in ipairs(rows or {}) do
     has[c.t] = true
-    if c.t:find("^set:") or c.t:find("^link:") then off[c.t] = true end
+    if c.t:find("^set:") or c.t:find("^link:") or c.t == "crossfade" then off[c.t] = true end
+    sheet = sheet or c.t == "link:parameter" and c.v and c.v:find("=", 1, true) ~= nil
     for _, t in ipairs(W.decided[c.t] or {}) do off[t] = true end
   end
   local function add(t, to)
@@ -107,7 +110,8 @@ function W.menu(type, kind, menu, rows)
   for _, t in ipairs(menu.inside or {}) do if not hidden(W.hidden, t) then add(t) end end
   for _, l in ipairs(menu.links or {}) do add("link:" .. l[1], l[2]) end
   for _, s in ipairs(menu.set or {}) do if not hidden(W.hidden_settings, s[1]) then add("set:" .. s[1]) end end
-  if type == "Event" or kind == "track" then add("set:start") add("ParameterCondition") end -- for all instruments in it
+  if type == "Event" or kind == "track" then add("set:start") add("ParameterCondition") add("link:parameter", "Parameter") end -- for all instruments in it
+  if sheet then add("crossfade") end
   if type ~= "" and kind ~= "logic" then add("only") end
   for _, s in ipairs(menu.set or {}) do if s[4] == true and not hidden(W.hidden_settings, s[1]) then add("auto:" .. s[1]) end end
   local first = W.first[type] or W.first[kind] or W.first.other

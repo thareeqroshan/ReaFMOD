@@ -58,6 +58,12 @@ The parameter in your FMOD project works with numbers, and your row gives names.
 **… can be only one, and this gives …**
 This box needs one value, but its wildcard gives several. Use a wildcard that is the same for all files of this row, or move the row into a row that splits them, such as an **Audio Track** with `$track`.
 
+**All sounds on a parameter sheet play together**
+The row says only `RPM`, so every sound covers the whole range. Type `RPM = $region`, and each one gets its own place.
+
+**Crossfade needs …**
+A crossfade goes from one number to the next, so it works on a parameter with a range. The **Parameter Sheet** row next to it needs a value, such as `RPM = $region`.
+
 **It is also used by …**
 Other events use the same parameter. They get the new labels too. That changes nothing for them: labels that were there keep their place.
 
