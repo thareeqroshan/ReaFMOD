@@ -160,13 +160,10 @@ function S.read(texts)
   return s
 end
 
--- What each wildcard gives for the first file, for the list behind the $ button
-S.wildcards = { "$region", "$regionnumber", "$track", "$tracknumber", "$parenttrack", "$item", "$itemnumber", "$marker", "$project", "$filenumber" }
-function S.examples()
-  local s, out = S.read(S.wildcards), {}
-  local f = s.files[1]
-  if f then for _, w in ipairs(S.wildcards) do if f.w[w] ~= "" and f.w[w] ~= w then out[#out + 1] = { w, f.w[w] } end end end
-  return out
-end
+-- The wildcards the lists show. REAPER has more, and they all work.
+S.wildcards = { "$track", "$region", "$regionnumber", "$parenttrack", "$tracknumber", "$item", "$itemnumber", "$marker", "$project", "$filenumber" }
+-- More of them, only to know that "$aut" is somebody typing $author and no mistake
+local more = " $author $title $trackslashes $folders $markernumber $tempo $timesignature $fx $itemnotes $takemarker $timelineorder $timelinetrackorder $filecount $note $natural $velocity $format $samplerate $sampleformat $bitrate $channels $start $startbeats $starttimeline $startframes $end $endbeats $endtimeline $endframes $length $lengthbeats $lengthframes $position $date $datetime $year $year2 $month $monthname $day $dayname $hour $hour12 $ampm $minute $second $user $computer $namecount $peak $crest $lufs"
+function S.starts(part) return ((" " .. table.concat(S.wildcards, " ")) .. more):find(" " .. part:lower(), 1, true) ~= nil end
 
 return S

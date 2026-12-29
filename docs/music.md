@@ -20,19 +20,17 @@ Three tracks, rendered as stems over the whole length. The regions `Calm`, `Tens
 
    ![The event with three tracks and the loop regions Calm, Tense and Battle](images/tutorials/music-1.png)
 
-4. Press **+ Add**, choose **Parameter**, and name it `Section`. Press the small **+** in this row, choose **Labels**, and type `Calm, Tense, Battle`.
+4. Press the small **+** in the **Loop Region** row, choose **Parameter Condition**, and type `Section = $region`.
 
-5. Press the small **+** in the **Loop Region** row, choose **Parameter Condition**, and type `Section = $region`.
+   This makes a parameter called `Section` with the labels `Calm`, `Tense` and `Battle`. Every section now loops only while `Section` has its name. After that, the music goes on to the next one.
 
-   Every section now loops only while `Section` has its name. After that, the music goes on to the next one.
+5. Press **+ Add** and choose **Destination Marker**. `$marker` brings all REAPER markers.
 
-6. Press **+ Add** and choose **Destination Marker**. `$marker` brings all REAPER markers.
-
-7. Press the small **+** in the **Audio Track** row and choose **Volume Automation**. Its box says `$track_Volume`: a parameter for each track that fades it from silent (0) to full (1).
+6. Press the small **+** in the **Audio Track** row and choose **Volume Automation**. Its box says `$track_Volume`: a parameter for each track that fades it from silent (0) to full (1).
 
    ![All rows, with markers, loop regions and automation in the preview](images/tutorials/music-2.png)
 
-8. Press **Render to FMOD**. In FMOD Studio, press play and change `Section`.
+7. Press **Render to FMOD**. In FMOD Studio, press play and change `Section`.
 
    ![The music event in FMOD Studio](images/tutorials/music-3.png)
 
@@ -45,8 +43,6 @@ Event                       Level
     Volume Automation       $track_Volume
   Loop Region               $region
     Parameter Condition     Section = $region
-  Parameter                 Section
-    Labels                  Calm, Tense, Battle
   Destination Marker        $marker
 ```
 

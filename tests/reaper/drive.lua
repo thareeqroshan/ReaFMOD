@@ -5,7 +5,7 @@ local f = io.open(dir .. "drive.cfg") local work, lib, window = f:read("l"), f:r
 package.path = lib .. "/?.lua;" .. package.path
 local json, C = require "json", nil
 local n, step, t0 = 1, nil, 0
-function wait(test, secs) local t = reaper.time_precise() while not test() do if reaper.time_precise() - t > (secs or 20) then error("timeout waiting", 2) end coroutine.yield() end end
+function wait(test, secs) local t = reaper.time_precise() while not test() do if reaper.time_precise() - t > (secs or 20) then error("timeout waiting. " .. tostring(C and C.trouble or ""), 2) end coroutine.yield() end end
 local function write(v) local o = io.open(work .. "/tmp", "wb") o:write(json.encode(v)) o:close() os.rename(work .. "/tmp", work .. "/out" .. n .. ".json") n = n + 1 end
 
 -- The real window, off-screen. Buttons are pressed by their label and boxes filled by their content,
@@ -15,7 +15,7 @@ local function open_window()
   local I = setmetatable({}, { __index = require "imgui" "0.9" })
   local want, typed, seen, sticky, used, boxes = nil, nil, {}, nil, false, 0
   function press(label, nth) want = { label, nth or 1 } wait(function() return not want end, 5) end
-  function fill(old, new, nth) typed = { old, new, nth or 1 } wait(function() return not typed end, 5) end
+  function fill(old, new, nth) typed = { old, new, nth or 1 } wait(function() return not typed end, 5) U.close() end
   local function hit(label) if not want then return false end
     seen[label] = (seen[label] or 0) + 1
     if want[1] == label and want[2] == seen[label] then want = nil return true end return false end
@@ -27,7 +27,8 @@ local function open_window()
     real.SetNextWindowPos(ctx, 3000, 60) real.SetNextWindowSize(ctx, WIDTH or 780, HEIGHT or 760) return real.Begin(ctx, ...) end
   function I.IsWindowHovered(...) return NEAR ~= nil or real.IsWindowHovered(...) end
   function I.IsMouseHoveringRect(...) near = near + 1 if NEAR then return near == NEAR end return real.IsMouseHoveringRect(...) end
-  function I.SetKeyboardFocusHere() end -- a box with the cursor in it keeps its own copy of the text, so fill() could not change it
+  -- KEYS: real key presses, so the boxes take the cursor. Otherwise not: a box with the cursor in it keeps its own copy of the text, so fill() could not change it
+  function I.SetKeyboardFocusHere(...) if KEYS then real.SetKeyboardFocusHere(...) end end
   function I.Button(ctx, label, ...) local b = real.Button(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.Selectable(ctx, label, ...) local b = real.Selectable(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.InputTextWithHint(ctx, id, hint, v, ...)

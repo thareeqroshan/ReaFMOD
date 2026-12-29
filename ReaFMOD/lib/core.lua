@@ -3,7 +3,7 @@
 -- The window and the automated tests both drive this file.
 local r, json = reaper, require "json"
 local bridge, session, plan, wav, words = require "bridge", require "session", require "plan", require "wav", require "words"
-local C = { rows = {}, nodes = {}, problems = {}, folder = nil, types = nil, fmod = nil, look = nil, status = nil, busy = false, version = "0.2.4" }
+local C = { rows = {}, nodes = {}, problems = {}, folder = nil, types = nil, fmod = nil, look = nil, status = nil, busy = false, at = {}, version = "0.3.0" }
 
 local SEC = "ReaFMOD"
 local next_id, thread, fingerprint, last_read, changed_at, looked, look_again = 1, nil, nil, 0, 0, false, 0
@@ -34,10 +34,12 @@ local function clean(rows) -- only what belongs in the project file
 end
 
 function C.save()
+  local still = C.rendered == session.fingerprint() -- saving the rows is no change of the sounds
   C.unsaved = false
-  C.stored = json.encode { version = 1, next_id = next_id, folder = C.folder.v ~= "" and C.folder.v or nil, rows = clean(C.rows) }
+  C.stored = json.encode { version = C.place and 2 or 1, next_id = next_id, folder = C.folder.v ~= "" and C.folder.v or nil, rows = clean(C.rows) }
   r.SetProjExtState(0, SEC, "setup", C.stored)
   r.MarkProjectDirty(0)
+  if still then C.rendered = session.fingerprint() end
 end
 
 local function default_name()
@@ -59,6 +61,7 @@ function C.load()
   local s = load_json("setup")
   C.project, C.stored, C.default = r.EnumProjects(-1), stored("setup"), default_name()
   C.folder = place(s and s.folder)
+  C.place = not (s and s.rows) or (s.version or 1) >= 2 -- instruments on tracks start where they start in REAPER. Setups from before 0.3 say so with a Position row
   if s and s.rows then
     next_id = tonumber(s.next_id) or 1000
     C.rows = s.rows
@@ -69,8 +72,9 @@ end
 
 -- What ReaFMOD made in this FMOD project earlier, so it can be found and updated without undoing your changes
 local function memory() local all = load_json("links") or {} return all[C.fmod.id] or {}, all end
-local function remember(new)
+local function remember(new, drop)
   local mem, all = memory()
+  for _, k in ipairs(drop or {}) do mem[k] = nil end
   for k, v in pairs(new) do mem[k] = v end
   all[C.fmod.id] = mem
   r.SetProjExtState(0, SEC, "links", json.encode(all))
@@ -117,8 +121,12 @@ function C.ask_menu(t)
   return menus[t] ~= nil
 end
 local names = {}
-function C.choices(t) return names[t] end
-function C.ask_choices(t) ask("choices " .. t, function() names[t] = bridge.call(t == "folder" and "folders" or "choices", { type = t }) end) end
+-- event: the id of an event in FMOD, for the names in it, and to put what it uses first
+function C.choices(t, event) return names[t .. "|" .. (event or "")] end
+function C.ask_choices(t, event)
+  local key = t .. "|" .. (event or "")
+  ask("choices " .. key, function() names[key] = bridge.call(t == "folder" and "folders" or "choices", { type = t, event = event }) end)
+end
 
 -- ---------- one job at a time ----------
 
@@ -139,11 +147,110 @@ function C.run(fn, quiet)
   return true
 end
 
+-- A list is open: it shows what the wildcards give. With many files REAPER needs a moment for that, so it is only asked then.
+function C.help(on)
+  if on == (C.helping or false) then return end
+  C.helping = on
+  if on and C.session and #C.session.files > 300 then C.changed() end
+end
+
 function C.changed() changed_at = r.time_precise() fingerprint = nil looked = false end
 
+local given = {}
+local function build_plan() return plan.build(C.rows, C.session, types(), C.folder.v, { place = C.place, at = function(k) return C.at[k] end, folder = C.folder }) end
 local function replan()
-  C.session = session.read(plan.texts(C.rows, C.folder.v))
-  C.nodes, C.problems = plan.build(C.rows, C.session, types(), C.folder.v)
+  local texts, has = plan.texts(C.rows, C.folder.v), {}
+  for _, x in ipairs(texts) do has[x] = true end
+  if C.helping or not C.session or #C.session.files <= 300 then for _, x in ipairs(session.wildcards) do if not has[x] then texts[#texts + 1] = x end end end -- for the lists: what they give
+  C.session = session.read(texts)
+  C.nodes, C.problems = build_plan()
+  given = {}
+end
+
+-- Asks FMOD what is there already and what the rows would change
+local function look()
+  local typed = {}
+  plan.each(C.rows, function(row) typed[row.id] = row.v end)
+  local res = bridge.call("look", { project = C.fmod.project, nodes = #C.nodes > 0 and plan.pack(C.nodes) or json.empty_array, mem = (memory()) })
+  local at, moved = {}, false
+  for k, n in pairs(res.nodes) do at[k] = n.at end
+  for k, v in pairs(at) do moved = moved or C.at[k] ~= v end
+  for k in pairs(C.at) do moved = moved or at[k] == nil end
+  C.at, res.typed, C.look, given = at, typed, res, {}
+  return moved -- the plan depends on it: an instrument that somebody placed in FMOD stays there
+end
+
+-- What is wrong with a row: a few words, and a sentence. What FMOD said counts until the text changes.
+function C.wrong(row)
+  if row.bad then return row.bad, row.why end
+  local x = C.look and C.look.bad[row.id]
+  if x and C.look.typed[row.id] == row.v then return x[1], x[2] end
+end
+function C.red()
+  local n = C.wrong(C.folder) and 1 or 0
+  plan.each(C.rows, function(row) if C.wrong(row) then n = n + 1 end end)
+  return n
+end
+
+local function each_node(nodes, fn, root) for _, n in ipairs(nodes) do fn(n, root or n) each_node(n["in"] or {}, fn, root or n) end end
+
+-- new, up, same, gone or ask. Nothing when FMOD has not said yet.
+function C.state(n)
+  local x = C.look and C.look.nodes[n.k]
+  if not x then return nil end
+  if x.s == "same" and x.audio and C.rendered ~= C.printed then return "up", x end -- these sounds may have changed in REAPER
+  return x.s, x
+end
+
+-- The names a row gives, each with its state: { { n = name, s = state } }. Labels and values of conditions count as names.
+function C.gives(row)
+  if given[row.id] then return given[row.id] end
+  local out, by = {}, {}
+  local function add(name, s, on)
+    name = tostring(name or "")
+    if by[name] then if s == "new" then by[name].s = s end return end
+    by[name] = { n = name, s = s, on = on and #on > 0 and table.concat(on, ", ") or nil } out[#out + 1] = by[name]
+  end
+  local function label(root, parameter, name) -- is this label new?
+    for _, p in ipairs(root["in"]) do if p.t == "ParameterProxy" and p.n == parameter then
+      local s, x = C.state(p)
+      if not s then return nil end
+      if x.made then return "new" end
+      for _, l in ipairs(x.add or {}) do if l == name then return "new" end end
+    end end
+    return "same"
+  end
+  each_node(C.nodes, function(n, root)
+    if n.rows == row then
+      if n.c then add(n.c.min == n.c.max and n.c.min or n.c.min .. " to " .. n.c.max, C.look and label(root, n.c.p, n.c.min))
+      else
+        local s, x = C.state(n)
+        add(n.own or n.l and n.t:find("^auto:") and n.n or n.n, n.t == "ParameterProxy" and (x and x.made and "new" or s and "same") or s, x and x.on)
+      end
+    end
+    for _, e in ipairs(n.set) do if e.rows == row then
+      if type(e.v) == "table" then for _, l in ipairs(e.v) do add(l, C.look and label(root, n.n, l)) end
+      else
+        local s, x = C.state(n)
+        local change = x and x.set and x.set[e.k]
+        add(type(e.v) == "number" and ("%.3f"):format(e.v):gsub("%.?0+$", "") or e.v, s and (change and change.isNew and "new" or "same"))
+      end
+    end end
+  end)
+  given[row.id] = out
+  return out
+end
+
+-- The event in FMOD that a row belongs to: its id and its name
+function C.event_of(row)
+  for _, top in ipairs(C.rows) do
+    local mine = top == row
+    plan.each(top.rows, function(x) mine = mine or x == row end)
+    if mine then
+      for _, n in ipairs(C.nodes) do if n.rows == top then local x = C.look and C.look.nodes[n.k] if x and x.id then return x.id, n.own or n.n end end end
+      return nil
+    end
+  end
 end
 
 function C.update()
@@ -166,6 +273,7 @@ function C.update()
       local ok, err = pcall(replan)
       if not ok then C.status = { bad = true, text = message(err) } end
       fingerprint = session.fingerprint()
+      C.printed = fingerprint
     end
   end
   if bridge.state ~= "up" then C.fmod, C.look = nil, nil
@@ -175,7 +283,7 @@ function C.update()
       local was = C.fmod and C.fmod.project
       local ok, err = pcall(hello)
       if not ok then C.fmod, C.look, looked = nil, nil, false error(err, 0) end -- do not go on showing what is no longer true
-      if was ~= C.fmod.project then C.look, names, asked, looked = nil, {}, {}, false end
+      if was ~= C.fmod.project then C.look, C.at, names, asked, looked = nil, {}, {}, {}, false end
       if C.known_types ~= C.fmod.version then menus = {}
         C.types = bridge.call("types") C.known_types = C.fmod.version fingerprint = nil
         to_disk(cache, C.types)
@@ -185,8 +293,10 @@ function C.update()
   elseif not looked and fingerprint and not C.fmod.unsaved and now > look_again then
     looked, look_again = true, now + 2
     C.run(function()
-      local ok, res = pcall(bridge.call, "look", { project = C.fmod.project, nodes = #C.nodes > 0 and plan.pack(C.nodes) or json.empty_array, mem = (memory()) })
-      if ok then C.look, look_again = res, 0 else C.look, looked = nil, false end
+      local ok, moved = pcall(look)
+      if not ok then C.look, looked, C.trouble = nil, false, moved return end
+      look_again = 0
+      if moved then fingerprint = nil end
     end, true)
   elseif C.ask_menu("Event") then C.ask_menu("") end -- so + Add opens with its list
 end
@@ -229,8 +339,6 @@ local function render_files(s)
   for i = #s.files, 1, -1 do if not s.files[i].data then table.remove(s.files, i) end end
 end
 
-local function each_node(nodes, fn) for _, n in ipairs(nodes) do fn(n) each_node(n["in"] or {}, fn) end end
-
 local function measure(s)
   for _, f in ipairs(s.files) do
     local w = f.wav and wav.parse(f.data)
@@ -243,17 +351,18 @@ end
 local function shift_files(s)
   local start
   for _ = 1, 4 do
-    local nodes, clash = plan.build(C.rows, s, types(), C.folder.v), false
+    local nodes, clash = build_plan(), false
     start = {}
     each_node(nodes, function(n)
-      if not (n.position and n.files) then return end
-      for _, x in ipairs(n.set) do if x.k == "start" and type(x.v) == "number" and not x.pending then
-        for _, y in ipairs(n.files) do
-          local f = y.src
-          if start[f] and math.abs(start[f] - x.v) > 1e-9 then f.sound, clash = 0, true end -- used twice at different times: leave it whole
-          start[f] = x.v
-        end
-      end end
+      if not n.files or not n.position and not C.place then return end -- in setups from before 0.3, only a Position row decides
+      local at
+      if n.position then for _, x in ipairs(n.set) do if x.k == "start" and type(x.v) == "number" and not x.pending then at = x.v end end end
+      for _, y in ipairs(n.files) do
+        local f = y.src
+        local t = at or f.offset -- not placed: the file stays whole
+        if start[f] and math.abs(start[f] - t) > 1e-9 and f.sound ~= 0 then f.sound, clash = 0, true end -- used twice at different times: leave it whole
+        start[f] = t
+      end
     end)
     if not clash then break end
   end
@@ -292,6 +401,7 @@ local function place_files(s)
     local out, why = io.open(x[1], "wb")
     if not out then error("Could not write " .. x[1] .. ": " .. tostring(why), 0) end
     out:write(x[2].data) out:close()
+    x[2].written = true
   end
   return #todo
 end
@@ -310,7 +420,9 @@ function C.can_render()
   if C.busy then return false, "Working…" end
   local ok, text, todo = C.link()
   if not ok then return false, text .. (todo and ". " .. todo:gsub("\n", " ") or ""), true end
-  if not C.session or #C.nodes == 0 then return false, "REAPER's render settings give no files.", true end
+  local red = C.red()
+  if red > 0 then return false, red == 1 and "Fix the red row to render" or ("Fix the %d red rows to render"):format(red) end
+  if not C.session or #C.nodes == 0 then return false, C.session and #C.session.files > 0 and "No file fits these rows" or "REAPER's render settings give no files.", not (C.session and #C.session.files > 0) end
   return true
 end
 
@@ -323,6 +435,8 @@ function C.render(done)
     hello() -- the project may have changed since the last look
     if C.fmod.unsaved then error("This FMOD project is not saved yet. Save it once in FMOD Studio.", 0) end
     replan()
+    if look() then replan() end
+    if C.red() > 0 then error((C.problems[1] or C.look.problems[1]) .. " Nothing was changed.", 0) end
     local s = C.session
     if #s.files > 0 then
       render_files(s)
@@ -330,10 +444,12 @@ function C.render(done)
       shift_files(s)
     end
     -- the start times are fixed now; lengths changed if silence was cut
-    local nodes, problems = plan.build(C.rows, s, types(), C.folder.v)
-    C.nodes = nodes
+    local nodes, problems = build_plan()
+    C.nodes, given = nodes, {}
     local written = #s.files > 0 and place_files(s) or 0
-    local total = { made = {}, byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = {}, written = written, files = #s.files }
+    local total = { made = {}, byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = C.linked(), inside = C.inside(), written = written, files = #s.files }
+    local before, changed = C.look.nodes, {} -- to say which events are different now
+    each_node(nodes, function(n, root) for _, f in ipairs(n.files or {}) do if f.src.written then changed[root.k] = true end end end)
     local pack, first, last = {}, {}, {}
     for _, n in ipairs(plan.pack(nodes)) do -- buses and banks come first, events that play other events come last, so what they need exists by then
       local uses, project = false, n.t ~= "Event" and n.t ~= "Snapshot"
@@ -349,38 +465,90 @@ function C.render(done)
       local mem, own = memory(), {}
       for k, v in pairs(mem) do for _, n in ipairs(part) do if k == n.k or k:sub(1, #n.k + 1) == n.k .. "/" then own[k] = v end end end
       local res = bridge.call("build", { project = C.fmod.project, nodes = part, mem = own }, 120)
-      remember(res.mem)
+      remember(res.mem, res.drop)
       for _, n in ipairs(part) do
         local x = res.paths[n.k]
         if x and n.t ~= "Event" then if x.isNew then total.others[#total.others + 1] = n end
-        elseif x and x.isNew then total.new = total.new + 1 elseif x then total.updated = total.updated + 1 end
+        elseif x and x.isNew then total.new = total.new + 1
+        elseif x and (changed[n.k] or before[n.k] and before[n.k].s == "up") then total.updated = total.updated + 1 end
       end
       for k, v in pairs(res.byHand) do total.byHand[k] = v end
       for k, v in pairs(res.gone) do total.gone[k] = v end
       for _, v in ipairs(res.problems) do total.problems[#total.problems + 1] = v end
       for _, v in ipairs(res.made) do total.made[#total.made + 1] = v end
     end
-    for _, f in ipairs(s.files) do f.data, f.w_info = nil, nil end
+    for _, f in ipairs(s.files) do f.data, f.w_info, f.written = nil, nil, nil end
     C.result = total
     C.status = { text = C.describe(total), bad = #total.problems > 0 }
-    C.progress, looked, fingerprint, names = nil, false, nil, {}
+    C.progress, names = "Checking", {} -- the window says at once how it is now
+    replan()
+    fingerprint = session.fingerprint()
+    C.rendered, C.printed = fingerprint, fingerprint
+    local fine, moved = pcall(look)
+    if fine and moved then replan() end
+    C.progress, looked = nil, fine
+    if not fine then C.look = nil end
     if done then done(total) end
   end)
 end
 
+-- What is new inside events, buses and so on that are there already: only the outermost, a new track and not also what is in it
+function C.inside()
+  local out = {}
+  local function go(n)
+    local s, x = C.state(n)
+    if s == "new" then if n.t ~= "ParameterProxy" or x.made then out[#out + 1] = { t = n.t, l = n.l } end -- a parameter the project has already is nothing new
+    elseif s == "up" then for _, c in ipairs(n["in"]) do go(c) end end
+  end
+  for _, n in ipairs(C.nodes) do if C.state(n) == "up" then for _, c in ipairs(n["in"]) do go(c) end end end
+  return out
+end
+
+-- Buses, banks and tags that a row like Output Bus makes, because the project does not have them yet
+function C.linked()
+  local out, seen = {}, {}
+  for _, n in ipairs(C.nodes) do if n.t ~= "Event" then seen[n.t .. n.n] = true end end -- they have a row of their own
+  each_node(C.nodes, function(n)
+    local _, x = C.state(n)
+    for _, s in ipairs(n.set) do
+      local c = x and x.set and x.set[s.k]
+      if s.link and s.link ~= "" and not s.link:find("^Parameter") and c and c.isNew and not seen[s.link .. s.v] then seen[s.link .. s.v] = true out[#out + 1] = { t = s.link } end
+    end
+  end)
+  return out
+end
+
+-- "2 new events, 1 event updated, 1 new Audio Track"
+function C.sum(new, updated, others, inside)
+  local out = {}
+  if new > 0 then out[1] = words.count(new, "new event") end
+  if #others > 0 then out[#out + 1] = words.tally(others, "new ") end
+  if updated > 0 then out[#out + 1] = words.count(updated, "event") .. " updated" end
+  if #inside > 0 then out[#out + 1] = words.tally(inside, "new ") end
+  return table.concat(out, ", ")
+end
+function C.expect()
+  local new, updated, others = 0, 0, C.linked()
+  for _, n in ipairs(C.nodes) do
+    local s = C.state(n)
+    if not s then return "" end
+    if n.t ~= "Event" then if s == "new" then others[#others + 1] = n end
+    elseif s == "new" then new = new + 1 elseif s == "up" then updated = updated + 1 end
+  end
+  local s = C.sum(new, updated, others, C.inside())
+  return s ~= "" and s or "No changes"
+end
+
 function C.describe(t)
-  local out, count = {}, words.count
-  if t.new > 0 then out[#out + 1] = count(t.new, "new event") end
-  if t.updated > 0 then out[#out + 1] = count(t.updated, "event") .. " updated" end
-  if #t.others > 0 then out[#out + 1] = words.tally(t.others, "new ") end
-  local s = table.concat(out, ", ")
-  if s == "" then s = "Nothing new was made" end
+  local count = words.count
+  local s = C.sum(t.new, t.updated, t.others, t.inside)
+  if s == "" then s = "No changes" end
   local hand, gone = 0, 0
   for _, v in pairs(t.byHand) do hand = hand + #v end
   for _, v in pairs(t.gone) do gone = gone + #v end
   if hand > 0 then s = s .. ". Kept " .. count(hand, "change") .. " you made in FMOD" end
   if gone > 0 then s = s .. ". Left out " .. gone .. " you removed in FMOD" end
-  return s .. ". Save the project in FMOD to keep it."
+  return s == "No changes" and s or s .. ". Save the project in FMOD to keep it."
 end
 
 function C.start() bridge.start() C.load() end

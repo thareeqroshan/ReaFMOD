@@ -22,13 +22,11 @@ Three tracks, and three regions called `jump`. The region render matrix renders 
 
    ![The list behind + Add, with a search box and the most used things below it](images/tutorials/layers-add.png)
 
-   ![The event now has the tracks whoosh, cloth and land](images/tutorials/layers-2.png)
+   Every layer starts where its sound starts inside the region. Cloth and land come a little later, as in REAPER.
 
-3. The layers still start together. Press **+ Add** again and choose **Position**. Its box says `$position`: every instrument starts where its sound starts inside the region.
+   ![The event has the tracks whoosh, cloth and land at their own times](images/tutorials/layers-2.png)
 
-   ![Cloth and land now start later](images/tutorials/layers-3.png)
-
-4. Press **Render to FMOD** and look at the event in FMOD Studio.
+3. Press **Render to FMOD** and look at the event in FMOD Studio.
 
    ![The event jump in FMOD Studio with three tracks at different times](images/tutorials/layers-4.png)
 
@@ -40,7 +38,6 @@ Three tracks, and three regions called `jump`. The region render matrix renders 
 Event Folder                Player
 Event                       $region
   Audio Track               $track
-  Position                  $position
 ```
 
 ## Change something and render again
@@ -53,9 +50,9 @@ This is where it saves you the most time.
 
 ![The status line says that one event was updated and one change from FMOD was kept](images/tutorials/again-1.png)
 
-The new cloth is in the event. Your name, your volume and your new place for `land` are still there. ReaFMOD only changes what it made and what you did not touch since.
+The new cloth is in the event. Your name, your volume and your new place for `land` are still there. **Preview** says so before you render, too: `keeps your Position`. ReaFMOD only changes what it made and what you did not touch since.
 
 ## Good to know
 
-- `$position` listens for the first sound in each file, so it needs WAV files. The silence before it is cut, and small timing differences between the variations stay as they are in REAPER.
-- To put files at their time in the whole project instead of inside their region, use `$start`.
+- To find where a sound starts, ReaFMOD listens for the first sound in each file, so this needs WAV files. The silence before it is cut, and small timing differences between the variations stay as they are in REAPER.
+- For another start, add a **Position** row: `0` puts everything at the start, and `$start` uses the time in the whole project.

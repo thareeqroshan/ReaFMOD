@@ -24,12 +24,12 @@ try:
         info={s[0]:s for s in (items[1] or [])}; print('%-16s %d: %s'%(host or '(top)',len(items[0]),', '.join(x['n'] for x in items[0]) if '-v' in sys.argv else ''),flush=True)
         for it in items[0]:
             t=it['t']; kind,_,key=t.partition(':'); total+=1; now=(host,t)
-            if t=='only' or (key=='start' and key not in info): continue
+            if t=='only' or (key=='start' and key not in info) or t=='ParameterCondition' and host in ('Event','GroupTrack'): continue # plan.lua gives these to the instruments
             if host=='Snapshot' and AIM.get(t)=='Volume': r=make(host,{'t':t,'n':'snapshotIntensity','l':it['n']})
             elif key=='destination': r=make(host,setting={'k':key,'v':'Dest','l':it['n'],'link':it['to']})
             elif kind=='set': r=make(host,setting={'k':key,'v':info[key][2] or ('Grass, Stone' if 'List' in info[key][1] else '1'),'l':it['n']})
             elif kind=='link':
-                names=fm('choices',{'type':it['to']}); r=make(host,setting={'k':key,'v':names[0],'l':it['n'],'link':it['to']}) if names else ['nothing to choose: '+it['to']]
+                names=fm('choices',{'type':it['to']}); r=make(host,setting={'k':key,'v':names[0]['n'],'l':it['n'],'link':it['to']}) if names else ['nothing to choose: '+it['to']]
             elif kind=='auto': r=make(host,{'t':t,'n':'Auto','l':it['n']})
             elif host=='': q=fm('build',{'project':proj,'nodes':[{'k':'q'+t,'t':t,'n':'Top '+t}],'mem':{}}); r=list(q['problems']) or (None if 'q'+t in q['mem'] else ['not made'])
             else: r=make(host,{'t':t,'n':AIM.get(t) or ('Surface = 1' if t.endswith('Condition') else 'X'),'l':it['n']})

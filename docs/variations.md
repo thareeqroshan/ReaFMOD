@@ -20,17 +20,17 @@ There is one region per footstep. The regions are called `grass`, `stone` and `w
 
 2. Type `Footsteps` into the box of **Event Folder**. This is where your events go: a folder in FMOD's Events browser.
 
-   ReaFMOD makes the folder if your project does not have it. To use a folder you already have, press **▾** and choose it.
+   ReaFMOD makes the folder if your project does not have it. While you type, a list shows the folders you already have. Press Enter or click to choose one.
 
 3. Change the box of the **Event** row to `$region`. This is what your events are called.
 
-   `$region` is REAPER's wildcard for the region name. Type `$` to choose it from a list.
+   `$region` is REAPER's wildcard for the region name. Type `$` and the list shows all wildcards, each with what it gives for your files.
 
    Four files are now called `grass`, so they share one event. Several sounds in the same place become a **Multi Instrument**.
 
    ![Three events called grass, stone and wood, each with a Multi Instrument of four sounds](images/tutorials/variations-2.png)
 
-4. Press **Render to FMOD**.
+4. Look at **Preview**. It shows what you will get. Everything says **New**, because nothing of it is in FMOD yet. Press **Render to FMOD**.
 
 5. Look at the result in FMOD Studio, press play a few times, and save the project there.
 
