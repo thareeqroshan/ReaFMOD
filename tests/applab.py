@@ -33,6 +33,14 @@ class App:
     def shot(s,name,popup=False):
         from reaperlab import capture
         (LAB/'out').mkdir(exist_ok=True); return capture(s.reaper.pid,'' if popup else 'ReaFMOD',str(LAB/'out'/(name+'.png')))
+    def keys(s,*what):
+        from reaperlab import press_keys, W, C, u
+        s.lua('KEYS=true reaper.JS_Window_SetFocus(reaper.JS_Window_Find("ReaFMOD",true))'); out=[]; T=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
+        def cb(h,_):
+            p=W.DWORD(); u.GetWindowThreadProcessId(h,C.byref(p)); b=C.create_unicode_buffer(99); u.GetWindowTextW(h,b,99)
+            if p.value==s.reaper.pid and u.IsWindowVisible(h) and b.value=='ReaFMOD': out.append(h)
+            return True
+        u.EnumWindows(T(cb),0); press_keys(out[0],what)
     def js(s,body): return s.c.call('var P=studio.project,M=P.model,E=function(n){return M.Event.findInstances().filter(function(e){return e.isValid&&e.name===n})};'+body)
     def tree(s): return s.js('return M.Event.findInstances().filter(function(e){return e.isValid}).map(function(e){return [e.getPath().slice(7),e.groupTracks.map(function(g){return [g.mixerGroup.name,g.modules.map(function(m){return [m.entity,+m.start.toFixed(4),+m.length.toFixed(4),(m.sounds||[m]).map(function(x){return x.audioFile?x.audioFile.assetPath:"-"})]})]})]}).sort(function(a,b){return a[0]<b[0]?-1:1})')
     def close(s):

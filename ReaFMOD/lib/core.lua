@@ -483,8 +483,9 @@ end
 function C.inside()
   local out = {}
   local function go(n)
-    local s = C.state(n)
-    if s == "new" then out[#out + 1] = { t = n.t, l = n.l } elseif s == "up" then for _, c in ipairs(n["in"]) do go(c) end end
+    local s, x = C.state(n)
+    if s == "new" then if n.t ~= "ParameterProxy" or x.made then out[#out + 1] = { t = n.t, l = n.l } end -- a parameter the project has already is nothing new
+    elseif s == "up" then for _, c in ipairs(n["in"]) do go(c) end end
   end
   for _, n in ipairs(C.nodes) do if C.state(n) == "up" then for _, c in ipairs(n["in"]) do go(c) end end end
   return out

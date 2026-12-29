@@ -50,6 +50,13 @@ class Reaper:
             if not s.running(): return 'REAPER exited early'
             time.sleep(.1)
         return 'TIMEOUT windows=%r'%s.windows()
+def press_keys(h,what):
+    """Key presses for one window only, also when it is not the active one. what: texts, and numbers for keys such as 0x0D (Enter)."""
+    for x in what:
+        if isinstance(x,str):
+            for c in x: u.PostMessageW(h,0x102,ord(c),1); time.sleep(.04)
+        else: sc=u.MapVirtualKeyW(x,0); u.PostMessageW(h,0x100,x,1|sc<<16); time.sleep(.08); u.PostMessageW(h,0x101,x,1|sc<<16|3<<30); time.sleep(.15)
+    time.sleep(.3)
 def capture(pid,title,path,any_title=False,crop=None,window=None):
     """Picture of a window, also when it is off-screen. Needs the real desktop."""
     import struct, zlib

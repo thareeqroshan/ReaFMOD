@@ -27,7 +27,8 @@ local function open_window()
     real.SetNextWindowPos(ctx, 3000, 60) real.SetNextWindowSize(ctx, WIDTH or 780, HEIGHT or 760) return real.Begin(ctx, ...) end
   function I.IsWindowHovered(...) return NEAR ~= nil or real.IsWindowHovered(...) end
   function I.IsMouseHoveringRect(...) near = near + 1 if NEAR then return near == NEAR end return real.IsMouseHoveringRect(...) end
-  function I.SetKeyboardFocusHere() end -- a box with the cursor in it keeps its own copy of the text, so fill() could not change it
+  -- KEYS: real key presses, so the boxes take the cursor. Otherwise not: a box with the cursor in it keeps its own copy of the text, so fill() could not change it
+  function I.SetKeyboardFocusHere(...) if KEYS then real.SetKeyboardFocusHere(...) end end
   function I.Button(ctx, label, ...) local b = real.Button(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.Selectable(ctx, label, ...) local b = real.Selectable(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.InputTextWithHint(ctx, id, hint, v, ...)

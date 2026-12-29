@@ -25,7 +25,8 @@ end
 -- row, and q: what is typed. Nothing typed yet: q is nil.
 -- env: wild = wildcards that work here, special = { { wildcard, what it means } }, files or markers = what they are filled in with,
 --   names = what FMOD has: { { n = name, h = hint, l = labels } }, new = a name that is not there can be made,
---   number, yesno = what kind of value the box takes, title = heading over the names, gives, why = what the row gives now, or why it cannot
+--   number, yesno = what kind of value the box takes, title = heading over the names, gives, why = what the row gives now, or why it cannot,
+--   single = lists of files, when each of them has to give the same one thing
 -- Returns sections: { title, items = { { label, text = for the box, hint, new, more = the text goes on } }, rest } or { title, gives } or { says }
 function L.list(row, q, env)
   local out, cond, labels = {}, row.t == "ParameterCondition", row.t == "set:enumerationLabels"
@@ -42,12 +43,21 @@ function L.list(row, q, env)
   for _, x in ipairs(env.special or {}) do
     if before == "" and (not partial or x[1]:sub(1, #partial) == partial:lower()) then if x[1] == partial then exact = true else longer[#longer + 1] = wildcard(x[1], x[2]) end end
   end
+  local function fits(w) -- can this box use it?
+    if #L.results(w, env) == 0 then return partial ~= nil and not (env.number or env.yesno) end
+    if env.number or env.yesno then for _, s in ipairs(L.results(before .. w, env)) do if not s:find(env.number and "^%s*[-+]?[%d.,]+%s*$" or "^o[nf]f?$") then return false end end end
+    for _, files in ipairs(env.single or {}) do if #L.results(w, { files = files }) > 1 then return false end end
+    return true
+  end
+  local open_end = before == "" or partial or before:find("[^%w]$") and not (env.number or env.yesno) -- "Step-" can go on with a wildcard, "Step" is still being typed
   for _, w in ipairs(env.wild or {}) do
     if partial and w == partial:lower() then exact = true
-    elseif not partial or w:sub(1, #partial) == partial:lower() then
-      local x, fits = L.results(before .. w, env), true
-      if env.number then for _, s in ipairs(x) do if not s:find("^%s*[-+]?[%d.,]+%s*$") then fits = false end end fits = fits and #x > 0 end
-      if fits and (#x > 0 or partial) then longer[#longer + 1] = wildcard(w) end
+    elseif open_end and (not partial or w:sub(1, #partial) == partial:lower()) and fits(w) then longer[#longer + 1] = wildcard(w) end
+  end
+  if not q and (env.why or row.v:find("$", 1, true) and env.gives and #env.gives > 0) then -- opened again: first what is in the box
+    if env.why then out[1] = { says = env.why } else
+      local n = #env.gives
+      out[1] = { title = env.number and "Value" or "Gives", gives = n > 5 and table.move(env.gives, 1, 4, 1, {}) or env.gives, rest = n > 5 and ("%d more"):format(n - 4) or nil }
     end
   end
   if t:find("$", 1, true) then

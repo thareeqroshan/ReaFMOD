@@ -27,7 +27,7 @@ local function shade(color) local function c(s) return math.floor((color >> s & 
 -- Text in the middle of a line that is h high
 local function middle(y, h) return y + (h - ImGui.GetTextLineHeight(ctx)) / 2 end
 local count = words.count
--- A line to choose. Its text is drawn afterwards, with more next to it
+-- A line to choose. Its text is drawn separately, with more next to it
 local function choice(label, width, h)
   ImGui.PushStyleColor(ctx, ImGui.Col_Text, 0)
   local hit = ImGui.Selectable(ctx, label, false, 0, width, h)
@@ -149,10 +149,17 @@ local function logic_of(row) -- the marker or region row this one is, or sits in
   return go(C.rows) or nil
 end
 
+-- Somebody is still typing here: "$tr", "Surface =" and an empty box are not finished, so they are no mistake yet
+local function unfinished(row)
+  if not box or box.id ~= row.id then return false end
+  local w = row.v:match("%$%a*$")
+  return w ~= nil and session.starts(w) or row.v:find("=%s*$") ~= nil or not row.v:find("%S")
+end
+
 -- Everything the list under this box needs to know, see list.lua
 local function around(row, parent)
   local k, env = (C.types or {})[row.t] or {}, {}
-  env.gives, env.why = C.gives(row), select(2, C.wrong(row))
+  env.gives, env.why = C.gives(row), not unfinished(row) and select(2, C.wrong(row)) or nil
   local logic = logic_of(row)
   if logic then
     env.markers = C.session and C.session.markers or {}
@@ -163,6 +170,7 @@ local function around(row, parent)
     for _, files in ipairs(row.from or { C.session and C.session.files or {} }) do for _, f in ipairs(files) do if #env.files < 200 then env.files[#env.files + 1] = f end end end
   end
   local key = row.t:match("^set:(.+)$")
+  if row.t:find("^%a+:") and not row.t:find("^auto:") and key ~= "enumerationLabels" and not logic then env.single = row.from end
   if key and key ~= "enumerationLabels" then
     local kind = "Double"
     for _, s in ipairs(parent and (C.menu(parent.t) or {}).set or {}) do if s[1] == key then kind = s[2] end end
@@ -180,9 +188,10 @@ local function around(row, parent)
   local t = names_of(row)
   if not t then return env end
   local event, event_name = C.event_of(row)
+  if row.t == "Event" then event = nil end
   C.ask_choices(t, event)
   local got = C.choices(t, event)
-  env.new, env.title = not k.aims or k.makes == true, words.plural(k.aims and words.type(k.aims) or t == "ParameterProxy" and "Parameter" or row.n or row.t) .. " in " .. (event_name and not (k.root or k.aims or row.to or t == "ParameterProxy") and event_name or "FMOD")
+  env.new, env.title = not k.aims or k.makes == true, words.plural(k.aims and words.type(k.aims) or t == "ParameterProxy" and "Parameter" or row.n or row.t) .. " in " .. (event_name and not (k.root or k.aims or row.to or t == "ParameterProxy") and event_name:match("[^/]*$") or "FMOD")
   if row.t:find("^link:") then for _, l in ipairs(parent and (C.menu(parent.t) or {}).links or {}) do if "link:" .. l[1] == row.t and l[3] == false then env.new = false end end end
   if t == "folder" then
     env.title, env.names = "Folders in FMOD", {}
@@ -202,17 +211,26 @@ local function around(row, parent)
   return env
 end
 
--- Somebody is still typing here: "$tr", "Surface =" and an empty box are not finished, so they are no mistake yet
-local function unfinished(row) return box ~= nil and box.id == row.id and (row.v:find("%$%a*$") ~= nil or row.v:find("=%s*$") ~= nil or not row.v:find("%S")) end
-
-local function show(row, q) box = { id = row.id, q = q or row.v:find("$", 1, true) and row.v or nil, at = 0 } add = nil end
+local function show(row, q) box = { id = row.id, q = q, at = 0 } add = nil end
 U.show = show
 function U.close() box, go_on, focus = nil, nil, nil end
+function U.focus(row) focus = row.id end
+function U.listed() -- what the open list says, for the tests
+  local out = {}
+  for _, s in ipairs(box and box.shown or {}) do
+    if s.says then out[#out + 1] = { "!", s.says } end
+    if s.title then out[#out + 1] = { "#", s.title } end
+    for _, g in ipairs(s.gives or {}) do out[#out + 1] = { "=", g.n, g.s } end
+    for _, x in ipairs(s.items or {}) do out[#out + 1] = { ">", x.label, x.hint } end
+  end
+  return out
+end
 
 -- The list under the box. Enter takes the marked line, the arrow keys move the mark.
 local function suggestions(row, parent, x0, name_w, enter)
   local sections, items, lines, h = list_for.list(row, box.q, around(row, parent)), {}, 0, 23
   local inner = ImGui.GetContentRegionAvail(ctx) - name_w - 40
+  box.shown = sections
   for _, s in ipairs(sections) do
     if s.says then s.high = math.ceil(select(2, ImGui.CalcTextSize(ctx, s.says, nil, nil, false, inner)) / 18) end
     lines = lines + (s.title and 1 or 0) + (s.high or 0) + (s.rest and 1 or 0) + #(s.gives or {}) + #(s.items or {})
@@ -233,7 +251,7 @@ local function suggestions(row, parent, x0, name_w, enter)
       local x, y = ImGui.GetCursorScreenPos(ctx)
       local rw = right and right ~= "" and math.min(ImGui.CalcTextSize(ctx, right), width * .6) or 0
       ImGui.DrawList_PushClipRect(d, x, y, x + width - (rw > 0 and rw + 20 or 10), y + h, true)
-      ImGui.DrawList_AddTextEx(d, f or font, 14, x + 10, middle(y, h), color, s)
+      ImGui.DrawList_AddTextEx(d, f or font, 14, x + 10, middle(y, h) + (f == mono and 3 or 0), color, s)
       ImGui.DrawList_PopClipRect(d)
       if rw > 0 then ImGui.DrawList_PushClipRect(d, x + width - rw - 10, y, x + width - 8, y + h, true) ImGui.DrawList_AddText(d, x + width - rw - 10, middle(y, h), right_color or K.grey, right) ImGui.DrawList_PopClipRect(d) end
     end
@@ -241,7 +259,7 @@ local function suggestions(row, parent, x0, name_w, enter)
       if s.title then row_of(s.title, K.grey) ImGui.Dummy(ctx, 1, h) end
       if s.says then
         local y = ImGui.GetCursorPosY(ctx)
-        ImGui.SetCursorPos(ctx, 10, y + 3) ImGui.PushTextWrapPos(ctx, 10 + inner) text(s.says, K.red) ImGui.PopTextWrapPos(ctx) ImGui.SetCursorPos(ctx, 0, y + s.high * h)
+        ImGui.SetCursorPos(ctx, 10, y + 3) ImGui.PushTextWrapPos(ctx, 10 + inner) text(s.says, K.red) ImGui.PopTextWrapPos(ctx) ImGui.SetCursorPos(ctx, 0, y) ImGui.Dummy(ctx, 1, s.high * h)
       end
       for _, g in ipairs(s.gives or {}) do
         row_of(g.n ~= "" and g.n or "(no name)", K.text, mono, names_of(row) and g.s and (g.s == "new" and "New" or g.s == "gone" and "removed in FMOD" or g.on and "already on " .. g.on or "in FMOD") or "", g.s == "new" and K.blue or K.grey)
@@ -251,8 +269,8 @@ local function suggestions(row, parent, x0, name_w, enter)
         n = n + 1
         local cx, cy = ImGui.GetCursorScreenPos(ctx)
         if n == box.at then ImGui.DrawList_AddRectFilled(d, cx + 3, cy, cx + width - 3, cy + h, 0x3A4A57FF, 3) if box.moved then ImGui.SetScrollHereY(ctx, .5) box.moved = nil end end
-        if choice(x.label .. "##" .. n, width, h) then pick = x end
         row_of(x.label, x.new and K.blue or K.text, x.new and bold or nil, x.hint)
+        if choice(x.label .. "##" .. n, width, h) then pick = x end
       end
       if s.rest then row_of(s.rest, K.grey) ImGui.Dummy(ctx, 1, h) end
     end
@@ -798,7 +816,11 @@ local function summary()
   if C.busy then return (C.progress or "Working") .. "…", K.text end
   local ok, why, said = C.can_render()
   if C.status and (ok or C.status.bad) then return C.status.text, C.status.bad and K.red or K.green end
-  if not ok then return said and "" or why, K.dim end
+  if not ok then
+    local typing = false
+    plan.each(C.rows, function(row) typing = typing or unfinished(row) end)
+    return (said or typing) and "" or why, K.dim
+  end
   return C.expect(), K.text
 end
 

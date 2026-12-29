@@ -231,11 +231,11 @@
     }
     ['Events', 'Banks', ''].forEach(function (b) { try { var x = b ? studio.window.browserCurrent(b) : studio.window.browserCurrent(); if (x) now[x.id] = 1; } catch (err) { } });
     function add(list, o, name) {
-      if (!name || seen[name]) return; seen[name] = 1;
+      if (!name || seen[name] || e && o.id === e.id) return; seen[name] = 1; // an event cannot play itself
       list.push({ n: name, h: hint(o), near: now[o.id] ? 2 : uses[o.id] || o.entity === 'ParameterPreset' && uses[o.parameter.id] ? 1 : 0, l: o.entity === 'ParameterPreset' && labeled(o.parameter) ? o.parameter.enumerationLabels : undefined });
     }
     concrete().forEach(function (t) {
-      if (!fits(t, type) || /Folder/.test(t)) return;
+      if (!fits(t, type) || /Folder|^MasterTrack$/.test(t)) return;
       if (!chosenByName(t)) { if (e) M[t].findInstances({ searchContext: e }).forEach(function (o) { if (o.isValid) add(local, o, nameOf(o)); }); return; } // parts of an event: only its own
       M[t].findInstances().forEach(function (o) { if (o.isValid && o.name) add(out, o, pathOf(o) || o.name); }); // the Master Bus has an empty path
     });
