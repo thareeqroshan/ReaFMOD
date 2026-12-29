@@ -2,7 +2,7 @@
 package.path = "ReaFMOD/lib/?.lua;" .. package.path
 local plan = require "plan"
 local ok, bad = 0, 0
-local TYPES = { Event = { root = true }, MixerGroup = { root = true }, Bank = { root = true }, GroupTrack = { track = true }, SingleSound = { inst = true, files = "one" }, MultiSound = { inst = true, files = "many" }, ProgrammerSound = { inst = true, files = "asks" },
+local TYPES = { Event = { root = true }, MixerGroup = { root = true }, Bank = { root = true }, GroupTrack = { track = true }, SingleSound = { inst = true, files = "one" }, MultiSound = { inst = true, files = "many" }, ProgrammerSound = { inst = true, files = "asks" }, SnapshotModule = { inst = true, aims = "Snapshot" }, ADSRModulator = { moves = true },
   EventSound = { inst = true, aims = "Event" }, NamedMarker = { logic = "marker" }, LoopRegion = { logic = "region" }, TempoMarker = { logic = "marker" }, RandomizerModulator = { moves = true } }
 local id = 0
 local function R(t, v, rows, n) id = id + 1 return { id = tostring(id), t = t, n = n or t, v = v, rows = rows or {} } end
@@ -119,4 +119,26 @@ says("fine", R("GroupTrack", "$track-7"), "fine")
 local only = R("only", "$track*") n = build({ R("Event", "$track", { only }) }, steps("grass", "stone")) check("a wildcard and * together", { #n, only.count, n[1].count }, { 2, 4, 2 })
 local none = R("Event", "ui", { R("only", "ui_*") }) n, p = build({ none, R("Event", "$track") }, steps("grass")) check("nothing fits: no empty event", { #n, none.count, #p }, { 1, 0, 0 })
 n = build({ R("Event", "Set", { R("only", "none"), R("GroupTrack", "All", { R("EventSound", "kick") }) }) }, steps("grass")) check("an event that plays other events needs no files", tree(n), { { "Event:Set", { { "GroupTrack:All", { "EventSound:kick" } } } } })
+-- Tracks and playlists that hold only events
+local function event(...) return build({ R("Event", "E", { ... }) }, steps("grass")) end
+local duck, all = function(name, more) return R("GroupTrack", name or "Duck", { R("SnapshotModule", "Quiet"), more }) end, R("GroupTrack", "Steps")
+check("a track for a snapshot next to a track with sounds", tree(event(all, duck())), { { "Event:E", { { "GroupTrack:Steps", { "MultiSound:-x2" } }, { "GroupTrack:Duck", { "SnapshotModule:Quiet" } } } } })
+check("the order does not matter", tree(event(duck(), R("GroupTrack", "$track"))), { { "Event:E", { { "GroupTrack:Duck", { "SnapshotModule:Quiet" } }, { "GroupTrack:grass", { "MultiSound:-x2" } } } } })
+check("alone it has the sounds too", tree(event(duck())), { { "Event:E", { { "GroupTrack:Duck", { "SnapshotModule:Quiet", "MultiSound:-x2" } } } } })
+check("next to an instrument without a track", tree(event(duck(), R("MultiSound", "Steps"))), { { "Event:E", { { "GroupTrack:Duck", { "SnapshotModule:Quiet" } }, { "GroupTrack:Audio 1", { "MultiSound:Stepsx2" } } } } })
+check("next to a Programmer Instrument", tree(event(duck(), R("GroupTrack", "Voice", { R("ProgrammerSound", "line") }))), { { "Event:E", { { "GroupTrack:Duck", { "SnapshotModule:Quiet" } }, { "GroupTrack:Voice", { "ProgrammerSound:line" } } } } })
+check("Only files named asks for sounds", tree(event(all, duck("Duck", R("only", "*")))), { { "Event:E", { { "GroupTrack:Steps", { "MultiSound:-x2" } }, { "GroupTrack:Duck", { "SnapshotModule:Quiet", "MultiSound:-x2" } } } } })
+check("and so does a wildcard", tree(event(all, duck("$track"))), { { "Event:E", { { "GroupTrack:Steps", { "MultiSound:-x2" } }, { "GroupTrack:grass", { "SnapshotModule:Quiet", "MultiSound:-x2" } } } } })
+check("a playlist of events on the same track", tree(event(R("GroupTrack", "Steps", { R("MultiSound", "all"), R("MultiSound", "events", { R("EventSound", "a"), R("EventSound", "b") }) }))), { { "Event:E", { { "GroupTrack:Steps", { "MultiSound:allx2", { "MultiSound:events", { "EventSound:a", "EventSound:b" } } } } } } })
+check("sounds and an event in one playlist", tree(event(R("GroupTrack", "Steps", { R("MultiSound", "all", { R("EventSound", "a") }) }))), { { "Event:E", { { "GroupTrack:Steps", { { "MultiSound:allx2", { "EventSound:a" } } } } } } })
+
+-- The Timeline looks like a parameter in FMOD
+says("a curve over the Timeline", R("auto:volume", "Timeline", nil, "Volume Automation"), "no parameter", "Volume Automation needs a parameter, and Timeline is not one.")
+says("a condition on the Timeline", R("ParameterCondition", "timeline = 2", nil, "Parameter Condition"), "no parameter", "Parameter Condition needs a parameter, and Timeline is not one.")
+says("a parameter called Timeline", R("ParameterProxy", "Timeline", nil, "Parameter"), "no parameter", "Every event has a Timeline already. It is not a parameter.")
+says("a track called Timeline", R("auto:volume", "$track", nil, "Volume Automation"), "no parameter", nil, steps("Timeline"))
+says("Timeline as the sheet of an instrument", R("link:parameter", "Timeline", nil, "Parameter Sheet"), "fine")
+
+-- One word, two settings
+n = build({ R("Event", "E", { R("ADSRModulator", "Intensity") }) }, steps("grass")) check("Intensity can be two things", { n[1]["in"][1].n, n[1]["in"][1].any }, { "Intensity", { "Intensity", "snapshotIntensity" } })
 print(ok .. " ok, " .. bad .. " failed")

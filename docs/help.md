@@ -58,6 +58,9 @@ The parameter in your FMOD project works with numbers, and your row gives names.
 **… can be only one, and this gives …**
 This box needs one value, but its wildcard gives several. Use a wildcard that is the same for all files of this row, or move the row into a row that splits them, such as an **Audio Track** with `$track`.
 
+**… needs a parameter, and Timeline is not one**
+**Volume Automation** and **Parameter Condition** follow a parameter. Click into the box to choose one, or type a new name. To start a sound at a time, use **Position**.
+
 **All sounds on a parameter sheet play together**
 The row says only `RPM`, so every sound covers the whole range. Type `RPM = $region`, and each one gets its own place.
 

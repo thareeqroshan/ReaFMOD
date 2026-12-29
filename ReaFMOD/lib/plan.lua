@@ -124,6 +124,11 @@ function P.build(rows, session, types, folder, opt)
   local function kind(t) return types[t] or {} end
   local function label(row) return row.n or row.t end
 
+  local function timeline(row, name) -- it looks like a parameter in FMOD, but it is none
+    if name:lower():match("^%s*(.-)%s*$") ~= "timeline" then return end
+    problem(row, "no parameter", row.t == "ParameterProxy" and "Every event has a Timeline already. It is not a parameter." or label(row) .. " needs a parameter, and Timeline is not one.")
+  end
+
   -- What is wrong with the text itself. in_logic: this row belongs to a marker or region, so there are no files.
   local function check(row, in_logic)
     local k, v = kind(row.t), row.v or ""
@@ -136,6 +141,7 @@ function P.build(rows, session, types, folder, opt)
       elseif c and blank(c.name) then problem(row, "no parameter", label(row) .. " needs a parameter before the =.")
       elseif c and blank(c.min) then problem(row, "no value", ("%s needs a value for %s."):format(label(row), c.name))
       elseif row.t == "crossfade" and not number(v) then problem(row, "not a number", label(row) .. " needs a number.") end
+      if row.t:find("^auto:") or row.t == "ParameterProxy" then timeline(row, v) end
       local f = session.files[1]
       if in_logic then
         local w = for_marker(in_logic.v:find("$tempo", 1, true) and { tempo = 0 } or { name = "", number = "" })(v):match("%$%a+")
@@ -179,6 +185,7 @@ function P.build(rows, session, types, folder, opt)
     local c = P.condition(row.v)
     if not c or blank(say(c.name)) then return end
     node.c = { p = say(c.name), min = say(c.min), max = say(c.max), whole = c.whole and say(c.whole) }
+    timeline(row, node.c.p)
     local p = parameter(ev, node.c.p)
     p.uses[#p.uses + 1] = { c = node.c, row = row }
     if blank(node.c.min) and not blank(c.min) then problem(row, "no name", ("%s has no value for %s."):format(label(row), node.c.p)) end
@@ -268,6 +275,26 @@ function P.build(rows, session, types, folder, opt)
     return false
   end
 
+  -- A track with a name of its own that has only Event or Snapshot Instruments gets no sounds when something else in the event
+  -- takes them: a track for the ducking next to the tracks for the sounds. The same goes for a playlist that has only events.
+  -- Returns if this row takes sounds, and marks it with row.guest when it only would if nothing else does.
+  local function takes(row)
+    local k, inside, sounds, only = kind(row.t), false, false, false
+    if not k.track and not k.files then return false end
+    for _, c in ipairs(row.rows or {}) do
+      if c.t == "only" and not blank(c.v) then only = true end
+      if kind(c.t).inst then inside = true if kind(c.t).files and takes(c) then sounds = true end end
+    end
+    row.guest = inside and not sounds and not only and not row.v:find("$", 1, true) or nil
+    return not row.guest
+  end
+  local function guests(rows)
+    local any, all = false, {}
+    for _, c in ipairs(rows) do if kind(c.t).track or kind(c.t).inst then any = takes(c) or any end end
+    if any then return end
+    P.each(rows, function(c) c.guest = nil end) -- nothing else is there for the sounds
+  end
+
   local children, fill, inner
   local playing = {} -- the instruments that hold files
 
@@ -275,7 +302,7 @@ function P.build(rows, session, types, folder, opt)
     local k, node = kind(t), { k = key, t = t, l = row and row.n, n = name, auto = not row or nil, set = {}, ["in"] = {}, rows = row }
     local nested, takes = {}, false -- instruments inside this one. If they take files, the files are theirs
     for _, c in ipairs(row and row.rows or {}) do if kind(c.t).inst then nested[#nested + 1] = c takes = takes or kind(c.t).files ~= nil end end
-    if (k.files == "one" or k.files == "many") and not takes then
+    if (k.files == "one" or k.files == "many") and not takes and not (row and row.guest) then
       node.files = {}
       for _, f in ipairs(files) do node.files[#node.files + 1] = { k = key .. "|" .. f.src, f = f.file, src = f } end
       playing[#playing + 1] = node
@@ -396,7 +423,8 @@ function P.build(rows, session, types, folder, opt)
       problem(c, #g .. " results", ("One instrument can wait for one value, and this gives %s."):format(some(all)))
     end
     for _, x in ipairs(g) do
-      local n = { k = node.k .. "/" .. c.id .. ":" .. x.name, t = c.t, l = c.n, n = k.moves and words.key(x.name) or x.name, set = {}, ["in"] = {}, rows = c }
+      if c.t == "ParameterProxy" or c.t:match("^auto:") then timeline(c, x.name) end
+      local n = { k = node.k .. "/" .. c.id .. ":" .. x.name, t = c.t, l = c.n, n = x.name, any = k.moves and words.keys(x.name) or nil, set = {}, ["in"] = {}, rows = c }
       if c.t == "ParameterCondition" then local f = x.files[1] condition(n, c, function(s) return f and f.w[s] or s end, ev) end
       node["in"][#node["in"] + 1] = n
       if not c.t:match("^auto:") then children(n, c, x.files, ev) end
@@ -489,10 +517,11 @@ function P.build(rows, session, types, folder, opt)
   end
 
   local nodes = {}
-  P.each(rows, function(row) row.count, row.bad, row.from, row.placed = nil, nil, nil, nil end)
+  P.each(rows, function(row) row.count, row.bad, row.from, row.placed, row.guest = nil, nil, nil, nil, nil end)
   if opt.folder then opt.folder.bad = nil check(opt.folder) end
   for _, row in ipairs(rows) do
     check(row)
+    guests(row.rows or {})
     local files, only = own(row, session.files)
     local g = named(row, group(row, files, folder))
     row.count = #g
@@ -513,7 +542,7 @@ function P.build(rows, session, types, folder, opt)
           local tn = { k = node.k .. "/" .. c.id .. ":" .. y.name, t = c.t, l = c.n, n = y.name, set = {}, ["in"] = {}, rows = c }
           local more = { table.unpack(extra) }
           children(tn, c, y.files, on_track, more)
-          fill(tn, c.rows or {}, y.files, tn.k, more, on_track)
+          fill(tn, c.rows or {}, y.files, tn.k, more, on_track, false, c.guest)
           if not some_only or #y.files > 0 or content(tn) then node["in"][#node["in"] + 1] = tn c.count = (c.count or 0) + 1 end
         end
         c.count = c.count or 0
@@ -543,8 +572,8 @@ end
 function P.pack(nodes)
   local out = {}
   for i, n in ipairs(nodes) do
-    local c = { k = n.k, t = n.t, l = n.l, n = n.n, auto = n.auto, r = n.rows and n.rows.id, c = n.c, needs = n.needs, on = n.on }
-    if n.files and #n.files > 0 then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, f = f.f } end end
+    local c = { k = n.k, t = n.t, l = n.l, n = n.n, any = n.any, auto = n.auto, r = n.rows and n.rows.id, c = n.c, needs = n.needs, on = n.on }
+    if n.files and #n.files > 0 then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, f = f.f, new = f.src.written or f.src.unread, length = f.src.w_info and f.src.length } end end
     if #n.set > 0 then c.set = {} for j, s in ipairs(n.set) do c.set[j] = { k = s.k, v = s.v, l = s.l, link = s.link, auto = s.auto, r = s.rows and s.rows.id, guess = s.pending } end end
     if #n["in"] > 0 then c["in"] = P.pack(n["in"]) end
     out[i] = c

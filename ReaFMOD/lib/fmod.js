@@ -4,10 +4,10 @@
 // is read from studio.project.model. That is what lets one builder make any kind of event.
 //
 // REAPER sends a tree of nodes:
-//   {k: key, t: type, n: name, r: row, auto: made by us without a row, files: [{k, f: path in Assets}],
+//   {k: key, t: type, n: name, r: row, auto: made by us without a row, files: [{k, f: path in Assets, new: written just now, length}],
 //    set: [{k: setting or link, v: value, l: label, r: row, auto, guess: known better after the render}], in: [nodes],
 //    c: {p: parameter, min, max, whole, names} of a condition, on: the same for a place on a parameter sheet, see spot(),
-//    needs: what an event needs from a parameter, see grow()}
+//    needs: what an event needs from a parameter, see grow(), any: the settings that the name of an LFO, AHDSR or Random can mean}
 // and a memory {key: {id, set: {setting: value we wrote last}, name: the name we gave it}}.
 //
 // Rules for changing an existing project:
@@ -45,15 +45,20 @@
   }
 
   // The object plus the parts that belong only to it (a track and its mixer, an event and its timeline), nearest first.
+  // The strip that takes an event to its bus comes last: the event editor does not show it. What people set there is on the Master track.
   function parts(o) {
-    var out = [o], seen = {}; seen[o.id] = 1;
+    var out = [o], seen = {}, last = {}; seen[o.id] = 1;
     for (var i = 0; i < out.length; i++) for (var r in rels(out[i])) {
       if (!one(rels(out[i])[r]) || /^ui/.test(r)) continue;
       var d = dests(out[i], r)[0];
       if (!d || seen[d.id]) continue;
-      for (var q in rels(d)) if (one(rels(d)[q]) && (dests(d, q)[0] || {}).id === out[i].id) { seen[d.id] = 1; out.push(d); break; }
+      for (var q in rels(d)) if (one(rels(d)[q]) && (dests(d, q)[0] || {}).id === out[i].id) { seen[d.id] = 1; if (r === 'mixerInput' || last[out[i].id]) last[d.id] = 1; out.push(d); break; }
     }
-    return out;
+    return out.filter(function (x) { return !last[x.id]; }).concat(out.filter(function (x) { return last[x.id]; }));
+  }
+  function holder(objects, k) { // the nearest one with this setting or link. The Master track has an Output too, but only the last strip needs one
+    var all = objects.filter(function (x) { return props(x)[k] || rels(x)[k] && !/^ui/.test(k); });
+    return all.filter(function (x) { return rels(x)[k] && String(rels(x)[k].isRequired) !== 'false'; })[0] || all[0];
   }
   function nameHolder(o) { return parts(o).filter(function (x) { return props(x).name !== undefined; })[0]; }
   function nameOf(o) { return (nameHolder(o) || {}).name; }
@@ -253,9 +258,9 @@
     return /^([a-z]:|[\/\\])/i.test(d) ? d : root + d;
   }
   function asset(rel) { return P.workspace.masterAssetFolder.getAsset(rel) || null; }
-  function importAsset(rel) {
-    var a = asset(rel);
-    if (a) a.refreshAudio(); else a = P.importAudioFile(assetsDir().replace(/\\/g, '/').replace(/\/$/, '') + '/' + rel);
+  function importAsset(f) { // FMOD writes to the project when it reads a file again, so only when there is something new in it
+    var rel = f.f, a = asset(rel);
+    if (a && (f.new || f.length && Math.abs(a.length - f.length) > .002)) a.refreshAudio(); if (!a) a = P.importAudioFile(assetsDir().replace(/\\/g, '/').replace(/\/$/, '') + '/' + rel);
     if (!a || !(a.length > 0)) throw Error('FMOD could not read ' + rel);
     return a;
   }
@@ -326,21 +331,28 @@
     if (mine) mem.set.range = [g.minimum, g.maximum];
   }
   function apply(ctx, n, s, objects, mem, isNew) {
-    var h = objects.filter(function (x) { return props(x)[s.k] || (rels(x)[s.k] && !/^ui/.test(s.k)); })[0], last = mem.set[s.k], where = (s.l || s.k);
+    var last = mem.set[s.k], where = (s.l || s.k), k = s.k;
+    if (VIA[k]) { // a setting for people, and an object of its own in FMOD
+      if (convert(s.v, 'Double') === undefined) { ctx.problems.push(where + ' cannot be "' + s.v + '"'); return; }
+      var way = through(VIA[k], objects);
+      if (way && !way.m) { if (last !== undefined) { ctx.byHand.push(where); return; } way.m = way.on.addModulator(VIA[k].t, VIA[k].moves); }
+      objects = way ? [way.m] : []; k = VIA[k].k;
+    }
+    var h = holder(objects, k);
     if (!h) { ctx.problems.push(where + ' does not exist on ' + (n.l || n.t)); return; }
-    if (props(h)[s.k]) {
-      var v = convert(s.v, props(h)[s.k].dataType);
+    if (props(h)[k]) {
+      var v = convert(s.v, props(h)[k].dataType);
       if (v === undefined) { ctx.problems.push(where + ' cannot be "' + s.v + '"'); return; }
       if (s.k === 'maximum' && h.parameterType === P.parameterType.UserEnumeration) return; // its labels decide
       if (s.k === 'maximum' && h.parameterType !== undefined) v = top(h, v);
       if (s.k === 'enumerationLabels') { labels(ctx, h, v, last, mem, where); return; }
       if (!isNew) {
         if (last === undefined && (s.auto || s.sheet && !s.free)) return; // made by hand before ReaFMOD: leave it
-        if (last !== undefined && !s.free && !same(h[s.k], last)) { ctx.byHand.push(where); return; }
+        if (last !== undefined && !s.free && !same(h[k], last)) { ctx.byHand.push(where); return; }
       }
-      if (!same(h[s.k], v)) h[s.k] = v;
-      if (!same(h[s.k], v)) ctx.problems.push('FMOD did not accept ' + s.v + ' for ' + where);
-      mem.set[s.k] = h[s.k];
+      if (!same(h[k], v)) h[k] = v;
+      if (!same(h[k], v)) ctx.problems.push('FMOD did not accept ' + s.v + ' for ' + where);
+      mem.set[s.k] = h[k];
       return;
     }
     var want = rels(h)[s.k].destinationType, d = null;
@@ -357,6 +369,13 @@
       link(h, s.k, d);
     }
     mem.set[s.k] = d.id;
+  }
+
+  // Settings that FMOD keeps in a modulator
+  var VIA = { seekSpeed: { t: 'SeekModulator', moves: 'cursorPosition', k: 'speedAscending' } };
+  function through(way, objects) {
+    var on = objects.filter(function (x) { return props(x)[way.moves] && rels(x).modulators; })[0];
+    return on ? { on: on, m: dests(on, 'modulators').filter(function (x) { return x.entity === way.t && x.nameOfPropertyBeingModulated === way.moves; })[0] || null } : null;
   }
 
   // ---------- places on a parameter sheet ----------
@@ -551,8 +570,10 @@
     if (n.needs) grow(ctx, o.preset, n, mem);
     if (isNew && !n.on && (n.set || []).some(function (s) { return s.k === 'parameter'; }) && !(n.set || []).some(function (s) { return s.k === 'length' && !s.auto; })) spread(o, n.set.some(function (s) { return s.k === 'start'; }));
     if (!n.set || !n.set.some(function (s) { return s.k === 'initialValue'; })) { if (o.entity === 'ParameterProxy' && o.preset) inRange(o.preset); if (o.entity === 'ParameterPreset') inRange(o.parameter); }
-    order(n['in'] || []).forEach(function (c) { visit(ctx, c, [o].concat(above)); });
+    var box = playlist(o, true);
+    order(n['in'] || []).forEach(function (c) { visit(ctx, c, (box && box !== o && isSound(c.t) ? [box] : []).concat([o], above)); }); // the instruments in a Scatterer Instrument are in a playlist of its own
   }
+  function isSound(t) { return !!M[t] && !!M[t].relationships.owner && !!M[t].relationships.audioTrack; }
   function adopt(ctx, n, parent, to, aimed) { // something with this name is already there
     if (n.files && n.files.length && n.auto) { // an instrument in this track that already plays one of these files
       var hit = dests(parent, 'modules').filter(function (m) {
@@ -614,7 +635,7 @@
   }
   function sounds(o) { var p = playlist(o); return p ? dests(p, 'sounds') : [o]; }
   function files(ctx, n, o, isNew, from) { // from: sounds that move here out of another playlist
-    var list = n.files.map(function (f) { return { k: f.k, a: importAsset(f.f) }; }), box = playlist(o, true), longest = 0;
+    var list = n.files.map(function (f) { return { k: f.k, a: importAsset(f) }; }), box = playlist(o, true), longest = 0;
     if (!box && rels(o).audioFile && list.length > 1) { // one sound became several: turn the Single into a Multi, and keep it inside
       var multi = P.create('MultiSound'), track = o.audioTrack, sheet = o.parameter;
       o.relationships.audioTrack.remove(track); o.relationships.parameter.remove(sheet);
@@ -646,13 +667,21 @@
   }
 
   function plain(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function settingOf(n, type) { // the setting of this type that an LFO, AHDSR or Random moves. Its name can mean more than one, see W.keys
+    var want = (n.any || [n.n]).map(plain); if (fits(type, 'AutomatableObject')) for (var p in M[type].properties) if (want.indexOf(plain(p)) >= 0) return p;
+    return null;
+  }
+  function target(n, above) { // the nearest one counts
+    for (var i = 0; i < above.length; i++) { var p = parts(above[i]); for (var j = 0; j < p.length; j++) { var k = settingOf(n, p[j].entity); if (k) return { h: p[j], k: k }; } }
+    return null;
+  }
+  function moving(h, type, k) { return dests(h, 'modulators').filter(function (x) { return x.entity === type && x.nameOfPropertyBeingModulated === k; })[0] || null; }
   function modulator(ctx, n, above) { // LFO, AHDSR, Random: the box names the setting it moves
-    var want = plain(n.n), key = null, h = null;
-    above.some(function (a) { return parts(a).some(function (x) { for (var p in props(x)) if (plain(p) === want && fits(x.entity, 'AutomatableObject')) { key = p; h = x; return true; } return false; }); });
+    var to = target(n, above), h = to && to.h, key = to && to.k;
     if (!h) { ctx.problems.push((n.l || n.t) + ' cannot move "' + n.n + '" here'); return; }
     var known = !ctx.fresh && ctx.mem[n.k], o = known ? alive(known.id) : null, isNew = false;
     if (known && !o) { ctx.gone.push(n.l || n.t); ctx.out[n.k] = known; return; }
-    if (!o) o = dests(h, 'modulators').filter(function (x) { return x.entity === n.t && x.nameOfPropertyBeingModulated === key; })[0];
+    if (!o) o = moving(h, n.t, key);
     if (!o) { o = h.addModulator(n.t, key); isNew = true; ctx.count++; }
     if (!o) { ctx.problems.push((n.l || n.t) + ' cannot move ' + n.n); return; }
     var mem = remember(ctx, n.k, o);
@@ -691,8 +720,8 @@
     if (known && !o && !root && !n.needs) { r.s = 'gone'; return r; }
     if (curve) { if (!o) { r.s = 'new'; if (!parameter(n.n)) r.made = 1; } return r; }
     if (M[n.t].properties.nameOfPropertyBeingModulated) {
-      var want = plain(n.n), here = above.some(function (a) { return holders(a.t).some(function (t) { if (fits(t, 'AutomatableObject')) for (var p in M[t].properties) if (plain(p) === want) return true; return false; }); });
-      if (!here) bad(ctx, n.r, 'not here', (n.l || n.t) + ' cannot move "' + n.n + '" here.');
+      var over = above.filter(function (a) { return holders(a.t).some(function (t) { return settingOf(n, t); }); })[0], at = over && over.o ? target(n, [over.o]) : null;
+      if (!over) bad(ctx, n.r, 'not here', (n.l || n.t) + ' cannot move "' + n.n + '" here.');
     } else if (n.c) {
       g = parameter(n.c.p);
       at = scale(ctx.labels[n.c.p] || (g && labeled(g) ? g.enumerationLabels : null), n.c); odd = missing(at);
@@ -710,7 +739,7 @@
       if (!o && n.t === 'Event' && !folderAt(s.path)) r.folder = true;
     } else if (!o && parent && n.c) o = g && waits(parent, n.t, g, ctx.used);
     else if (!o && parent && n.t !== 'ParameterProxy') {
-      if (M[n.t].properties.nameOfPropertyBeingModulated) above.some(function (a) { return a.o && (o = parts(a.o).reduce(function (hit, p) { return hit || (rels(p).modulators ? dests(p, 'modulators').filter(function (x) { return x.entity === n.t && x.nameOfPropertyBeingModulated === n.n; })[0] : null); }, null)); });
+      if (M[n.t].properties.nameOfPropertyBeingModulated) o = at && moving(at.h, n.t, at.k);
       else o = adopt(ctx, n, parent, to, aimed);
       if (!o && !sharing(ctx, n, parent) && allUsed(ctx, n)) { r.on = where(ctx, n); return r; } // made by hand with other names, but the audio is already in there
     }
@@ -748,8 +777,9 @@
     if (n.files && !o && n.files.some(function (f) { return usedOutside(ctx.event, f.f); })) r.at = 0; // another event plays these files from their start, so they stay whole
     if (n.needs) wishes(ctx, n, g, mem, r);
     if (n.t === 'ParameterProxy' && g && (r.add || r.set)) { r.used = users(g, ctx.event).sort(); }
+    var list2 = o && isSound(n.t) ? playlist(o) : null;
     order(n['in'] || []).forEach(function (c) {
-      var x = peek(ctx, c, [{ o: o, t: n.t }].concat(above));
+      var x = peek(ctx, c, (list2 && list2 !== o && isSound(c.t) ? [{ o: list2, t: list2.entity }] : []).concat([{ o: o, t: n.t }], above));
       if (x.s === 'new' || x.s === 'up') r.inside = 1;
       if (x.audio) r.audio = 1;
     });
@@ -763,8 +793,15 @@
   }
 
   function differ(ctx, n, s, objects, mem, r) { // apply(), only looking
-    var h = objects.filter(function (x) { return props(x)[s.k] || (rels(x)[s.k] && !/^ui/.test(s.k)); })[0], label = s.l || s.k, last = mem.set[s.k];
-    var type = holders(n.t).filter(function (t) { return M[t].properties[s.k] || M[t].relationships[s.k]; })[0], prop = h ? props(h)[s.k] : type && M[type].properties[s.k], rel = h ? rels(h)[s.k] : type && M[type].relationships[s.k];
+    var label = s.l || s.k, last = mem.set[s.k], k = s.k;
+    if (VIA[k]) {
+      var way = through(VIA[k], objects);
+      if (convert(s.v, 'Double') === undefined) { bad(ctx, s.r, 'not a number', label + ' needs a number, and this gives "' + s.v + '".'); return; }
+      if (r.s === 'new' || !way) return;
+      if (!way.m) { if (last === undefined) change('', convert(s.v, 'Double')); else (r.kept = r.kept || []).push(label); return; }
+      objects = [way.m]; k = VIA[k].k;
+    }
+    var h = holder(objects, k), type = holders(n.t).filter(function (t) { return M[t].properties[k] || M[t].relationships[k]; })[0], prop = h ? props(h)[k] : type && M[type].properties[k], rel = h ? rels(h)[k] : type && M[type].relationships[k];
     function change(from, to, isNew) { (r.set = r.set || {})[s.k] = { l: label, from: shown(from), to: shown(to), isNew: isNew || undefined, auto: s.auto }; }
     if (prop) {
       var v = convert(s.v, prop.dataType);
@@ -775,8 +812,8 @@
       if (s.k === 'start' && last === undefined && !s.sheet) r.at = h[s.k];
       if (last === undefined && (s.auto || s.sheet && !s.free)) return;
       if (s.names) { if (s.k === 'start' && !same(h[s.k], v) && (s.free || same(h[s.k], last))) change(last === undefined ? '' : s.names[Math.round(h[s.k])] || '', s.names[v]); return; } // in labels, not in numbers
-      if (last !== undefined && !s.free && !same(h[s.k], last)) { if (!same(h[s.k], v)) (r.kept = r.kept || []).push(label); return; }
-      if (!same(h[s.k], v) && !(s.guess && Math.abs(h[s.k] - v) < .05)) change(h[s.k], v);
+      if (last !== undefined && !s.free && !same(h[k], last)) { if (!same(h[k], v)) (r.kept = r.kept || []).push(label); return; }
+      if (!same(h[k], v) && !(s.guess && Math.abs(h[k] - v) < .05)) change(h[k], v);
       return;
     }
     if (!rel || String(s.v).toLowerCase() === 'timeline') return;
@@ -849,6 +886,7 @@
       if (X === 'ParameterProxy' || X === 'ParameterPreset') {
         inside = inside.filter(function (t) { return !M[t].relationships.preset && !M[t].relationships.parameter && !M[t].properties.nameOfPropertyBeingModulated; });
         set.forEach(function (s) { s[3] = false; });
+        for (var v in VIA) set.push([v, 'Double', '0', false]);
       }
       if (fits(X, 'MixerStrip') && studio.version.productVersion === 2 && studio.version.majorVersion < 4) inside = inside.filter(function (t) { return t !== 'ProxyEffect'; }); // preset effects on buses came with 2.04
       if (fits(X, 'Snapshot')) { // the model says a snapshot can hold tracks and instruments, but FMOD Studio crashes on them

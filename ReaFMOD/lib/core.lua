@@ -408,10 +408,12 @@ local function same_audio(a, b)
   return x.chunks[x.data][2] == y.chunks[y.data][2]
 end
 
+local unread = {} -- files that were written, but FMOD did not get to read them because something went wrong after that
 local function place_files(s)
   local root, todo = C.fmod.assets:gsub("\\", "/"):gsub("/$", ""), {}
   for _, f in ipairs(s.files) do
     local path = root .. "/" .. f.file
+    f.unread = unread[path]
     if not same_audio(read_file(path), f.data) then
       local test = io.open(path, "rb")
       if test then
@@ -427,7 +429,7 @@ local function place_files(s)
     local out, why = io.open(x[1], "wb")
     if not out then error("Could not write " .. x[1] .. ": " .. tostring(why), 0) end
     out:write(x[2].data) out:close()
-    x[2].written = true
+    x[2].written, unread[x[1]] = true, true
   end
   return #todo
 end
@@ -503,7 +505,8 @@ function C.render(done)
       for _, v in ipairs(res.problems) do total.problems[#total.problems + 1] = v end
       for _, v in ipairs(res.made) do total.made[#total.made + 1] = v end
     end
-    for _, f in ipairs(s.files) do f.data, f.w_info, f.written = nil, nil, nil end
+    unread = {}
+    for _, f in ipairs(s.files) do f.data, f.w_info, f.written, f.unread = nil, nil, nil, nil end
     C.result = total
     C.status = { text = C.describe(total), bad = #total.problems > 0 }
     C.progress, names = "Checking", {} -- the window says at once how it is now

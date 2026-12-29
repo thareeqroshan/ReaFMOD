@@ -15,7 +15,7 @@ W.settings = {
   minimumDistance = "Min Distance", dopplerEnabled = "Doppler", dopplerScale = "Doppler Scale", snapshotIntensity = "Intensity", triggerProbability = "Probability",
   triggerProbabilityEnabled = "Probability On", playlistMode = "Playlist Selection Mode", looping = "Loop", isAsync = "Async", isCutoff = "Cut", quantizationInterval = "Quantization Interval",
   minimumTimeDelay = "Min Delay Interval", maximumTimeDelay = "Max Delay Interval", initialValue = "Initial Value", isGlobal = "Global", isReadOnly = "Read-only", isHeld = "Hold Value",
-  enumerationLabels = "Labels", velocity = "Seek Speed", parameterType = "Parameter Type",
+  enumerationLabels = "Labels", parameterType = "Parameter Type",
   root = "Root Pitch", pitchAtMinimum = "Min Pitch", lowGain = "Low", midGain = "Mid", highGain = "High",
 }
 W.links = { audioFile = "Audio File", placeholder = "Placeholder Asset", referenceableData = "Impulse Response", commandTarget = "Command Target", mixerReturn = "Return Bus", banks = "Bank", output = "Output Bus", parameter = "Parameter Sheet", tags = "Tag", preset = "Preset" }
@@ -33,9 +33,9 @@ W.first = {
   logic = { "ParameterCondition", "set:triggerProbability", "set:quantizationInterval", "set:position" },
   other = { "set:volume", "set:minimum", "set:maximum", "set:initialValue" },
   -- A Parameter row: at the start, once it has labels, and once it has a range
-  parameter = { "set:enumerationLabels", "set:minimum", "set:maximum", "set:initialValue", "set:velocity", "set:isGlobal", "set:isHeld", "set:parameterType", "set:isReadOnly" },
-  labeled = { "set:initialValue", "set:isGlobal", "set:isHeld", "set:isReadOnly", "set:velocity" },
-  ranged = { "set:minimum", "set:maximum", "set:initialValue", "set:velocity", "set:isGlobal", "set:isHeld", "set:parameterType", "set:isReadOnly" },
+  parameter = { "set:enumerationLabels", "set:minimum", "set:maximum", "set:initialValue", "set:seekSpeed", "set:isGlobal", "set:isHeld", "set:parameterType", "set:isReadOnly" },
+  labeled = { "set:initialValue", "set:isGlobal", "set:isHeld", "set:isReadOnly", "set:seekSpeed" },
+  ranged = { "set:minimum", "set:maximum", "set:initialValue", "set:seekSpeed", "set:isGlobal", "set:isHeld", "set:parameterType", "set:isReadOnly" },
 }
 -- Labels decide the type and the range of a parameter, so these would do nothing next to them
 W.decided = { ["set:enumerationLabels"] = { "set:parameterType", "set:minimum", "set:maximum" } }
@@ -62,9 +62,14 @@ function W.type(t)
   return spaced(a or t)
 end
 function W.setting(k) return W.settings[k] or spaced(k) end
-function W.key(name) -- the other way around: "Probability" is triggerProbability
-  for k, n in pairs(W.settings) do if n:lower() == name:lower() then return k end end
-  return name
+-- The other way around: "Probability" is triggerProbability. One word can be several settings: Intensity of an event
+-- is snapshotIntensity, and that of a Snapshot Instrument is intensity.
+function W.keys(name)
+  local out = {}
+  for k, n in pairs(W.settings) do if n:lower() == name:lower() then out[#out + 1] = k end end
+  table.sort(out)
+  table.insert(out, 1, name)
+  return out
 end
 
 function W.name(t)
