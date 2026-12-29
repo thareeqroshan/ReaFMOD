@@ -17,25 +17,16 @@ def render(): r=a.lua('return render()',120); check('no problems',r['problems'],
 def range_(event): return a.js('var p=E("%s")[0].parameters[0].preset;return [p.minimum,p.maximum]'%event)
 try:
     a.lua('track("steps",{3,5,8}) for i,x in ipairs{{"grass",3,3.5},{"stone",5,6.5},{"wood",8,10.5}} do region(x[1],x[2],x[3],i) end matrix() settings("step_$region",8,3) C.load() ready()')
-    rows=lambda event,parameter,condition,first=False: '''C.row("Event","Event","%s",{%sC.row("GroupTrack","Audio Track","$region",{C.row("MultiSound","Multi Instrument","$region",{C.row("ParameterCondition","Parameter Condition","%s")})})%s})'''%(event,parameter+',' if first else '',condition,'' if first else ','+parameter)
-    a.lua('C.rows={%s} settle()'%','.join([
-        rows('Labels','C.row("ParameterProxy","Parameter","Surface",{C.row("set:enumerationLabels","Labels","grass, stone, wood")})','Surface = $region',True),
-        rows('Later','C.row("ParameterProxy","Parameter","Ground",{C.row("set:enumerationLabels","Labels","grass, stone, wood")})','Ground = $region'),
-        rows('Steps','C.row("ParameterProxy","Parameter","Level",{C.row("set:parameterType","Parameter Type","1")})','Level = $regionnumber',True),
-        rows('Range','C.row("ParameterProxy","Parameter","Step",{C.row("set:maximum","Maximum","3"),C.row("set:parameterType","Parameter Type","1")})','Step = $regionnumber',True),
-        rows('Smooth','C.row("ParameterProxy","Parameter","Speed",{C.row("set:maximum","Maximum","3")})','Speed = $regionnumber',True)])); render()
+    a.js('P.workspace.addGameParameter({name:"Level",type:P.parameterType.UserDiscrete,min:0,max:1});return 1') # one with steps, made in FMOD
+    rows=lambda event,condition: 'C.row("Event","%s",{C.row("GroupTrack","$region",{C.row("MultiSound","$region",{C.row("condition","%s")})})})'%(event,condition)
+    a.lua('C.rows={%s} settle()'%','.join([rows('Labels','Surface = $region'),rows('Steps','Level = $regionnumber'),rows('Smooth','Speed = $regionnumber')])); render()
     check('labels: every one plays its own sound',heard('Labels',(0,1,2)),list(SOUNDS))
-    check('labels, with the Parameter row last',heard('Later',(0,1,2)),list(SOUNDS))
-    check('stepped: every step plays its own sound',heard('Steps',(1,2,3)),list(SOUNDS))
-    check('stepped, with a Maximum',heard('Range',(1,2,3)),list(SOUNDS))
-    check('continuous',heard('Smooth',(1,2,3)),list(SOUNDS)); check('a continuous maximum stays as typed',range_('Smooth'),[0,3])
-    print('-- on a parameter sheet'); keep=a.lua('KEEP=C.rows C.rows={C.row("Event","Event","Sheet",{C.row("link:parameter","Parameter Sheet","Floor = $region",nil,"Parameter")}),C.row("Event","Event","Numbers",{C.row("link:parameter","Parameter Sheet","Number = $regionnumber",nil,"Parameter")})} settle()'); render()
+    check('stepped: every step plays its own sound',heard('Steps',(1,2,3)),list(SOUNDS)); check('and there is room for the last one',range_('Steps'),[0,4])
+    check('continuous',heard('Smooth',(1,2,3)),list(SOUNDS)); check('its range ends at the last value',range_('Smooth'),[0,3])
+    print('-- on a parameter sheet'); keep=a.lua('KEEP=C.rows C.rows={C.row("Event","Sheet",{C.row("sheet","Floor = $region")}),C.row("Event","Numbers",{C.row("sheet","Number = $regionnumber")})} settle()'); render()
     check('labels: every space plays its own sound',heard('Sheet',(0,1,2),True),list(SOUNDS)); check('numbers',heard('Numbers',(1.5,2.5,3.5),True),list(SOUNDS)); a.lua('C.rows=KEEP settle()')
-    print('-- a project from ReaFMOD 0.2.0, where the last label was out of range')
-    a.js('E("Labels")[0].parameters[0].preset.maximum=2;E("Steps")[0].parameters[0].preset.maximum=3;return 1'); check('the last label plays the one before',heard('Labels',(2,)),['stone'])
-    render(); check('rendering again repairs it',[heard('Labels',(0,1,2)),heard('Steps',(1,2,3))],[list(SOUNDS)]*2); check('ranges',[range_('Labels'),range_('Steps')],[[0,3],[0,4]])
-    print('-- a new surface: its region in REAPER, its name in Labels, and Render to FMOD')
-    a.lua('local T=reaper.GetTrack(0,0) local it=reaper.AddMediaItemToTrack(T) reaper.SetMediaItemTake_Source(reaper.AddTakeToMediaItem(it),reaper.PCM_Source_CreateFromFile(WAV.."s.wav")) reaper.SetMediaItemInfo_Value(it,"D_POSITION",12) reaper.SetMediaItemInfo_Value(it,"D_LENGTH",.25) region("snow",12,15.5,4) matrix() find("Labels",C.rows[1].rows).v="grass, stone, wood, snow" C.rows={C.rows[1]} C.changed() settle()')
+    print('-- a new surface: only its region in REAPER, and Render to FMOD')
+    a.lua('local T=reaper.GetTrack(0,0) local it=reaper.AddMediaItemToTrack(T) reaper.SetMediaItemTake_Source(reaper.AddTakeToMediaItem(it),reaper.PCM_Source_CreateFromFile(WAV.."s.wav")) reaper.SetMediaItemInfo_Value(it,"D_POSITION",12) reaper.SetMediaItemInfo_Value(it,"D_LENGTH",.25) region("snow",12,15.5,4) matrix() C.rows={C.rows[1]} C.changed() settle()')
     before=a.js('return E("Labels")[0].groupTracks.map(function(g){return g.id})'); render()
     check('one more track, the others are the same ones',a.js('return E("Labels")[0].groupTracks.map(function(g){return [g.mixerGroup.name,%s.indexOf(g.id)]})'%json.dumps(before)),[['grass',0],['stone',1],['wood',2],['snow',-1]]); check('range',range_('Labels'),[0,4])
     SOUNDS+=('snow',); check('every surface plays its own sound',heard('Labels',(0,1,2,3)),list(SOUNDS))

@@ -3,7 +3,7 @@ import sys; from applab import *; from reaperlab import idle
 if idle()<300 and '--now' not in sys.argv: sys.exit('Someone is using this PC. Try later, or add --now.')
 a=App(sys.argv[1],'Keys',window=True); ENTER,ESC,TAB,DOWN,UP,END,BACK=0x0D,0x1B,0x09,0x28,0x26,0x23,0x08
 PAUSE='local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>%s end) '
-rows=lambda: a.lua('local function f(l) local o={} for i,x in ipairs(l) do o[i]={x.n,x.v,#x.rows>0 and f(x.rows) or 0} end return o end return f(C.rows)')
+rows=lambda: a.lua('local function f(l) local o={} for i,x in ipairs(l) do o[i]={W.rows[x.t].n,x.v,#x.rows>0 and f(x.rows) or 0} end return o end return f(C.rows)')
 def shot(n,w=780,h=760): a.lua('WIDTH=%d HEIGHT=%d '%(w,h)+PAUSE%.6); a.shot('k_'+n)
 def into(n): a.lua('U.close() KEYS=true U.focus(find("%s")) '%n+PAUSE%.4)
 def add(q,*then): a.lua('KEYS=true press("+ Add") '+PAUSE%.4); a.keys(q); a.lua(PAUSE%1.3); a.keys(*then); a.lua(PAUSE%.3)
@@ -22,9 +22,9 @@ try:
     add('surf'); shot('add_surface'); a.keys(ENTER); a.lua(PAUSE%.6); print(rows()[0][2][-1],listed()); shot('condition'); check('found Surface: its condition, and the text goes on',rows()[0][2][-1][:2],['Parameter Condition','Surface = ']); a.keys('st'); print(listed()); shot('condition_st'); a.keys(ENTER); check('chose a label',rows()[0][2][-1][1],'Surface = stone')
     into('Parameter Condition'); a.keys(END,BACK,BACK,BACK,BACK,BACK,'$tr',ENTER); a.lua('settle()'); check('the wildcard behind the =',rows()[0][2][-1][1],'Surface = $track'); shot('condition_done')
     into('Parameter Condition'); a.keys(END,*[BACK]*6,'$foo'); a.lua('settle()'); print(listed()); check('a wildcard that is none, explained in the list',listed(),[['!','REAPER has no $foo.']]); shot('red'); a.keys(*[BACK]*4,'$track',ENTER); a.lua('settle()'); check('fixed',rows()[0][2][-1][1],'Surface = $track')
-    add('max inst',ENTER); a.lua(PAUSE%.4); print(listed()); shot('number'); a.keys('3'); print(listed()); a.keys(ENTER); check('a number',rows()[0][2][-1][:2],['Max Instances','3'])
-    add('persis',ENTER); a.lua(PAUSE%.4); print(listed()); shot('onoff'); a.keys(DOWN,ENTER); check('on or off with the arrow',rows()[0][2][-1][:2],['Persistent','on'])
-    add('bank',ENTER); a.lua(PAUSE%1.4); print(listed()); a.keys('Amb'); print(listed()); shot('bank_new'); a.keys(ENTER); a.lua('settle()'); check('a new bank',rows()[0][2][-1][:2],['Bank','Amb']); shot('all'); shot('narrow',480,900)
+    add('posi',ENTER); a.lua(PAUSE%.4); print(listed()); shot('number'); a.keys(END,*[BACK]*9,'0.25'); print(listed()); a.keys(ENTER); check('a number',rows()[0][2][-1][:2],['Position','0.25'])
+    a.lua('KEYS=true press("+",2) '+PAUSE%.4); a.keys('multi',ENTER); a.lua(PAUSE%.4); a.keys(ESC); a.lua(PAUSE%.3+'press("+",3) '+PAUSE%.4); a.keys('loop',ENTER); a.lua(PAUSE%.4); print(listed()); shot('onoff'); a.keys(DOWN,DOWN,ENTER); check('on or off with the arrow',rows()[0][2][1][2],[['Multi Instrument','Multi Instrument',[['Loop','off',0]]]])
+    add('bank',ENTER); a.lua(PAUSE%1.4); print(listed()); check('banks are in the project, not in the event',listed()[0],['#','Banks in FMOD']); a.keys('Amb'); print(listed()); shot('bank_new'); a.keys(ENTER); a.lua('settle()'); check('a new bank',rows()[0][2][-1][:2],['Bank','Amb']); shot('all'); shot('narrow',480,900)
     print('problems',a.lua('return C.look.problems')); print(a.lua('return render()',120)); a.lua('settle()'); shot('rendered',780,900); check('nothing has changed',a.lua('return C.expect()'),'No changes')
 except Exception as e: print('!!',str(e)[:1500]); a.shot('k_fail'); check('ran',False)
 finally: a.close(); done()

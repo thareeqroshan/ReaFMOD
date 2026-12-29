@@ -20,7 +20,7 @@ Three tracks, and three regions called `jump`. The region render matrix renders 
 
 2. Press **+ Add** and choose **Audio Track**. Its box says `$track`: one audio track in FMOD for each track in REAPER.
 
-   ![The list behind + Add, with a search box and the most used things below it](images/tutorials/layers-add.png)
+   ![The list behind + Add, with a search box on top](images/tutorials/layers-add.png)
 
    Every layer starts where its sound starts inside the region. Cloth and land come a little later, as in REAPER.
 

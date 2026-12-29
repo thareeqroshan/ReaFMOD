@@ -8,28 +8,21 @@ only=[x for x in sys.argv[2:] if not x.startswith('--')]
 HELP=r'''
 PAUSE=function(s) local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>(s or .5) end) end
 local function walk(rows,fn,level) for _,x in ipairs(rows) do fn(x,level or 0) walk(x.rows,fn,(level or 0)+1) end end
-local function setting(x) return x.t=="only" or x.t=="crossfade" or x.t:find("^%a+:")~=nil end
-local function row(n,nth) local r,i=nil,0 walk(C.rows,function(x) if x.n==n then i=i+1 if i==(nth or 1) then r=x end end end) return r or error("no row "..n) end
+local function row(n,nth) local r,i=nil,0 walk(C.rows,function(x) if W.rows[x.t].n==n then i=i+1 if i==(nth or 1) then r=x end end end) return r or error("no row "..n) end
 function add(n,v,to,nth) -- + Add, or the + of a row; then search, choose, type
- if to then local r,k=row(to,nth),0 local at walk(C.rows,function(x) if not setting(x) then k=k+1 if x==r then at=k end end end) press("+",at) else press("+ Add") end
- wait(function() local ok=false C.ask_menu("") return C.menu("") end) PAUSE(.3) fill("search",n) PAUSE(.2) press(n) PAUSE(.3)
- U.close() local new local last=0 walk(C.rows,function(x) if tonumber(x.id)>last then last=tonumber(x.id) new=x end end) local shown=new.n:gsub("^New ","") if v and new.v~=v then box(new,v) end end
+ if to then local r,k=row(to,nth),0 local at walk(C.rows,function(x) if W.rows[x.t].add then k=k+1 if x==r then at=k end end end) press("+",at) else press("+ Add") end
+ PAUSE(.3) fill("search",n) PAUSE(.2) press(n) PAUSE(.3)
+ U.close() local new local last=0 walk(C.rows,function(x) if tonumber(x.id)>last then last=tonumber(x.id) new=x end end) if v and new.v~=v then box(new,v) end end
 function box(x,v) if type(x)=="string" then x=row(x) end local k,at=0,nil walk(C.rows,function(y) if y.v==x.v then k=k+1 if y==x then at=k end end end) fill(x.v,v,at) PAUSE(.3) end
 function place(v) fill("Event Folder",v) PAUSE(.3) end
 function list(n,typed) U.show(row(n),typed) PAUSE(1.5) end -- the list under a box, as if somebody typed there
 function unlist() U.close() PAUSE(.2) end
-function dump() local o={} if C.folder.v~="" then o[1]=("%-28s%s"):format("Event Folder",C.folder.v) end walk(C.rows,function(x,l) o[#o+1]=("%s%s%s"):format(("  "):rep(l),x.n..(" "):rep(28-2*l-#x.n),x.v) end) return table.concat(o,"\n") end
+function dump() local o={} if C.folder.v~="" then o[1]=("%-28s%s"):format("Event Folder",C.folder.v) end walk(C.rows,function(x,l) o[#o+1]=("%s%s%s"):format(("  "):rep(l),W.rows[x.t].n..(" "):rep(28-2*l-#W.rows[x.t].n),x.v) end) return table.concat(o,"\n") end
 function go() settle() press("Render to FMOD") wait(function() return C.status and not C.busy end,90) PAUSE(1.5) return C.status.text end
 '''
 HELP2=r'''
-local words=require "words" local function kind(t) local k=C.types[t] or {} return t=="Event" and "Event" or k.track and "track" or k.inst and "inst" or k.logic and "logic" or "other" end
-local function menu(t) wait(function() return C.ask_menu(t) end) return C.menu(t) end
-local function find(n,nth) local r,i=nil,0 local function w(l) for _,x in ipairs(l) do if x.n==n then i=i+1 if i==(nth or 1) then r=x end end w(x.rows) end end w(C.rows) return r or error("no row "..n) end
-function add(n,v,to,nth) local e for _,x in ipairs(C.rows) do if x.t=="Event" then e=x end end local target=to and find(to,nth) or e local list,m=target.rows,nil
- for _,x in ipairs(words.menu(target.t,kind(target.t),menu(target.t),target.rows)) do if x.n==n then m=x end end
- if not m and not to then for _,x in ipairs(words.menu("","root",menu(""))) do if x.n==n or "New "..x.n==n then m=x list=C.rows end end end
- if not m then error("+ Add has no "..n.." in "..(target.n or "")) end
- local name=words.name(m.t) list[#list+1]=C.row(m.t,name,v or words.start[m.t] or (m.t:find("^%a+:") and "" or name),nil,m.to) C.changed() end
+function add(n,v,to,nth) local target if to then local i=0 plan.each(C.rows,function(x) if W.rows[x.t].n==to then i=i+1 if i==(nth or 1) then target=x end end end) else for _,x in ipairs(C.rows) do target=x end end
+ for _,m in ipairs(W.menu(target)) do if m.n==n then target.rows[#target.rows+1]=C.row(m.t,v or m.v) C.changed() return end end error("+ Add has no "..n.." in "..W.rows[target.t].n) end
 function box(x,v) if type(x)=="string" then x=find(x) end x.v=v C.changed() end
 function place(v) C.folder.v=v C.changed() end
 function list() end function unlist() end
@@ -79,12 +72,12 @@ def music(a):
     check('tracks, loops, markers and parameters',q,[[[n,12,1] for n in ('drums','bass','melody')],[['Calm',0,4,0,0],['Tense',4,4,1,1],['Battle',8,4,2,2]],[['Start',0],['Build',4],['Drop',8]],['Section','drums_Volume','bass_Volume','melody_Volume']]); fmod(a,'music-3','return E("Level")[0].groupTracks[0].modules[0]')
 def engine(a):
     """Engine"""
-    session(a,'engine-session',12); a.lua('place("Vehicles") box("Event","Engine")'); a.lua('add("Single Instrument","$region") add("Parameter Sheet","RPM = $region","Single Instrument") add("Crossfade","500","Single Instrument")'); a.lua('settle()'); win(a,'engine-1',650); a.lua('add("Loop","on","Single Instrument") add("Autopitch",nil,"Single Instrument")'); a.lua('add("Root Pitch","$region","Autopitch")'); a.lua('settle()'); rows(a,'engine'); win(a,'engine-2',790); print(a.lua('return go()'))
-    q=a.js('var e=E("Engine")[0],p=e.parameters[0].preset;return [p.minimum,p.maximum,p.initialValue,e.groupTracks.map(function(g){return g.modules.map(function(m){return [m.name,m.start,m.length,m.looping,m.parameter.preset.presetOwner.name,m.modulators.map(function(x){return [x.entity,x.nameOfPropertyBeingModulated,x.root]})]})})]'); print(q)
-    check('four loops on the RPM sheet, each at its own root',q[3],[[[str(n),n,2500 if n<7000 else 2000,True,'RPM',[['AutopitchModulator','pitch',n]]] for n in (1000,3000,5000,7000)]]); check('range',q[:3],[1000,9000,1000]); fmod(a,'engine-3','return E("Engine")[0].groupTracks[0].modules[1]')
+    session(a,'engine-session',12); a.lua('place("Vehicles") box("Event","Engine")'); a.lua('add("Single Instrument","$region") add("Parameter Sheet","RPM = $region","Single Instrument") add("Crossfade","500","Single Instrument")'); a.lua('settle()'); win(a,'engine-1',650); a.lua('add("Loop",nil,"Single Instrument")'); a.lua('settle()'); rows(a,'engine'); win(a,'engine-2',700); print(a.lua('return go()'))
+    q=a.js('var e=E("Engine")[0],p=e.parameters[0].preset;return [p.minimum,p.maximum,p.initialValue,e.groupTracks.map(function(g){return g.modules.map(function(m){return [m.name,m.start,m.length,m.looping,m.parameter.preset.presetOwner.name]})})]'); print(q)
+    check('four loops on the RPM sheet',q[3],[[[str(n),n,2500 if n<7000 else 2000,True,'RPM'] for n in (1000,3000,5000,7000)]]); check('range',q[:3],[1000,9000,1000]); fmod(a,'engine-3','return E("Engine")[0].groupTracks[0].modules[1]')
 def mixer(a):
     """Jump"""
-    a.lua('place("Player") box("Event","$region") add("Audio Track")'); a.lua('add("Output Bus","SFX") add("Bank","Player")'); a.lua('add("Group Bus","SFX")'); a.lua('add("Max Instances","3")'); a.lua('add("Reverb",nil,"Group Bus")'); a.lua('add("Multi Instrument","$track","Audio Track") add("Random","Pitch","Multi Instrument")'); a.lua('add("Amount","2","Random")'); a.lua('settle()'); rows(a,'mixer'); win(a,'mixer-1',900); print(a.lua('return {C.look.problems,go()}'))
-    q=a.js('var e=E("jump")[0];return [e.mixerInput.output.name,e.banks.map(function(b){return b.name}),e.automatableProperties.maxVoices,e.mixerInput.output.effectChain.effects.map(function(x){return x.entity}),e.groupTracks.map(function(g){return g.modules[0].modulators.map(function(x){return [x.entity,x.nameOfPropertyBeingModulated,x.amount]})})]'); print(q); check('bus, bank and limit',q[:3],['SFX',['Player'],3]); check('reverb and random pitch',(['SFXReverbEffect' in q[3]],q[4]),([True],[[['RandomizerModulator','pitch',2]]]*3)); check('says what was made',a.lua('return C.status.text'),'1 new event, 1 new Bank, 1 new Group Bus. Save the project in FMOD to keep it.'); fmod(a,'mixer-2','return E("jump")[0].groupTracks[0].modules[0]')
+    a.lua('place("Player") box("Event","$region") add("Audio Track")'); a.lua('add("Output Bus","SFX/Player") add("Bank","Player")'); a.lua('settle()'); rows(a,'mixer'); win(a,'mixer-1',700); print(a.lua('return {C.look.problems,go()}'))
+    q=a.js('var e=E("jump")[0];return [e.mixerInput.output.getPath(),e.banks.map(function(b){return b.name})]'); print(q); check('bus and bank',q,['bus:/SFX/Player',['Player']]); check('says what was made',a.lua('return C.status.text'),'1 new event, 1 new Bank, 1 new Output Bus. Save the project in FMOD to keep it.'); fmod(a,'mixer-2','return E("jump")[0].groupTracks[0].modules[0]')
 for f in (variations,layers,surfaces,music,engine,mixer): tutorial(f)
 done()

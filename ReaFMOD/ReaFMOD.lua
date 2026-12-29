@@ -2,16 +2,12 @@
 -- @author tRoshan
 -- @version 0.4.0
 -- @changelog
---   A Parameter Sheet row gives every sound its place: RPM = $region with numbers, Surface = $track with labels. No Position and Length rows needed
+--   Parameter Sheet: RPM = $region gives every sound its place by its number, Surface = $track by its label
 --   Crossfade: how far each sound on a parameter sheet goes on into the next one
---   Parameter Sheet can be added to the event or an Audio Track too, and works without an instrument row
---   Fixed: Volume, effects, modulation and automation of an Event row go to the Master track, so a Spatializer makes the event 3D
---   Fixed: an Audio Track with only Event or Snapshot Instruments no longer gets the sounds of the other tracks too
---   Fixed: LFO, AHDSR and Random move the Intensity of a Snapshot Instrument, not that of the event
---   Fixed: instruments inside a Scatterer Instrument are in its playlist, not next to it
---   Fixed: Seek Speed of a parameter is its Seek Speed. Velocity has a row of its own
---   FMOD writes only the audio files again that changed, which keeps Perforce and Git quiet
---   Fixed: a Parameter Condition or Parameter Sheet that is added after a render splits the playlist into one instrument for each value
+--   + Add shows only what helps to get the sounds into FMOD, and all of it at once. Mixing, effects and modulation are done in FMOD and stay when you render again
+--   A Parameter Condition or Parameter Sheet that is added after a render splits the playlist into one instrument for each value
+--   Tempo Marker also brings the tempo an event starts in
+--   FMOD reads only the audio files again that changed, which keeps Perforce and Git quiet
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

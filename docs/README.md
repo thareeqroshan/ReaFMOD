@@ -10,8 +10,8 @@ Each tutorial starts from an example session and ends with a finished event in F
 | 2 | [A jump in layers](layers.md) | Audio tracks, keeping REAPER's timing, rendering again |
 | 3 | [One footstep event for every surface](surfaces.md) | Parameters, labels, conditions |
 | 4 | [Music that follows the game](music.md) | Loop regions, markers, volume automation |
-| 5 | [A car engine](engine.md) | Parameter sheets, loops, Autopitch |
-| 6 | [Buses, banks and random pitch](mixer.md) | Routing, effects, modulators |
+| 5 | [A car engine](engine.md) | Parameter sheets, crossfades, loops |
+| 6 | [A bus and a bank for your event](mixer.md) | Output buses, banks, searching in FMOD |
 
 To look things up: [Rows and wildcards](rows.md) and [Something is not working](help.md).
 

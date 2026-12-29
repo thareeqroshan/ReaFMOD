@@ -8,7 +8,7 @@ function track(name,items,wavfile) reaper.InsertTrackAtIndex(reaper.CountTracks(
 function region(name,a,b,n) return reaper.AddProjectMarker2(0,true,a,b,name,n or -1,0) end
 function matrix() local i=0 while true do local ok,isr,_,_,_,num=reaper.EnumProjectMarkers(i) if ok==0 then break end if isr then for t=0,reaper.CountTracks(0)-1 do reaper.SetRegionRenderMatrix(0,num,reaper.GetTrack(0,t),1) end end i=i+1 end end
 function settings(pattern,src,bounds,rate) S("RENDER_PATTERN",pattern) S("RENDER_FILE",WAV.."keep") S("RENDER_FORMAT","ZXZhdxgAAQ==") N("PROJECT_SRATE",rate or 48000) N("PROJECT_SRATE_USE",1) N("RENDER_SETTINGS",src) N("RENDER_BOUNDSFLAG",bounds) N("RENDER_SRATE",48000) N("RENDER_CHANNELS",1) N("RENDER_ADDTOPROJ",0) end
-function find(n,rows) for _,x in ipairs(rows or C.rows) do if x.n==n then return x end local y=find(n,x.rows) if y then return y end end end
+function find(n,rows) for _,x in ipairs(rows or C.rows) do if W.rows[x.t].n==n then return x end local y=find(n,x.rows) if y then return y end end end
 function names(nodes) local o={} for i,n in ipairs(nodes) do local s=n.t..":"..tostring(n.n or "-") if n.files then s=s.."x"..#n.files end o[i]=#n["in"]>0 and {s,names(n["in"])} or s end return o end
 '''
 class App:

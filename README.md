@@ -29,7 +29,7 @@ Each one starts from an [example session](examples) and ends with a finished eve
 3. [One footstep event for every surface](docs/surfaces.md)
 4. [Music that follows the game](docs/music.md)
 5. [A car engine](docs/engine.md)
-6. [Buses, banks and random pitch](docs/mixer.md)
+6. [A bus and a bank for your event](docs/mixer.md)
 
 To look things up: [Rows and wildcards](docs/rows.md) and [Something is not working](docs/help.md). **Help** in the window brings you here too.
 
@@ -39,7 +39,7 @@ To look things up: [Rows and wildcards](docs/rows.md) and [Something is not work
 2. Set what to render in REAPER's own render settings, as always.
 3. **Event Folder** is where your events go in FMOD, for example `SFX`. Click into the box to choose one of your folders, or type a new one.
 4. **Event** is what they are called. `$region` makes one event per region.
-5. Press **+ Add** for the next thing. It lists what FMOD has at that place, so anything FMOD can hold can be a row.
+5. Press **+ Add** for the next thing: tracks, instruments, conditions, parameter sheets, loop regions, markers, a bus or a bank.
 6. Look at **Preview**. Every line says if it is **New**, **Updated** or **No change**, and what will be different.
 7. Press **Render to FMOD**.
 
@@ -59,6 +59,7 @@ ReaFMOD updates the audio and keeps your work in FMOD:
 
 - Events you renamed or moved are still found.
 - A setting you changed in FMOD stays as you set it.
+- Effects, modulation, automation and everything else you add in FMOD stays as it is.
 - An instrument, marker or sound you deleted inside an event stays deleted.
 - ReaFMOD never deletes anything in FMOD.
 - Files whose audio did not change are not written, which keeps Perforce and Git quiet.
@@ -75,9 +76,8 @@ Tested on Windows with REAPER 7.86 and FMOD Studio 2.03.13 and 2.04.01. macOS is
 ## Good to know
 
 - To keep the timing of layers, ReaFMOD reads the rendered audio. This needs WAV files.
-- Settings that are a list in FMOD, such as Stealing, take the number of the entry for now.
+- ReaFMOD brings the sounds to the right place in FMOD and keeps them up to date. Mixing and effects are your work in FMOD Studio, where you can hear them.
 - A region or marker is followed when you move or rename it. A new name in an Event row makes a new event.
-- An event can never play itself through Event Instruments. ReaFMOD leaves such a row out and tells you, because FMOD Studio crashes on it.
 
 ## What is inside
 
@@ -101,7 +101,7 @@ python run.py app_first 2.04.01
 python run.py tutorials 2.04.01 --hidden
 ```
 
-`menu` builds every single thing **+ Add** offers and checks that FMOD accepts it. `tutorials` does every tutorial and compares the result in FMOD. Close FMOD Studio first; the tests refuse to run while it is open.
+`menu` makes everything **+ Add** offers and checks that it is in FMOD. `tutorials` does every tutorial and compares the result in FMOD. Close FMOD Studio first; the tests refuse to run while it is open.
 
 ## License
 

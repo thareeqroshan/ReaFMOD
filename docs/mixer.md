@@ -1,8 +1,8 @@
-# 6. Buses, banks and random pitch
+# 6. A bus and a bank for your event
 
 [← Tutorials](README.md) · Look things up: [Rows and wildcards](rows.md)
 
-You take the jump from tutorial 2, send it to a bus with a reverb, put it into a bank, and make every layer sound a little different each time.
+You take the jump from tutorial 2, send it to a bus, and put it into a bank, so it is ready for the game.
 
 **Session:** `examples/Jump/Jump.RPP`
 
@@ -10,23 +10,13 @@ You take the jump from tutorial 2, send it to a bus with a reverb, put it into a
 
 1. Set up the rows from [tutorial 2](layers.md): **Event Folder** `Player`, **Event** `$region`, **Audio Track** `$track`.
 
-2. Press **+ Add**, choose **Output Bus**, and type `SFX`. The list shows the buses you have. If there is no `SFX` yet, the row says **New** and ReaFMOD makes it.
+2. Press **+ Add**, choose **Output Bus**, and type `SFX/Player`. This is the bus `Player` in the bus `SFX`. The list shows the buses you have. A bus that is not there yet says **New**, and ReaFMOD makes it.
 
 3. Press **+ Add**, choose **Bank**, and type `Player`. This works the same way.
 
-   You can also search for a name directly in **+ Add**: type `sfx` and choose the bus, and the **Output Bus** row is ready.
+   ![All rows for the jump, with its bus and its bank](images/tutorials/mixer-1.png)
 
-4. Press **+ Add**, search for **Max Instances**, and type `3`.
-
-5. Press **+ Add**, search for **Group Bus**, and name it `SFX`. This row stands next to the event, because a bus belongs to the project and not to an event. You need it only to change something about the bus.
-
-6. With the small **+** in the **Group Bus** row, search for **Reverb** and add it. Every effect in FMOD is in this list.
-
-7. With the small **+** in the **Audio Track** row, add **Multi Instrument** and change its box to `$track`. With the **+** in that row, search for **Random** and set its box to `Pitch`. Then add **Amount** `2` to the **Random** row. This changes the pitch by up to one semitone up or down, because FMOD centers the range of 2 semitones.
-
-   ![All rows for the jump, its bus and its bank](images/tutorials/mixer-1.png)
-
-8. Press **Render to FMOD**.
+4. Press **Render to FMOD**.
 
    ![The event in FMOD Studio. It no longer says unassigned, because it is in a bank](images/tutorials/mixer-2.png)
 
@@ -36,17 +26,13 @@ You take the jump from tutorial 2, send it to a bus with a reverb, put it into a
 Event Folder                Player
 Event                       $region
   Audio Track               $track
-    Multi Instrument        $track
-      Random                Pitch
-        Amount              2
-  Output Bus                SFX
+  Output Bus                SFX/Player
   Bank                      Player
-  Max Instances             3
-Group Bus                   SFX
-  Reverb                    Reverb
 ```
 
 ## Good to know
 
-- Everything FMOD can hold in a place is in the list behind **+**. Type to search it.
-- Turn the reverb's knobs in FMOD, where you can hear it. They stay when you render again.
+- You can search for a name directly in **+ Add**: type `pla` and choose the bus `SFX/Player`, and the **Output Bus** row is ready.
+- One session with many events can fill several buses or banks: `SFX/$parenttrack` sends every event to the bus with the name of its folder track.
+- Effects on the bus are your work in FMOD Studio, where you can hear them. They stay when you render again.
+- If you send the event to another bus in FMOD, it stays there.

@@ -51,4 +51,4 @@ Event                       Level
 - The order of the rows matters for one thing only: if several markers or regions could jump at the same point, FMOD uses the topmost one, and the upper row in ReaFMOD goes on the upper logic track.
 - Move a region or marker in REAPER and render again: it moves in FMOD too. If you moved it in FMOD yourself, it stays where you put it.
 - **Tempo Marker** with `$tempo` brings REAPER's tempo and time signature changes.
-- Transitions are best made in FMOD, where you can hear them. ReaFMOD leaves them alone when you render again.
+- Make transitions in FMOD, where you can hear them. ReaFMOD leaves them alone when you render again.

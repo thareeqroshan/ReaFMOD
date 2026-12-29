@@ -42,7 +42,7 @@ local function open_window()
   package.loaded.imgui = function() return I end
   _G.U = require "ui"
 end
-local ok, err = xpcall(function() C = require "core" _G.C = C if window == "window" then open_window() end C.start() end, debug.traceback)
+local ok, err = xpcall(function() C = require "core" _G.C, _G.W, _G.plan = C, require "words", require "plan" if window == "window" then open_window() end C.start() end, debug.traceback)
 if not ok then write { error = err } return end
 function ready() wait(function() return C.fmod and C.look and not C.busy end, 25) end
 function render() local res C.render(function(x) res = x end) wait(function() return res or (C.status and C.status.bad and not C.busy) end, 100) return res or { failed = C.status.text } end

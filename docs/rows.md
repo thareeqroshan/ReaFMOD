@@ -20,7 +20,7 @@ The end of a row tells you what it gives, before you render:
 | `0 tracks` in yellow | nothing fits. Look at the wildcard |
 | a few red words | the row cannot work like this. The sentence at the bottom says why, and **Render to FMOD** waits until it is fixed |
 
-**Preview** says the same for every event and track: **New**, **Updated** or **No change**, and what will be different, for example `Max Instances: 3 → 5` or `keeps your Volume`.
+**Preview** says the same for every event and track: **New**, **Updated** or **No change**, and what will be different, for example `Crossfade: 200 → 500` or `keeps your Position`.
 
 ## Typing in a box
 
@@ -45,14 +45,14 @@ The **Event** row can go deeper: with `Player` as the Event Folder, `Steps/$regi
 
 | Press | To add |
 | --- | --- |
-| **+ Add** | something to the last event, or another event, bus, bank or parameter to the project |
+| **+ Add** | something to the last event, or another event |
 | the small **+** in a row | something to this row |
 
-Both show what FMOD Studio can hold in that place, without the settings the row already has. Type to search the whole list. The search also finds things in your FMOD project by their name: `foot` finds the bus `SFX/Footsteps`, and choosing it makes a finished **Output Bus** row. **×** removes a row and everything in it.
+Both show what fits in that place. Type to search. The search also finds things in your FMOD project by their name: `foot` finds the bus `SFX/Footsteps`, and choosing it makes a finished **Output Bus** row. **×** removes a row and everything in it.
 
-The names are FMOD's own. If you know what you would add in FMOD Studio, search for that.
+The names are FMOD's own. What is not in the list, such as effects, modulation or the settings of an instrument, you add in FMOD Studio. It stays when you render again.
 
-## Common rows
+## All rows
 
 | Row | Its box | What it does |
 | --- | --- | --- |
@@ -60,21 +60,17 @@ The names are FMOD's own. If you know what you would add in FMOD Studio, search 
 | **Audio Track** | `$track` | One track per name |
 | **Single Instrument** | a name | One instrument per file |
 | **Multi Instrument**, **Scatterer Instrument** | a name | One instrument per name, with all its files in the playlist |
-| **Event Instrument**, **Snapshot Instrument** | the name of one in FMOD | Plays it. An Audio Track that has only these gets no sounds, as long as another Audio Track takes them |
 | **Programmer Instrument** | a name | A placeholder. Your code chooses the sound |
-| **Position** | `$position`, `$start` or a number | Where instruments start, in seconds, or in the units of their parameter sheet. On an Audio Track you need it only for another place than in REAPER |
-| **Parameter Condition** | `Surface = $track`, `Surface = grass`, `RPM = 1000 to 3000` | When an instrument, marker or loop region is active. In an Audio Track or Event row, it goes to all its instruments. The parameter gets the labels or the range it needs |
+| **Parameter Condition** | `Surface = $track`, `Surface = grass`, `RPM = 1000 to 3000` | When an instrument or a loop region is active. In an Audio Track or Event row, it goes to all its instruments. The parameter gets the labels or the range it needs |
 | **Parameter Sheet** | `RPM = $region`, `Surface = $track`, `RPM = 1000 to 3000` | Puts instruments on that parameter and not on the timeline. Each sound starts at its number and goes on until the next one starts, or fills the space of its label. The parameter gets the labels or the range it needs. Only `RPM` means that every sound covers the whole range |
-| **Crossfade** | a number, such as `500` | How far each sound goes on into the next one on the parameter sheet, while they fade into each other. It is in the list behind **+** of the row that has the Parameter Sheet |
-| **Parameter** | a name | Only to set more about a parameter, such as its **Initial Value** or **Seek Speed**. Conditions and sheets add theirs by themselves |
-| **Labels** | `grass, stone, wood` or `$track` | Labels of a parameter. If it has labels already, new ones go to the end |
-| **Loop Region**, **Transition Region** | `$region` | One per region in REAPER |
+| **Crossfade** | a number, such as `500` | How far each sound goes on into the next one on the parameter sheet, while they fade into each other. It is behind the **+** of the row that has the Parameter Sheet |
+| **Position** | `$position`, `$start` or a number | Where instruments start on the timeline, in seconds. On an Audio Track you need it only for another place than in REAPER |
+| **Loop** | `on` or `off` | Loops the instrument |
+| **Loop Region** | `$region` | One per region in REAPER. A name without a wildcard makes one around the whole event |
 | **Destination Marker** | `$marker` or `$region` | One per marker, or one at the start of each region |
 | **Tempo Marker** | `$tempo` | REAPER's tempo and time signature |
-| **Volume Automation** | a parameter | Fades from silent to full over the parameter |
-| **Output Bus**, **Bank**, **Tag** | a name | Uses the one in FMOD, or makes it. `SFX/Steps` is the bus `Steps` in the bus `SFX` |
-| **Volume**, effects such as **Spatializer** | a number, or nothing | In an Event row they go to the Master track, in an Audio Track row to that track |
-| **Random**, **LFO**, **AHDSR** | a setting such as `Pitch` | Moves that setting |
+| **Volume Automation** | a parameter, such as `$track_Volume` | Fades the track from silent to full over the parameter |
+| **Output Bus**, **Bank** | a name | Uses the one in FMOD, or makes it. `SFX/Steps` is the bus `Steps` in the bus `SFX` |
 | **Only files named** | `*_loop` | This row uses only files with this name. `*` stands for anything |
 
 You do not need an instrument row. Without one, a single file becomes a Single Instrument, and several become a Multi Instrument.
@@ -89,7 +85,6 @@ All of REAPER's render wildcards work, such as `$region`, `$track`, `$parenttrac
 | --- | --- | --- |
 | `$position` | Position | the time of the first sound inside its region, so layers keep their timing |
 | `$start` | Position | the time in the project |
-| `$length` | Length | the length of the file |
 | `$tempo` | Tempo Marker | every tempo and time signature change |
 
 You can mix text and wildcards: `SFX/$parenttrack/$region`.
@@ -115,5 +110,3 @@ You can mix text and wildcards: `SFX/$parenttrack/$region`.
 | Deleted a region or track | leaves the old one in FMOD. ReaFMOD never deletes anything |
 
 Your rows are saved in the REAPER project. Everybody who opens it has the same setup.
-
-In setups made before version 0.3, instruments start at 0 unless there is a **Position** row, as they always did there.
