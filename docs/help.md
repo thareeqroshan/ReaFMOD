@@ -32,13 +32,13 @@ Press **Render settings…** and check the source, the bounds and the file name.
 Look at the number at the end of the row. A wildcard makes one of these for every different name. Less than you expect: some files give the same name. More than you expect: the wildcard is different in every file, such as `$regionnumber`.
 
 **A box has a red frame**
-Something is missing in this row. The message at the bottom of the window says what.
+This row cannot work like this. The red words next to it and the message at the bottom of the window say why. **Render to FMOD** waits until it is fixed.
 
-**FMOD has no Bank called "…"** (or Output Bus, Tag, and so on)
-Press **▾** in the box and choose one from your project. To make a new one, add a row for it with **+ Add**.
+**FMOD has nothing called "…"**
+This row plays or uses something that has to be in FMOD already, such as an event for an Event Instrument. Click into the box and choose one from the list.
 
 **The events go to the wrong place**
-Look at **Event Folder** at the top. Press **▾** to choose a folder from your FMOD project. Under **Preview** you see each event in the folder where it will be.
+Look at **Event Folder** at the top. Click into its box to choose a folder from your FMOD project. Under **Preview** you see each event in the folder where it will be.
 
 **It says New, but the event is already in FMOD**
 It is in another folder. Choose its folder in **Event Folder**.
@@ -52,11 +52,23 @@ Your FMOD project has several buses or parameters with this name. Type the whole
 **These files are also used by …**
 Another event plays a file with the same name. It will get the new audio as well. If you do not want that, change the file name in the render settings.
 
+**… has the range 0 to 10 in FMOD, so it cannot have labels**
+The parameter in your FMOD project works with numbers, and your row gives names. Other events may use its numbers, so ReaFMOD does not change it. Use another name for the parameter.
+
+**… can be only one, and this gives …**
+This box needs one value, but its wildcard gives several. Use a wildcard that is the same for all files of this row, or move the row into a row that splits them, such as an **Audio Track** with `$track`.
+
+**It is also used by …**
+Other events use the same parameter. They get the new labels too. That changes nothing for them: labels that were there keep their place.
+
+**No change, but I changed something in FMOD**
+That is fine. ReaFMOD keeps what you changed there.
+
 **$position needs WAV files**
 Choose WAV as the format in the render settings.
 
 **REAPER's render settings trim leading silence**
-Turn this off in the render settings when you use `$position`. ReaFMOD cuts the silence itself and needs to know how long it was.
+Turn this off in the render settings to keep the timing of your layers. ReaFMOD cuts the silence itself and needs to know how long it was.
 
 ## Rendering
 
@@ -70,10 +82,10 @@ Often an empty region, or a render that was stopped. Nothing was changed in FMOD
 A dialog is open in FMOD Studio.
 
 **… has no label "…"**
-A condition uses a name that the parameter does not have. Add it to the **Labels** row, or in FMOD.
+A condition such as `walk to run` needs both labels in FMOD. Add them there, or with a **Labels** row.
 
-**… cannot be "…"**
-This setting needs a number, or `on` or `off`.
+**… needs a number**, or **… can be on or off**
+The text in the box gives something else. The message says what.
 
 **… would play itself, so it was left out**
 An event cannot contain itself in an Event Instrument, also not through another event.

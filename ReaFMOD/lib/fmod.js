@@ -588,9 +588,9 @@
   function shown(v) { return typeof v === 'number' ? +v.toFixed(3) : v; }
 
   function peek(ctx, n, above) {
-    var root = !above.length, parent = root ? null : above[0].o, r = ctx.res.nodes[n.k] = { s: 'same' }, to = root ? null : aim(n.t), named = !root && titled(n, to), known = root || parent ? ctx.mem[n.k] || named && moved(ctx, n) : null, o = known ? alive(known.id) : null, g = null, aimed = null, extra = [], at, odd = null;
+    var root = !above.length, parent = root ? null : above[0].o, r = ctx.res.nodes[n.k] = { s: 'same' }, curve = /^auto:/.test(n.t), to = root || curve ? null : aim(n.t), named = !root && !curve && titled(n, to), known = root || parent ? ctx.mem[n.k] || named && moved(ctx, n) : null, o = known ? alive(known.id) : null, g = null, aimed = null, extra = [], at, odd = null;
     if (known && !o && !root && !n.needs) { r.s = 'gone'; return r; }
-    if (/^auto:/.test(n.t)) { if (!o) { r.s = 'new'; if (!parameter(n.n)) r.made = 1; } return r; }
+    if (curve) { if (!o) { r.s = 'new'; if (!parameter(n.n)) r.made = 1; } return r; }
     if (M[n.t].properties.nameOfPropertyBeingModulated) {
       var want = plain(n.n), here = above.some(function (a) { return holders(a.t).some(function (t) { if (fits(t, 'AutomatableObject')) for (var p in M[t].properties) if (plain(p) === want) return true; return false; }); });
       if (!here) bad(ctx, n.r, 'not here', (n.l || n.t) + ' cannot move "' + n.n + '" here.');

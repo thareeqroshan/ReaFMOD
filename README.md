@@ -37,10 +37,19 @@ To look things up: [Rows and wildcards](docs/rows.md) and [Something is not work
 
 1. Open your project in FMOD Studio and in REAPER, and run **ReaFMOD** from REAPER's action list.
 2. Set what to render in REAPER's own render settings, as always.
-3. **Event Folder** is where your events go in FMOD, for example `SFX`. Type it, or choose a folder with **▾**.
+3. **Event Folder** is where your events go in FMOD, for example `SFX`. Click into the box to choose one of your folders, or type a new one.
 4. **Event** is what they are called. `$region` makes one event per region.
 5. Press **+ Add** for the next thing. It lists what FMOD has at that place, so anything FMOD can hold can be a row.
-6. Press **Render to FMOD**. **Preview** shows what you will get before you do.
+6. Look at **Preview**. Every line says if it is **New**, **Updated** or **No change**, and what will be different.
+7. Press **Render to FMOD**.
+
+Three rows make footsteps that follow the surface. The parameter and its labels come from the names in REAPER:
+
+```text
+Event                       Footsteps
+  Audio Track               $track
+    Parameter Condition     Surface = $track
+```
 
 ![A music event with markers, conditional loop regions and volume automation per track](docs/images/music.png)
 
@@ -65,9 +74,9 @@ Tested on Windows with REAPER 7.86 and FMOD Studio 2.03.13 and 2.04.01. macOS is
 
 ## Good to know
 
-- `$position` reads the rendered audio and needs WAV files.
+- To keep the timing of layers, ReaFMOD reads the rendered audio. This needs WAV files.
 - Settings that are a list in FMOD, such as Stealing, take the number of the entry for now.
-- A region or marker is followed when you move it. A new name in an Event row makes a new event.
+- A region or marker is followed when you move or rename it. A new name in an Event row makes a new event.
 - An event can never play itself through Event Instruments. ReaFMOD leaves such a row out and tells you, because FMOD Studio crashes on it.
 
 ## What is inside
@@ -77,7 +86,7 @@ Everything is a readable script. There is nothing to compile and no DLL.
 | File | Does |
 | --- | --- |
 | `ReaFMOD.lua` | Starts it |
-| `lib/ui.lua` | The window |
+| `lib/ui.lua`, `list.lua` | The window, and what its lists offer |
 | `lib/core.lua`, `plan.lua`, `session.lua`, `wav.lua`, `words.lua` | Reads REAPER's render settings, turns rows into a plan, renders |
 | `lib/bridge.eel` | Connects to FMOD Studio on your own computer (127.0.0.1, port 3663). It is written in EEL2 because REAPER gives Lua no network access |
 | `lib/fmod.js` | Runs inside FMOD Studio, which only understands JavaScript |

@@ -124,7 +124,8 @@ local function movable(parent)
   local menu = C.menu(parent.t)
   if not menu then C.ask_menu(parent.t) return out end
   for _, s in ipairs(menu.set or {}) do if s[4] == true then out[#out + 1] = words.setting(s[1]) end end
-  table.sort(out)
+  local first = { Volume = "1", Pitch = "2" }
+  table.sort(out, function(a, b) return (first[a] or a) < (first[b] or b) end)
   return out
 end
 

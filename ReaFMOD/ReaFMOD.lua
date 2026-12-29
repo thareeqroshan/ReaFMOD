@@ -1,8 +1,15 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.2.4
+-- @version 0.3.0
 -- @changelog
---   Fixed: the Labels of one event could change the order of a parameter that other events use too. Labels in FMOD keep their place now, and new ones go to the end
+--   Fewer rows: a Parameter Condition such as Surface = $track makes the parameter with its labels, and a parameter sheet its range
+--   Every box has a list that fits it: what is in your FMOD project, and wildcards with what they give. Text and wildcards can be mixed
+--   + Add also finds buses, banks, events and parameters in your FMOD project by their name
+--   Preview says for every line if it is New, Updated or No change, and what will be different
+--   A row that cannot work turns red and says why, before you render
+--   Audio Tracks keep their timing from REAPER without a Position row. Setups you already have stay as they are
+--   Output Bus, Bank and Tag rows make what is not there yet
+--   Another text in an Audio Track or instrument row renames what it made, and so does another name of a region or marker
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

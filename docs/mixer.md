@@ -8,17 +8,17 @@ You take the jump from tutorial 2, send it to a bus with a reverb, put it into a
 
 ## Steps
 
-1. Set up the rows from [tutorial 2](layers.md): **Event Folder** `Player`, **Event** `$region`, **Audio Track** `$track`, **Position** `$position`.
+1. Set up the rows from [tutorial 2](layers.md): **Event Folder** `Player`, **Event** `$region`, **Audio Track** `$track`.
 
-2. Press **+ Add**, search for **Group Bus**, and name it `SFX`. This row stands next to the event, because a bus belongs to the project and not to an event.
+2. Press **+ Add**, choose **Output Bus**, and type `SFX`. The list shows the buses you have. If there is no `SFX` yet, the row says **New** and ReaFMOD makes it.
 
-3. Press **+ Add**, choose **Output Bus**, and type `SFX`. The event now goes to that bus.
+3. Press **+ Add**, choose **Bank**, and type `Player`. This works the same way.
 
-4. Press **+ Add**, search for **New Bank**, and name it `Player`. Then press **+ Add**, choose **Bank**, and type `Player`.
+   You can also search for a name directly in **+ Add**: type `sfx` and choose the bus, and the **Output Bus** row is ready.
 
-   If your buses and banks are already in FMOD, skip the first half of steps 2 to 4. Press **▾** in the box and choose the one you want.
+4. Press **+ Add**, search for **Max Instances**, and type `3`.
 
-5. Press **+ Add**, search for **Max Instances**, and type `3`.
+5. Press **+ Add**, search for **Group Bus**, and name it `SFX`. This row stands next to the event, because a bus belongs to the project and not to an event. You need it only to change something about the bus.
 
 6. With the small **+** in the **Group Bus** row, search for **Reverb** and add it. Every effect in FMOD is in this list.
 
@@ -39,13 +39,11 @@ Event                       $region
     Multi Instrument        $track
       Random                Pitch
         Amount              2
-  Position                  $position
   Output Bus                SFX
   Bank                      Player
   Max Instances             3
 Group Bus                   SFX
   Reverb                    Reverb
-Bank                        Player
 ```
 
 ## Good to know

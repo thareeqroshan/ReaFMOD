@@ -440,7 +440,7 @@ function C.render(done)
     local nodes, problems = build_plan()
     C.nodes, given = nodes, {}
     local written = #s.files > 0 and place_files(s) or 0
-    local total = { made = {}, byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = {}, inside = C.inside(), written = written, files = #s.files }
+    local total = { made = {}, byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = C.linked(), inside = C.inside(), written = written, files = #s.files }
     local before, changed = C.look.nodes, {} -- to say which events are different now
     each_node(nodes, function(n, root) for _, f in ipairs(n.files or {}) do if f.src.written then changed[root.k] = true end end end)
     local pack, first, last = {}, {}, {}
@@ -491,6 +491,20 @@ function C.inside()
   return out
 end
 
+-- Buses, banks and tags that a row like Output Bus makes, because the project does not have them yet
+function C.linked()
+  local out, seen = {}, {}
+  for _, n in ipairs(C.nodes) do if n.t ~= "Event" then seen[n.t .. n.n] = true end end -- they have a row of their own
+  each_node(C.nodes, function(n)
+    local _, x = C.state(n)
+    for _, s in ipairs(n.set) do
+      local c = x and x.set and x.set[s.k]
+      if s.link and s.link ~= "" and s.link ~= "ParameterProxy" and c and c.isNew and not seen[s.link .. s.v] then seen[s.link .. s.v] = true out[#out + 1] = { t = s.link } end
+    end
+  end)
+  return out
+end
+
 -- "2 new events, 1 event updated, 1 new Audio Track"
 function C.sum(new, updated, others, inside)
   local out = {}
@@ -501,7 +515,7 @@ function C.sum(new, updated, others, inside)
   return table.concat(out, ", ")
 end
 function C.expect()
-  local new, updated, others = 0, 0, {}
+  local new, updated, others = 0, 0, C.linked()
   for _, n in ipairs(C.nodes) do
     local s = C.state(n)
     if not s then return "" end
