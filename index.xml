@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="ReaFMOD" commit="412699bdc5eef04a93f1e0141d0a22f9dd51603d">
+<index version="1" name="ReaFMOD" commit="c42e8bccf3ec44872e70b770087b175e15522470">
   <category name="ReaFMOD">
     <reapack name="ReaFMOD.lua" type="script" desc="ReaFMOD">
       <metadata>
@@ -12,7 +12,7 @@
 
 {\pard \ql \f0 \fs24 \sa180 \li0 \fi0 \outlinelevel0 \b \fs34 ReaFMOD\par}
 {\pard \ql \f0 \fs24 \sa180 \li0 \fi0 Render from REAPER straight into FMOD Studio events.\par}
-{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, audio tracks, instruments, markers, loop regions, parameters, buses.\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, sheets, audio tracks, instruments, markers, loop regions, buses.\par}
 {\pard \ql \f0 \fs24 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Before you start\par}
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 1.\tab} Install {\b ReaImGui} from ReaPack too, then restart REAPER.\par}
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 2.\tab} Open your project in FMOD Studio. From FMOD Studio 2.03.14 on, turn on {\b Preferences > Interface > Enable Script Server} and restart FMOD Studio.\par}
@@ -135,6 +135,27 @@ Another text in an Audio Track or instrument row renames what it made, and so do
         <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/412699bdc5eef04a93f1e0141d0a22f9dd51603d/ReaFMOD/lib/bridge.eel</source>
         <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/412699bdc5eef04a93f1e0141d0a22f9dd51603d/ReaFMOD/lib/fmod.js</source>
       </version>
+      <version name="0.4.0" author="tRoshan" time="2026-12-29T22:37:41Z">
+        <changelog><![CDATA[Rows have the same order as in FMOD: an event has sheets, a sheet has tracks, a track has instruments. Every + offers only what comes next
+Timeline, Parameter Sheet and Action Sheet are rows, and an event can have all of them
+On a parameter sheet, Position gives every sound its place: $region by its number, $track by its label. Crossfade lets them go on into each other
+Rows that are added after a render move the sounds to their new sheet, track or instrument, with everything you set on them in FMOD
++ Add shows only what helps to get the sounds into FMOD. Mixing, effects and modulation are done in FMOD and stay when you render again
+Tempo Marker also brings the tempo an event starts in
+FMOD reads only the audio files again that changed, which keeps Perforce and Git quiet]]></changelog>
+        <source main="main">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/ReaFMOD.lua</source>
+        <source file="lib/bridge.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/bridge.lua</source>
+        <source file="lib/core.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/core.lua</source>
+        <source file="lib/json.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/json.lua</source>
+        <source file="lib/list.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/list.lua</source>
+        <source file="lib/plan.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/plan.lua</source>
+        <source file="lib/session.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/session.lua</source>
+        <source file="lib/ui.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/ui.lua</source>
+        <source file="lib/wav.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/wav.lua</source>
+        <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/words.lua</source>
+        <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/bridge.eel</source>
+        <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/c42e8bccf3ec44872e70b770087b175e15522470/ReaFMOD/lib/fmod.js</source>
+      </version>
     </reapack>
   </category>
   <metadata>
@@ -147,7 +168,7 @@ Another text in an Audio Track or instrument row renames what it made, and so do
 
 {\pard \ql \f0 \fs24 \sa180 \li0 \fi0 \outlinelevel0 \b \fs34 ReaFMOD\par}
 {\pard \ql \f0 \fs24 \sa180 \li0 \fi0 Render from REAPER straight into FMOD Studio events.\par}
-{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, audio tracks, instruments, markers, loop regions, parameters, buses.\par}
+{\pard \ql \f0 \fs24 \sa180 \li0 \fi0 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, sheets, audio tracks, instruments, markers, loop regions, buses.\par}
 {\pard \ql \f0 \fs24 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Before you start\par}
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 1.\tab} Install {\b ReaImGui} from ReaPack too, then restart REAPER.\par}
 {\pard \ql \f0 \fs24 \sa0 \li360 \fi-360\ls1\ilvl0\tx360 {\listtext\tab 2.\tab} Open your project in FMOD Studio. From FMOD Studio 2.03.14 on, turn on {\b Preferences > Interface > Enable Script Server} and restart FMOD Studio.\par}
