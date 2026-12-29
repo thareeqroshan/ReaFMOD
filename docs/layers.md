@@ -18,15 +18,17 @@ Three tracks, and three regions called `jump`. The region render matrix renders 
 
    ![One event with one Multi Instrument of nine sounds](images/tutorials/layers-1.png)
 
-2. Press **+ Add** and choose **Audio Track**. Its box says `$track`: one audio track in FMOD for each track in REAPER.
+2. Press **+ Add** and choose **Timeline**. An event in FMOD has sheets: the Timeline, parameter sheets and an Action Sheet. Everything else goes on one of them.
 
-   ![The list behind + Add, with a search box and the most used things below it](images/tutorials/layers-add.png)
+   ![The list behind + Add, with a search box on top](images/tutorials/layers-add.png)
+
+3. Press the small **+** at the right end of the **Timeline** row and choose **Audio Track**. Its box says `$track`: one audio track in FMOD for each track in REAPER. The big **+ Add** adds to the event. The small **+** in a row adds to that row.
 
    Every layer starts where its sound starts inside the region. Cloth and land come a little later, as in REAPER.
 
    ![The event has the tracks whoosh, cloth and land at their own times](images/tutorials/layers-2.png)
 
-3. Press **Render to FMOD** and look at the event in FMOD Studio.
+4. Press **Render to FMOD** and look at the event in FMOD Studio.
 
    ![The event jump in FMOD Studio with three tracks at different times](images/tutorials/layers-4.png)
 
@@ -37,7 +39,8 @@ Three tracks, and three regions called `jump`. The region render matrix renders 
 ```text
 Event Folder                Player
 Event                       $region
-  Audio Track               $track
+  Timeline
+    Audio Track             $track
 ```
 
 ## Change something and render again
@@ -55,4 +58,4 @@ The new cloth is in the event. Your name, your volume and your new place for `la
 ## Good to know
 
 - To find where a sound starts, ReaFMOD listens for the first sound in each file, so this needs WAV files. The silence before it is cut, and small timing differences between the variations stay as they are in REAPER.
-- For another start, add a **Position** row: `0` puts everything at the start, and `$start` uses the time in the whole project.
+- For another start, put an instrument in the **Audio Track** row, and a **Position** in the instrument: `0` puts everything at the start, and `$start` uses the time in the whole project.

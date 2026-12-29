@@ -1,15 +1,14 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.3.0
+-- @version 0.4.0
 -- @changelog
---   Fewer rows: a Parameter Condition such as Surface = $track makes the parameter with its labels, and a parameter sheet its range
---   Every box has a list that fits it: what is in your FMOD project, and wildcards with what they give. Text and wildcards can be mixed
---   + Add also finds buses, banks, events and parameters in your FMOD project by their name
---   Preview says for every line if it is New, Updated or No change, and what will be different
---   A row that cannot work turns red and says why, before you render
---   Audio Tracks keep their timing from REAPER without a Position row. Setups you already have stay as they are
---   Output Bus, Bank and Tag rows make what is not there yet
---   Another text in an Audio Track or instrument row renames what it made, and so does another name of a region or marker
+--   Rows have the same order as in FMOD: an event has sheets, a sheet has tracks, a track has instruments. Every + offers only what comes next
+--   Timeline, Parameter Sheet and Action Sheet are rows, and an event can have all of them
+--   On a parameter sheet, Position gives every sound its place: $region by its number, $track by its label. Crossfade lets them go on into each other
+--   Rows that are added after a render move the sounds to their new sheet, track or instrument, with everything you set on them in FMOD
+--   + Add shows only what helps to get the sounds into FMOD. Mixing, effects and modulation are done in FMOD and stay when you render again
+--   Tempo Marker also brings the tempo an event starts in
+--   FMOD reads only the audio files again that changed, which keeps Perforce and Git quiet
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD
@@ -20,7 +19,7 @@
 --   Render from REAPER straight into FMOD Studio events.
 --
 --   REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD:
---   events, audio tracks, instruments, markers, loop regions, parameters, buses.
+--   events, sheets, audio tracks, instruments, markers, loop regions, buses.
 --
 --   ## Before you start
 --

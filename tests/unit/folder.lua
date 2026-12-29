@@ -13,10 +13,10 @@ local function files(texts)
   return out
 end
 local function case(folder, row, want, problem)
-  local rows = { { id = "2", t = "Event", n = "Event", v = row, rows = {} } }
+  local rows = { { id = "2", t = "Event", v = row, rows = {} } }
   local texts = plan.texts(rows, folder)
   for _, t in ipairs(texts) do assert(not t:find("event:"), "REAPER must never see event:/") end
-  local nodes, problems = plan.build(rows, { files = files(texts), markers = {}, tempos = {} }, { Event = { root = true } }, folder)
+  local nodes, problems = plan.build(rows, { files = files(texts), markers = {}, tempos = {} }, { t = "folder", v = folder, rows = {} })
   local got = {} for i, n in ipairs(nodes) do got[i] = n.n end
   local s = table.concat(got, ", ")
   if s == want and problems[1] == problem then ok = ok + 1 else bad = bad + 1 print(("FAIL %q + %q\n  got  %s  %s\n  want %s  %s"):format(folder, row, s, tostring(problems[1]), want, tostring(problem))) end

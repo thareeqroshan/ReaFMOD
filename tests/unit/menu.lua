@@ -2,22 +2,25 @@
 package.path = "ReaFMOD/lib/?.lua;" .. package.path
 local words = require "words"
 local ok, bad = 0, 0
-local function s(k, moves) return { k, "", "", moves or false } end
-local PARAMETER = { inside = { "Automator", "SnapshotProperty" }, links = {}, set = { s "note", s "color", s "name", s "parameterType", s "minimum", s "maximum", s "enumerationLabels", s "isGlobal", s "isReadOnly", s "isHeld", s "initialValue", s "velocity", s "cursorPosition", s "isExposedRecursively" } }
-local INSTRUMENT = { inside = { "ParameterCondition", "LFOModulator" }, links = { { "parameter", "ParameterProxy" } }, set = { s("volume", true), s("pitch", true), s "start", s "looping" } }
-local function case(name, type, kind, menu, rows, want)
+local function case(name, t, rows, want, sheet)
   local have, got = {}, {}
-  for i, t in ipairs(rows) do have[i] = { t = t } end
-  for i, m in ipairs(words.menu(type, kind, menu, have)) do got[i] = m.n end
+  for i, c in ipairs(rows) do have[i] = { t = c, v = "", rows = {} } end
+  for i, m in ipairs(words.menu({ t = t, v = "", rows = have }, sheet and { t = sheet })) do got[i] = m.n end
   got = table.concat(got, ", ")
   if got == want then ok = ok + 1 else bad = bad + 1 print(("FAIL %s\n  got  %s\n  want %s"):format(name, got, want)) end
 end
-for _, t in ipairs { "ParameterProxy", "ParameterPreset" } do
-  case("new", t, "other", PARAMETER, {}, "Labels, Minimum, Maximum, Initial Value, Seek Speed, Global, Hold Value, Parameter Type, Read-only, Only files named")
-  case("labels", t, "other", PARAMETER, { "set:enumerationLabels" }, "Initial Value, Global, Hold Value, Read-only, Seek Speed, Only files named")
-  case("minimum", t, "other", PARAMETER, { "set:minimum" }, "Maximum, Initial Value, Seek Speed, Global, Hold Value, Parameter Type, Read-only, Labels, Only files named")
-  case("both", t, "other", PARAMETER, { "set:minimum", "set:maximum" }, "Initial Value, Seek Speed, Global, Hold Value, Parameter Type, Read-only, Labels, Only files named")
-end
-case("instrument", "MultiSound", "inst", INSTRUMENT, {}, "Position, Parameter Sheet, Volume, Pitch, Parameter Condition, Volume Automation, Loop, LFO, Only files named, Pitch Automation")
-case("a setting is there once, the rest as often as you like", "MultiSound", "inst", INSTRUMENT, { "set:start", "link:parameter", "ParameterCondition", "auto:volume", "LFOModulator", "only" }, "Volume, Pitch, Parameter Condition, Volume Automation, Loop, LFO, Only files named, Pitch Automation")
+case("an event has sheets", "Event", {}, "Timeline, Parameter Sheet, Action Sheet, Output Bus, Bank, Only files named")
+case("one Timeline, one Action Sheet, one bus and one bank, but as many parameter sheets as you like", "Event", { "timeline", "sheet", "ActionSheet", "output", "bank" }, "Parameter Sheet, Only files named")
+case("the Timeline has tracks", "timeline", { "GroupTrack" }, "Audio Track, Loop Region, Destination Marker, Tempo Marker, Only files named", "timeline")
+case("so does a parameter sheet", "sheet", {}, "Audio Track, Crossfade, Only files named", "sheet")
+case("one crossfade", "sheet", { "crossfade" }, "Audio Track, Only files named", "sheet")
+case("an Action Sheet has none, only instruments", "ActionSheet", {}, "Single Instrument, Multi Instrument, Programmer Instrument, Only files named", "ActionSheet")
+case("a track has instruments", "GroupTrack", {}, "Single Instrument, Multi Instrument, Scatterer Instrument, Programmer Instrument, Volume Automation, Only files named", "timeline")
+case("an instrument", "MultiSound", { "condition" }, "Position, Parameter Condition, Loop, Only files named", "sheet")
+case("one Position", "MultiSound", { "position", "loop" }, "Parameter Condition, Only files named", "timeline")
+case("no place and no condition on an Action Sheet", "MultiSound", {}, "Loop, Only files named", "ActionSheet")
+case("a loop region", "LoopRegion", {}, "Parameter Condition", "timeline")
+case("a marker", "NamedMarker", {}, "", "timeline")
+case("a setting", "position", {}, "", "timeline")
+for t, k in pairs(words.rows) do for _, x in ipairs(k.add or {}) do if words.rows[x] then ok = ok + 1 else bad = bad + 1 print("FAIL " .. t .. " offers " .. x) end end end
 print(ok .. " ok, " .. bad .. " failed")

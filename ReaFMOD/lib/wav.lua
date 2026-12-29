@@ -28,12 +28,12 @@ function W.parse(s)
   return w
 end
 
--- First frame that can be heard. 0 when unsure, which only means nothing is cut.
+-- First frame that can be heard. 0 when unsure or silent, which only means nothing is cut.
 function W.first_sound(w)
   local d, bytes = w.chunks[w.data][2], w.bits // 8
   if bytes < 2 then return 0 end
   local i = d:find("[^\0]")
-  if not i then return w.frames end
+  if not i then return 0 end
   local fmt, full
   if w.float then fmt, full = bytes == 8 and "<d" or "<f", 1 else fmt, full = "<i" .. bytes, 2 ^ (w.bits - 1) end
   local limit = SILENCE * full
@@ -43,7 +43,7 @@ function W.first_sound(w)
       if v > limit or v < -limit then return (p - 1) // w.block end
     end
   end
-  return w.frames
+  return 0
 end
 
 -- Removes frames from the start, or adds silence there when the number is negative. Loop points and cues move along.

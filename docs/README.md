@@ -7,11 +7,11 @@ Each tutorial starts from an example session and ends with a finished event in F
 | | Tutorial | You learn |
 | --- | --- | --- |
 | 1 | [Footsteps with variations](variations.md) | Events, folders, Multi Instruments |
-| 2 | [A jump in layers](layers.md) | Audio tracks, keeping REAPER's timing, rendering again |
+| 2 | [A jump in layers](layers.md) | The Timeline, audio tracks, keeping REAPER's timing, rendering again |
 | 3 | [One footstep event for every surface](surfaces.md) | Parameters, labels, conditions |
 | 4 | [Music that follows the game](music.md) | Loop regions, markers, volume automation |
-| 5 | [A car engine](engine.md) | Parameter sheets, loops, Autopitch |
-| 6 | [Buses, banks and random pitch](mixer.md) | Routing, effects, modulators |
+| 5 | [A car engine](engine.md) | Parameter sheets, crossfades, loops |
+| 6 | [A bus and a bank for your event](mixer.md) | Output buses, banks, searching in FMOD |
 
 To look things up: [Rows and wildcards](rows.md) and [Something is not working](help.md).
 
@@ -25,7 +25,7 @@ For FMOD, use a new, empty project: **File > New**, then save it once.
 
 1. **REAPER's render settings decide which files exist.** You set them like you always do.
 2. **Event Folder decides where your events go** in FMOD's Events browser.
-3. **Rows decide what those files become in FMOD.** You start with one row, `Event`, and add one thing at a time with **+ Add**.
+3. **Rows decide what those files become in FMOD.** You start with one row, `Event`, and add one thing at a time with **+**, in the same order as in FMOD: event, sheet, track, instrument.
 4. **Wildcards do the sorting.** `$region` in the Event row makes one event for each region name. Files that give the same name end up in the same event.
 
 **Preview**, in the bottom half of the window, always shows what you will get. Nothing changes in FMOD until you press **Render to FMOD**.

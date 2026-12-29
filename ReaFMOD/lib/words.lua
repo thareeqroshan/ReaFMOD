@@ -1,125 +1,61 @@
 -- @noindex
--- FMOD's own words for things its scripting API spells differently. This is only spelling:
--- anything that is not in here still works, and shows FMOD's internal name with spaces.
+-- Every kind of row, in FMOD's and REAPER's own words, and what + offers in it: what comes next in FMOD, and nothing else.
+-- An event has sheets, a sheet has tracks, a track has instruments. Rows can stop early, but they cannot skip one of these.
+-- Capitals: an object in FMOD, with the name its scripting API uses. Small letters: something that belongs to the row above.
+--   n: its name, icon, v: what a new row starts with, add: what + offers in it, choices: the only texts for its box, plain: it has no box
+--   sheet, track, inst, logic: what it is. files: how many sounds it holds, one or many
+--   once: a second one would make no sense, timed: not on an Action Sheet, names: what the list under its box shows from FMOD, empty: its box can be empty
 local W = {}
 
-W.types = {
-  GroupTrack = "Audio Track", ReturnTrack = "Return Track", NamedMarker = "Destination Marker", LoopRegion = "Loop Region", ParameterProxy = "Parameter",
-  ParameterCondition = "Parameter Condition", EventCondition = "Event Condition", SoundScatterer = "Scatterer Instrument", SnapshotModule = "Snapshot Instrument",
-  PluginSound = "Plug-in Instrument", AudioTableSound = "Audio Table Instrument", MixerGroup = "Group Bus", MixerReturn = "Return Bus", MixerVCA = "VCA",
-  MixerSend = "Send", ParameterPreset = "Parameter", ThreeEQEffect = "3-EQ", ParamEqEffect = "Parametric EQ", MultibandEqEffect = "Multiband EQ", SFXReverbEffect = "Reverb",
-  ITEchoEffect = "IT Echo", PluginEffect = "Plug-in Effect", ProxyEffect = "Preset Effect", LFOModulator = "LFO", ADSRModulator = "AHDSR", RandomizerModulator = "Random", AutopitchModulator = "Autopitch",
+local instrument = { "position", "condition", "loop", "only" }
+W.rows = {
+  folder = { n = "Event Folder", icon = "folder", names = "folder", empty = true },
+  Event = { n = "Event", icon = "event", v = "$region", names = "Event", add = { "timeline", "sheet", "ActionSheet", "output", "bank", "only" } },
+  timeline = { n = "Timeline", icon = "timeline", sheet = true, once = true, plain = true, add = { "GroupTrack", "LoopRegion", "NamedMarker", "TempoMarker", "only" } },
+  sheet = { n = "Parameter Sheet", icon = "curve", sheet = true, names = "parameter", add = { "GroupTrack", "crossfade", "only" } },
+  ActionSheet = { n = "Action Sheet", icon = "actions", v = "Concurrent", sheet = true, once = true, choices = { "Concurrent", "Consecutive" }, add = { "SingleSound", "MultiSound", "ProgrammerSound", "only" } },
+  GroupTrack = { n = "Audio Track", icon = "track", v = "$track", names = "GroupTrack", track = true, add = { "SingleSound", "MultiSound", "SoundScatterer", "ProgrammerSound", "volume", "only" } },
+  SingleSound = { n = "Single Instrument", icon = "inst", names = "SingleSound", inst = true, files = "one", empty = true, add = instrument },
+  MultiSound = { n = "Multi Instrument", icon = "inst", names = "MultiSound", inst = true, files = "many", empty = true, add = instrument },
+  SoundScatterer = { n = "Scatterer Instrument", icon = "inst", names = "SoundScatterer", inst = true, files = "many", empty = true, add = instrument },
+  ProgrammerSound = { n = "Programmer Instrument", icon = "inst", names = "ProgrammerSound", inst = true, empty = true, add = instrument }, -- the game gives it its sounds
+  NamedMarker = { n = "Destination Marker", icon = "marker", v = "$marker", names = "NamedMarker", logic = "marker", empty = true },
+  LoopRegion = { n = "Loop Region", icon = "loop", v = "$region", names = "LoopRegion", logic = "region", empty = true, add = { "condition" } },
+  TempoMarker = { n = "Tempo Marker", icon = "marker", v = "$tempo", logic = "marker" },
+  crossfade = { n = "Crossfade", icon = "dial", once = true },
+  position = { n = "Position", icon = "dial", v = "$position", once = true, timed = true },
+  condition = { n = "Parameter Condition", icon = "curve", names = "parameter", timed = true },
+  loop = { n = "Loop", icon = "dial", v = "on", once = true, choices = { "on", "off" } },
+  volume = { n = "Volume Automation", icon = "curve", v = "$track_Volume", names = "parameter" },
+  output = { n = "Output Bus", icon = "dial", names = "bus", once = true },
+  bank = { n = "Bank", icon = "dial", names = "bank", once = true },
+  only = { n = "Only files named", icon = "dial", v = "*" },
+  parameter = { n = "Parameter" }, -- has no row: an event gets every parameter its rows use
 }
-W.settings = {
-  start = "Position", maxVoices = "Max Instances", voiceStealing = "Stealing", triggerCooldown = "Cooldown", isPersistent = "Persistent", maximumDistance = "Max Distance",
-  minimumDistance = "Min Distance", dopplerEnabled = "Doppler", dopplerScale = "Doppler Scale", snapshotIntensity = "Intensity", triggerProbability = "Probability",
-  triggerProbabilityEnabled = "Probability On", playlistMode = "Playlist Selection Mode", looping = "Loop", isAsync = "Async", isCutoff = "Cut", quantizationInterval = "Quantization Interval",
-  minimumTimeDelay = "Min Delay Interval", maximumTimeDelay = "Max Delay Interval", initialValue = "Initial Value", isGlobal = "Global", isReadOnly = "Read-only", isHeld = "Hold Value",
-  enumerationLabels = "Labels", velocity = "Seek Speed", parameterType = "Parameter Type",
-  root = "Root Pitch", pitchAtMinimum = "Min Pitch", lowGain = "Low", midGain = "Mid", highGain = "High",
-}
-W.links = { audioFile = "Audio File", placeholder = "Placeholder Asset", referenceableData = "Impulse Response", commandTarget = "Command Target", mixerReturn = "Return Bus", banks = "Bank", output = "Output Bus", parameter = "Parameter Sheet", tags = "Tag", preset = "Preset" }
-
--- FMOD keeps these in the same list, but they belong to its own window or to profiling
-W.hidden = { "^Profiler", "^Sandbox", "^Transition%a+Sound$", "^Transition%a+Curve$", "EffectChain$", "^ControlSurface", "^SnapshotProperty$", "^SnapshotTrack$", "^ActionSheet$", "^Automat", "FadeCurve", "^Playlist", "^PlayPercentage$", "^FadeCurve$", "^MixerBusFader$", "^MixerBusPanner$", "^MasterTrack$", "^Platform$", "^UserProperty$", "Folder$",
-  "^EventMixer", "^MixerInput$", "^MixerMaster$", "^SnapshotList$", "^Timeline$", "^MarkerTrack$", "^ParameterProperty$", "^AudioTable$", "^EffectPreset$", "^MixerPort$" }
-W.hidden_settings = { "^ui", "^derived", "^isDefault$", "^cursorPosition$", "^name$", "^color$", "^note$", "^timelocked", "^offsetSource$", "^isExposed", "^streaming$", "^nameOfPropertyBeingModulated$", "^isProxyEnabled$" }
-
--- Shown first under + Add. Everything else is one search away.
-W.first = {
-  Event = { "GroupTrack", "ParameterCondition", "MultiSound", "NamedMarker", "LoopRegion", "link:output", "link:banks", "ParameterProxy", "set:start" },
-  track = { "ParameterCondition", "auto:volume", "set:volume", "set:start", "MultiSound", "SoundScatterer", "ProgrammerSound", "ThreeEQEffect", "MixerSend" },
-  inst = { "set:start", "link:parameter", "set:volume", "set:pitch", "ParameterCondition", "auto:volume", "set:playlistMode", "set:looping" },
-  logic = { "ParameterCondition", "set:triggerProbability", "set:quantizationInterval", "set:position" },
-  other = { "set:volume", "set:minimum", "set:maximum", "set:initialValue" },
-  -- A Parameter row: at the start, once it has labels, and once it has a range
-  parameter = { "set:enumerationLabels", "set:minimum", "set:maximum", "set:initialValue", "set:velocity", "set:isGlobal", "set:isHeld", "set:parameterType", "set:isReadOnly" },
-  labeled = { "set:initialValue", "set:isGlobal", "set:isHeld", "set:isReadOnly", "set:velocity" },
-  ranged = { "set:minimum", "set:maximum", "set:initialValue", "set:velocity", "set:isGlobal", "set:isHeld", "set:parameterType", "set:isReadOnly" },
-}
--- Labels decide the type and the range of a parameter, so these would do nothing next to them
-W.decided = { ["set:enumerationLabels"] = { "set:parameterType", "set:minimum", "set:maximum" } }
-
--- What a new row starts with
-W.start = {
-  Event = "$region", Snapshot = "$region", GroupTrack = "$track", NamedMarker = "$marker", LoopRegion = "$region", TransitionRegion = "$region", TempoMarker = "$tempo",
-  ["set:start"] = "$position", ["auto:volume"] = "$track_Volume", only = "*",
-  EventSound = "", SnapshotModule = "", MixerSend = "", ProxyEffect = "", PluginEffect = "", PluginSound = "", ParameterProxy = "", ParameterCondition = "",
-  LFOModulator = "Volume", ADSRModulator = "Volume", RandomizerModulator = "Pitch", AutopitchModulator = "Pitch", SeekModulator = "Volume", SidechainModulator = "Volume", SpectralSidechainModulator = "Volume",
-}
-
-local function spaced(s)
-  s = s:gsub("(%l)(%u)", "%1 %2"):gsub("(%u)(%u%l)", "%1 %2")
-  return s:sub(1, 1):upper() .. s:sub(2)
-end
-
-local function hidden(list, s) for _, p in ipairs(list) do if s:find(p) then return true end end return false end
-
-function W.type(t)
-  if W.types[t] then return W.types[t] end
-  local a = t:match("^(.+)Sound$") if a then return spaced(a) .. " Instrument" end
-  a = t:match("^(.+)Effect$") or t:match("^(.+)Modulator$")
-  return spaced(a or t)
-end
-function W.setting(k) return W.settings[k] or spaced(k) end
-function W.key(name) -- the other way around: "Probability" is triggerProbability
-  for k, n in pairs(W.settings) do if n:lower() == name:lower() then return k end end
-  return name
-end
-
-function W.name(t)
-  local kind, key = t:match("^(%a+):(.+)$")
-  if t == "only" then return "Only files named" end
-  if kind == "set" then return W.setting(key) end
-  if kind == "link" then return W.links[key] or spaced(key) end
-  if kind == "auto" then return W.setting(key) .. " Automation" end
-  return W.type(t)
-end
+for t, x in pairs(W.rows) do x.t = t end
 
 function W.plural(w) return w .. (w:find("s$") and "es" or "s") end
 function W.count(n, w) return n .. " " .. (n == 1 and w or W.plural(w)) end
--- "2 new events, 1 new Group Bus". list holds { t = type, l = label }
+-- "2 new Audio Tracks, 1 new Bank", from a list of types
 function W.tally(list, before)
   local by, order = {}, {}
-  for _, x in ipairs(list) do
-    local w = x.t == "Event" and "event" or x.l or W.type(x.t)
-    if not by[w] then by[w] = 0 table.insert(order, x.t == "Event" and 1 or #order + 1, w) end
-    by[w] = by[w] + 1
+  for _, t in ipairs(list) do
+    if not by[t] then by[t] = 0 order[#order + 1] = t end
+    by[t] = by[t] + 1
   end
-  for i, w in ipairs(order) do order[i] = W.count(by[w], before .. w) end
+  for i, t in ipairs(order) do order[i] = W.count(by[t], before .. W.rows[t].n) end
   return table.concat(order, ", ")
 end
 
--- The + Add list for one kind of row, from what FMOD said (see menu() in fmod.js).
--- rows is what the row already has: a setting is there once, so it is not offered again.
-function W.menu(type, kind, menu, rows)
-  local all, seen, has, off = {}, {}, {}, {}
-  for _, c in ipairs(rows or {}) do
-    has[c.t] = true
-    if c.t:find("^set:") or c.t:find("^link:") then off[c.t] = true end
-    for _, t in ipairs(W.decided[c.t] or {}) do off[t] = true end
+-- What + offers in a row. sheet: the row of the sheet it is on
+function W.menu(row, sheet)
+  local has, out = {}, {}
+  for _, c in ipairs(row.rows) do has[c.t] = true end
+  for _, t in ipairs(W.rows[row.t].add or {}) do
+    local x = W.rows[t]
+    if not (x.once and has[t]) and not (x.timed and sheet and sheet.t == "ActionSheet") then out[#out + 1] = x end
   end
-  local function add(t, to)
-    if off[t] then return end
-    local n = W.name(t)
-    if not seen[n] then seen[n] = true all[#all + 1] = { t = t, n = n, to = to } end
-  end
-  for _, t in ipairs(menu.inside or {}) do if not hidden(W.hidden, t) then add(t) end end
-  for _, l in ipairs(menu.links or {}) do add("link:" .. l[1], l[2]) end
-  for _, s in ipairs(menu.set or {}) do if not hidden(W.hidden_settings, s[1]) then add("set:" .. s[1]) end end
-  if type == "Event" or kind == "track" then add("set:start") add("ParameterCondition") end -- for all instruments in it
-  if type ~= "" and kind ~= "logic" then add("only") end
-  for _, s in ipairs(menu.set or {}) do if s[4] == true and not hidden(W.hidden_settings, s[1]) then add("auto:" .. s[1]) end end
-  local first = W.first[type] or W.first[kind] or W.first.other
-  if W.type(type) == "Parameter" then first = has["set:enumerationLabels"] and W.first.labeled or (has["set:minimum"] or has["set:maximum"]) and W.first.ranged or W.first.parameter end
-  local rank = {}
-  for i, t in ipairs(first) do rank[t] = i end
-  table.sort(all, function(a, b)
-    local x, y = rank[a.t] or 99, rank[b.t] or 99
-    if x ~= y then return x < y end
-    return a.n < b.n
-  end)
-  return all
+  return out
 end
 
 return W

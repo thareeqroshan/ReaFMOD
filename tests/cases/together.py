@@ -2,7 +2,7 @@
 import sys; from applab import *; from reaperlab import idle, Reaper
 if idle()<300 and '--now' not in sys.argv: sys.exit('Someone is using this PC. Try later, or add --now.')
 a=App(sys.argv[1],'Together',window=True,studio=(1100,860)); other=None
-selected=lambda: a.lua('local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>1.2 end) local f repeat C.ask_choices("folder") coroutine.yield() f=C.choices("folder") until f and reaper.time_precise()-t>3.5 return f.selected or "nothing"')
+selected=lambda: a.lua('local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>1.2 end) local f repeat coroutine.yield() f=C.choices("folder") until f and reaper.time_precise()-t>3.5 return f.selected or "nothing"')
 try:
     a.lua('track("whoosh",{3,5}) region("jump",3,4,1) region("land",5,6,2) matrix() settings("$region",8,3) C.load() ready()')
     a.js('var r=P.workspace.masterEventFolder,p=P.create("EventFolder"),s=P.create("EventFolder"),e=P.create("Event");p.name="Player";p.folder=r;s.name="Steps";s.folder=p;e.name="grass";e.folder=s;studio.window.navigateTo(e);return 1'); time.sleep(1)

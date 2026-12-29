@@ -14,9 +14,9 @@ Three tracks, rendered as stems over the whole length. The regions `Calm`, `Tens
 
 1. Run **ReaFMOD**, type `Music` into **Event Folder**, and change the **Event** row to `Level`.
 
-2. Press **+ Add** and choose **Audio Track**. Leave `$track` as it is.
+2. Press **+ Add** and choose **Timeline**. With the small **+** in the **Timeline** row, add an **Audio Track**. Leave `$track` as it is.
 
-3. Press **+ Add** and choose **Loop Region**. Its box says `$region`: one loop region in FMOD for each region in REAPER, at the same time.
+3. With the same **+**, add a **Loop Region**. Its box says `$region`: one loop region in FMOD for each region in REAPER, at the same time.
 
    ![The event with three tracks and the loop regions Calm, Tense and Battle](images/tutorials/music-1.png)
 
@@ -24,7 +24,7 @@ Three tracks, rendered as stems over the whole length. The regions `Calm`, `Tens
 
    This makes a parameter called `Section` with the labels `Calm`, `Tense` and `Battle`. Every section now loops only while `Section` has its name. After that, the music goes on to the next one.
 
-5. Press **+ Add** and choose **Destination Marker**. `$marker` brings all REAPER markers.
+5. With the **+** in the **Timeline** row, add a **Destination Marker**. `$marker` brings all REAPER markers.
 
 6. Press the small **+** in the **Audio Track** row and choose **Volume Automation**. Its box says `$track_Volume`: a parameter for each track that fades it from silent (0) to full (1).
 
@@ -39,11 +39,12 @@ Three tracks, rendered as stems over the whole length. The regions `Calm`, `Tens
 ```text
 Event Folder                Music
 Event                       Level
-  Audio Track               $track
-    Volume Automation       $track_Volume
-  Loop Region               $region
-    Parameter Condition     Section = $region
-  Destination Marker        $marker
+  Timeline
+    Audio Track             $track
+      Volume Automation     $track_Volume
+    Loop Region             $region
+      Parameter Condition   Section = $region
+    Destination Marker      $marker
 ```
 
 ## Good to know
@@ -51,4 +52,4 @@ Event                       Level
 - The order of the rows matters for one thing only: if several markers or regions could jump at the same point, FMOD uses the topmost one, and the upper row in ReaFMOD goes on the upper logic track.
 - Move a region or marker in REAPER and render again: it moves in FMOD too. If you moved it in FMOD yourself, it stays where you put it.
 - **Tempo Marker** with `$tempo` brings REAPER's tempo and time signature changes.
-- Transitions are best made in FMOD, where you can hear them. ReaFMOD leaves them alone when you render again.
+- Make transitions in FMOD, where you can hear them. ReaFMOD leaves them alone when you render again.

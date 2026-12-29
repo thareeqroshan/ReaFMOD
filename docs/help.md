@@ -34,9 +34,6 @@ Look at the number at the end of the row. A wildcard makes one of these for ever
 **A box has a red frame**
 This row cannot work like this. The red words next to it and the message at the bottom of the window say why. **Render to FMOD** waits until it is fixed.
 
-**FMOD has nothing called "…"**
-This row plays or uses something that has to be in FMOD already, such as an event for an Event Instrument. Click into the box and choose one from the list.
-
 **The events go to the wrong place**
 Look at **Event Folder** at the top. Click into its box to choose a folder from your FMOD project. Under **Preview** you see each event in the folder where it will be.
 
@@ -46,9 +43,6 @@ It is in another folder. Choose its folder in **Event Folder**.
 **Two events have this name**
 They are in the same folder in FMOD, so ReaFMOD cannot tell them apart. Rename one of them in FMOD Studio.
 
-**Which one? Type the folder too**
-Your FMOD project has several buses or parameters with this name. Type the whole path, for example `SFX/Steps`.
-
 **These files are also used by …**
 Another event plays a file with the same name. It will get the new audio as well. If you do not want that, change the file name in the render settings.
 
@@ -57,6 +51,21 @@ The parameter in your FMOD project works with numbers, and your row gives names.
 
 **… can be only one, and this gives …**
 This box needs one value, but its wildcard gives several. Use a wildcard that is the same for all files of this row, or move the row into a row that splits them, such as an **Audio Track** with `$track`.
+
+**… needs a parameter, and Timeline is not one**
+**Volume Automation**, **Parameter Condition** and **Parameter Sheet** follow a parameter. Click into the box to choose one, or type a new name. To start a sound at a time, use a **Timeline** row, and **Position** in its instrument.
+
+**All sounds on a parameter sheet play together**
+No row says where they go, so every sound covers the whole sheet. Add a **Position** to the instrument and type `$region`, and each one gets its own place.
+
+**$position is a time, for the Timeline**
+On a parameter sheet, **Position** is a value of the parameter. Type a number, or a wildcard that gives one, such as `$region`.
+
+**What I want to add is not behind the +**
+Every **+** offers what comes next in that row. Instruments are in an **Audio Track**, tracks are in a **Timeline** or a **Parameter Sheet**, and those are in the event. See [the order of rows](rows.md#the-order-of-rows).
+
+**Crossfade needs …**
+A crossfade goes from one sound to the next, so it needs a parameter with a range, and instruments with a **Position**, such as `$region`.
 
 **It is also used by …**
 Other events use the same parameter. They get the new labels too. That changes nothing for them: labels that were there keep their place.
@@ -82,13 +91,10 @@ Often an empty region, or a render that was stopped. Nothing was changed in FMOD
 A dialog is open in FMOD Studio.
 
 **… has no label "…"**
-A condition such as `walk to run` needs both labels in FMOD. Add them there, or with a **Labels** row.
+A condition such as `walk to run` needs both labels in FMOD. Add them there.
 
 **… needs a number**, or **… can be on or off**
 The text in the box gives something else. The message says what.
-
-**… would play itself, so it was left out**
-An event cannot contain itself in an Event Instrument, also not through another event.
 
 **Kept … changes you made in FMOD**
 Not a problem. You changed something that a row also sets, and your change was kept. To use the row again, delete the instrument or event in FMOD, and render: a deleted event is made again.
