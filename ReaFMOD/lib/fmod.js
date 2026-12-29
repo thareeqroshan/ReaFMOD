@@ -443,23 +443,36 @@
       return false;
     });
   }
+  function own(ctx) { // the keys we remember in this event, and in ctx.keys the ones the rows ask for now
+    if (!ctx.keys) { ctx.keys = {}; (function go(x) { ctx.keys[x.k] = 1; (x['in'] || []).forEach(go); })(ctx.root); ctx.own = Object.keys(ctx.mem).filter(function (k) { return k.indexOf(ctx.root.k + '/') === 0; }); }
+    return ctx.own;
+  }
+  function rekey(ctx, from, to) { // with everything inside it and its sounds
+    ctx.own = own(ctx).map(function (k) {
+      if (k !== from && k.indexOf(from + '/') && k.indexOf(from + '|')) return k;
+      var now = to + k.slice(from.length); ctx.mem[now] = ctx.mem[k]; delete ctx.mem[k]; if (ctx.drop) ctx.drop.push(k); return now;
+    });
+  }
+  function recall(ctx, n, o) { // this instrument had another key: what we remember moves to the new one. The one that fits the instrument best counts
+    var fit = function (k) { var set = ctx.mem[k].set || {}, sum = 0; for (var x in set) if (typeof set[x] === 'number') sum += same(o[x], set[x]) ? 1 : -1; return sum; };
+    var all = own(ctx).filter(function (k) { return ctx.mem[k] && ctx.mem[k].id === o.id; }).sort(function (a, b) { return fit(b) - fit(a); });
+    if (!all.length) return;
+    if (ctx.keys[all[0]]) ctx.mem[n.k] = { id: o.id, set: JSON.parse(JSON.stringify(ctx.mem[all[0]].set || {})) }; else rekey(ctx, all[0], n.k);
+    all.slice(1).forEach(function (k) { if (!ctx.keys[k]) { delete ctx.mem[k]; if (ctx.drop) ctx.drop.push(k); } });
+  }
   // The row had another text: what it made then is the same thing, as long as these sounds are in it and nobody renamed it in FMOD.
   // What we remember about it moves to the new key.
   function moved(ctx, n) {
-    var stem = n.k.slice(0, -n.n.length), list = filesOf(n), root = ctx.root.k + '/', hit = null;
+    var stem = n.k.slice(0, -n.n.length), list = filesOf(n), hit = null;
     if (n.k !== stem + n.n || !/:$/.test(stem) || !list.length) return null;
-    if (!ctx.keys) { ctx.keys = {}; (function go(x) { ctx.keys[x.k] = 1; (x['in'] || []).forEach(go); })(ctx.root); ctx.own = Object.keys(ctx.mem).filter(function (k) { return k.indexOf(root) === 0; }); }
-    ctx.own.some(function (k) {
+    own(ctx).some(function (k) {
       if (k.indexOf(stem) || ctx.keys[k] || !ctx.mem[k]) return false;
       var o = alive(ctx.mem[k].id);
       if (o && o.entity === n.t && !ctx.used[o.id] && k === stem + nameOf(o) && list.every(function (f) { return inside(o, f.f); })) hit = k;
       return !!hit;
     });
     if (!hit) return null;
-    ctx.own = ctx.own.map(function (k) {
-      if (k !== hit && k.indexOf(hit + '/') && k.indexOf(hit + '|')) return k;
-      var to = n.k + k.slice(hit.length); ctx.mem[to] = ctx.mem[k]; delete ctx.mem[k]; if (ctx.drop) ctx.drop.push(k); return to;
-    });
+    rekey(ctx, hit, n.k);
     ctx.mem[n.k].name = hit.slice(stem.length);
     return ctx.mem[n.k];
   }
@@ -547,7 +560,7 @@
         // One playlist for several values: when it is ours, the first value keeps it and the others take their sounds out, see sharing()
         return mine.length && !ctx.used[m.id] && (familiar(ctx, m) || !all.some(function (f) { return mine.indexOf(f) < 0 && sibling(ctx, n, f); }));
       })[0] || null;
-      if (hit) for (var k in ctx.mem) if (ctx.mem[k].id === hit.id) { ctx.mem[n.k] = { id: hit.id, set: JSON.parse(JSON.stringify(ctx.mem[k].set || {})) }; break; } // what we remember about it
+      if (hit) recall(ctx, n, hit);
       return hit;
     }
     var pool = [];
@@ -724,8 +737,9 @@
         if (list) set.forEach(function (s) { if (s.sheet) s.names = list; });
         var mine = there.free || same(o.start, there.from) && same(o.start + o.length, there.to) || same(o.start, mem.set.start) && same(o.length, mem.set.length);
         if (o && mine) FADES.forEach(function (f) { // an instrument with a place of its own gets no crossfade
-          var last = mem.set[f[0]] || 0, want = n.on[f[1]] || 0;
-          if (!same(last, want) && (there.free || same(fadeOf(o, f[0]), last))) (r.set = r.set || {}).crossfade = { l: 'Crossfade', from: shown(last), to: shown(want) };
+          var last = mem.set[f[0]] || 0, want = n.on[f[1]] || 0, now = fadeOf(o, f[0]), asks = mem.set[f[0]] !== undefined || want;
+          if (asks && !there.free && !same(now, last)) { if (!same(now, want) && same(o.start, there.from) && !(r.kept && r.kept.indexOf('Crossfade') >= 0)) (r.kept = r.kept || []).push('Crossfade'); }
+          else if (!same(last, want)) (r.set = r.set || {}).crossfade = { l: 'Crossfade', from: shown(last), to: shown(want) };
         });
       }
     }

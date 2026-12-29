@@ -6,11 +6,11 @@ local TYPES = { Event = { root = true }, MixerGroup = { root = true }, Bank = { 
   EventSound = { inst = true, aims = "Event" }, NamedMarker = { logic = "marker" }, LoopRegion = { logic = "region" }, TempoMarker = { logic = "marker" }, RandomizerModulator = { moves = true } }
 local id = 0
 local function R(t, v, rows, n) id = id + 1 return { id = tostring(id), t = t, n = n or t, v = v, rows = rows or {} } end
--- REAPER, as far as these tests need it. An unknown wildcard comes back as it was typed.
+-- REAPER, as far as these tests need it. An unknown wildcard comes back as it was typed. It is only asked for plan.texts(), so nothing else has an answer.
 local function file(o)
   local w = { ["$track"] = o.track or "", ["$region"] = o.region or "", ["$regionnumber"] = o.number or "", ["$parenttrack"] = o.parent or "", ["$start"] = "0-01.000", ["$length"] = "0-01.000" }
   local function say(v) return (v:gsub("%$%a+", function(x) for i = #x, 2, -1 do if w[x:sub(1, i)] then return w[x:sub(1, i)] .. x:sub(i + 1) end end end)) end
-  return { file = (o.name or say("$track_$region$regionnumber")) .. (o.ext or ".wav"), src = say("$track|$region|$regionnumber"), wav = (o.ext or ".wav") == ".wav", w = setmetatable({}, { __index = function(_, v) return say(v) end }),
+  return { file = (o.name or say("$track_$region$regionnumber")) .. (o.ext or ".wav"), src = say("$track|$region|$regionnumber"), wav = (o.ext or ".wav") == ".wav", say = say,
     start = o.start or 0, stop = (o.start or 0) + (o.length or 1), offset = o.offset or 0, guess = o.at or 0, sound = o.sound, length = 1 }
 end
 local function steps(...) local out = {} for _, t in ipairs { ... } do for n = 1, 2 do out[#out + 1] = file { track = t, region = "step", number = "0" .. n, start = n * 2, parent = "Surface" } end end return out end
@@ -21,6 +21,7 @@ local function show(v) if type(v) == "number" then return ("%g"):format(v) elsei
 local function check(name, got, want) got, want = show(got), show(want) if got == want then ok = ok + 1 else bad = bad + 1 print(("FAIL %s\n  got  %s\n  want %s"):format(name, got, want)) end end
 local function build(rows, files, more, opt)
   more = more or {}
+  for _, f in ipairs(files) do f.w = {} for _, x in ipairs(plan.texts(rows, "")) do f.w[x] = f.say(x) end end
   local nodes, problems = plan.build(rows, { files = files, markers = more.markers or {}, tempos = more.tempos or {}, trims_start = more.trims }, TYPES, "", opt)
   return nodes, problems
 end

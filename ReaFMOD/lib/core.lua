@@ -297,7 +297,7 @@ function C.update()
       if fingerprint and not C.busy then C.status = nil end -- something changed in REAPER, so the last message is old
       fingerprint, looked = f, false
       local ok, err = pcall(replan)
-      if not ok then C.status = { bad = true, text = message(err) } end
+      if not ok then C.status = { bad = true, text = message(err), plan = true } elseif C.status and C.status.plan then C.status = nil end
       fingerprint = session.fingerprint()
       C.printed = fingerprint
     end

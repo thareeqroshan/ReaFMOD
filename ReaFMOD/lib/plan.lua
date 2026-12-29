@@ -191,7 +191,10 @@ function P.build(rows, session, types, folder, opt)
     local function say(s) return f and f.w[s] or s end
     local on = { p = say(c.name), min = say(c.min), max = say(c.max), whole = c.whole and say(c.whole) }
     local seen, all = {}, {}
-    for _, x in ipairs(files) do local s = x.w[row.v] if not seen[s] then seen[s] = true all[#all + 1] = x.w[c.min] .. (c.whole and " to " .. x.w[c.max] or "") end end
+    for _, x in ipairs(files) do
+      local at = (x.w[c.min] or c.min) .. (c.whole and " to " .. (x.w[c.max] or c.max) or "")
+      if not seen[at] then seen[at] = true all[#all + 1] = at end
+    end
     if on.p:lower() == "timeline" then problem(row, "no parameter", "To place sounds on the Timeline, use a Position row.") return end
     if #all > 1 then problem(row, #all .. " results", ("One instrument can have one place, and this gives %s."):format(some(all))) end
     if blank(on.min) then problem(row, "no name", ("%s has no value for %s."):format(label(row), on.p)) return end
