@@ -243,6 +243,7 @@ function P.build(rows, session, types, folder, opt)
   end
 
   local children, fill, inner
+  local playing = {} -- the instruments that hold files
 
   local function instrument(row, t, name, files, key, extra, ev, inside)
     local k, node = kind(t), { k = key, t = t, l = row and row.n, n = name, auto = not row or nil, set = {}, ["in"] = {}, rows = row }
@@ -251,6 +252,7 @@ function P.build(rows, session, types, folder, opt)
     if (k.files == "one" or k.files == "many") and not takes then
       node.files = {}
       for _, f in ipairs(files) do node.files[#node.files + 1] = { k = key .. "|" .. f.src, f = f.file, src = f } end
+      playing[#playing + 1] = node
     end
     for _, x in ipairs(extra) do if x.t == "ParameterCondition" then inner(node, x, files, ev) else setting(node, x, files, ev) end end
     if row then children(node, row, files, ev) end
@@ -455,6 +457,15 @@ function P.build(rows, session, types, folder, opt)
       parameters(node, ev)
       if not only or #x.files > 0 or content(node) then nodes[#nodes + 1] = node else row.count = row.count - 1 end
     end
+  end
+  if not opt.place then -- setups from before 0.3: a Position row in one event also cuts the silence from files that another event plays
+    local cut = {}
+    for _, n in ipairs(playing) do for _, s in ipairs(n.position and n.set or {}) do if s.k == "start" and s.pending then for _, f in ipairs(n.files) do cut[f.src] = math.max(0, s.v - f.src.offset) end end end end
+    for _, n in ipairs(playing) do for _, s in ipairs(not n.position and n.set or {}) do if s.k == "length" and s.auto then
+      local v, shorter = 0, false
+      for _, f in ipairs(n.files) do v = math.max(v, (f.src.length or 0) - (cut[f.src] or 0)) shorter = shorter or cut[f.src] ~= nil end
+      if shorter then s.v, s.pending = v, true end
+    end end end
   end
   return nodes, problems
 end

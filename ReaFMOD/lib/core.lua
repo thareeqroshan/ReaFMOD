@@ -354,7 +354,7 @@ local function shift_files(s)
     local nodes, clash = build_plan(), false
     start = {}
     each_node(nodes, function(n)
-      if not n.files then return end
+      if not n.files or not n.position and not C.place then return end -- in setups from before 0.3, only a Position row decides
       local at
       if n.position then for _, x in ipairs(n.set) do if x.k == "start" and type(x.v) == "number" and not x.pending then at = x.v end end end
       for _, y in ipairs(n.files) do
@@ -480,8 +480,14 @@ function C.render(done)
     for _, f in ipairs(s.files) do f.data, f.w_info, f.written = nil, nil, nil end
     C.result = total
     C.status = { text = C.describe(total), bad = #total.problems > 0 }
-    C.rendered = session.fingerprint()
-    C.progress, looked, fingerprint, names = nil, false, nil, {}
+    C.progress, names = "Checking", {} -- the window says at once how it is now
+    replan()
+    fingerprint = session.fingerprint()
+    C.rendered, C.printed = fingerprint, fingerprint
+    local fine, moved = pcall(look)
+    if fine and moved then replan() end
+    C.progress, looked = nil, fine
+    if not fine then C.look = nil end
     if done then done(total) end
   end)
 end

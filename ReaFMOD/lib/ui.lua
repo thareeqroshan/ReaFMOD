@@ -198,7 +198,7 @@ local function around(row, parent)
   if row.t == "Event" then event = nil end
   C.ask_choices(t, event)
   local got = C.choices(t, event)
-  env.new, env.title = not k.aims or k.makes == true, words.plural(k.aims and words.type(k.aims) or t == "ParameterProxy" and "Parameter" or row.n or row.t) .. " in " .. (event_name and not (k.root or k.aims or row.to or t == "ParameterProxy") and event_name:match("[^/]*$") or "FMOD")
+  env.new, env.title = got ~= nil and (not k.aims or k.makes == true), words.plural(k.aims and words.type(k.aims) or t == "ParameterProxy" and "Parameter" or row.n or row.t) .. " in " .. (event_name and not (k.root or k.aims or row.to or t == "ParameterProxy") and event_name:match("[^/]*$") or "FMOD")
   if row.t:find("^link:") then for _, l in ipairs(parent and (C.menu(parent.t) or {}).links or {}) do if "link:" .. l[1] == row.t and l[3] == false then env.new = false end end end
   if t == "folder" then
     env.title, env.names = "Folders in FMOD", {}
