@@ -72,8 +72,9 @@ end
 
 -- What ReaFMOD made in this FMOD project earlier, so it can be found and updated without undoing your changes
 local function memory() local all = load_json("links") or {} return all[C.fmod.id] or {}, all end
-local function remember(new)
+local function remember(new, drop)
   local mem, all = memory()
+  for _, k in ipairs(drop or {}) do mem[k] = nil end
   for k, v in pairs(new) do mem[k] = v end
   all[C.fmod.id] = mem
   r.SetProjExtState(0, SEC, "links", json.encode(all))
@@ -153,7 +154,7 @@ local function build_plan() return plan.build(C.rows, C.session, types(), C.fold
 local function replan()
   local texts, has = plan.texts(C.rows, C.folder.v), {}
   for _, x in ipairs(texts) do has[x] = true end
-  if C.helping then for _, x in ipairs(session.wildcards) do if not has[x] then texts[#texts + 1] = x end end end -- a list is open and shows what they give
+  if C.helping or not C.session or #C.session.files <= 300 then for _, x in ipairs(session.wildcards) do if not has[x] then texts[#texts + 1] = x end end end -- for the lists: what they give
   C.session = session.read(texts)
   C.nodes, C.problems = build_plan()
   given = {}
@@ -198,10 +199,10 @@ end
 function C.gives(row)
   if given[row.id] then return given[row.id] end
   local out, by = {}, {}
-  local function add(name, s)
+  local function add(name, s, on)
     name = tostring(name or "")
     if by[name] then if s == "new" then by[name].s = s end return end
-    by[name] = { n = name, s = s } out[#out + 1] = by[name]
+    by[name] = { n = name, s = s, on = on and #on > 0 and table.concat(on, ", ") or nil } out[#out + 1] = by[name]
   end
   local function label(root, parameter, name) -- is this label new?
     for _, p in ipairs(root["in"]) do if p.t == "ParameterProxy" and p.n == parameter then
@@ -217,7 +218,7 @@ function C.gives(row)
       if n.c then add(n.c.min == n.c.max and n.c.min or n.c.min .. " to " .. n.c.max, C.look and label(root, n.c.p, n.c.min))
       else
         local s, x = C.state(n)
-        add(n.own or n.l and n.t:find("^auto:") and n.n or n.n, n.t == "ParameterProxy" and (x and x.made and "new" or s and "same") or s)
+        add(n.own or n.l and n.t:find("^auto:") and n.n or n.n, n.t == "ParameterProxy" and (x and x.made and "new" or s and "same") or s, x and x.on)
       end
     end
     for _, e in ipairs(n.set) do if e.rows == row then
@@ -457,7 +458,7 @@ function C.render(done)
       local mem, own = memory(), {}
       for k, v in pairs(mem) do for _, n in ipairs(part) do if k == n.k or k:sub(1, #n.k + 1) == n.k .. "/" then own[k] = v end end end
       local res = bridge.call("build", { project = C.fmod.project, nodes = part, mem = own }, 120)
-      remember(res.mem)
+      remember(res.mem, res.drop)
       for _, n in ipairs(part) do
         local x = res.paths[n.k]
         if x and n.t ~= "Event" then if x.isNew then total.others[#total.others + 1] = n end

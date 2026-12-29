@@ -15,7 +15,7 @@ local function open_window()
   local I = setmetatable({}, { __index = require "imgui" "0.9" })
   local want, typed, seen, sticky, used, boxes = nil, nil, {}, nil, false, 0
   function press(label, nth) want = { label, nth or 1 } wait(function() return not want end, 5) end
-  function fill(old, new, nth) typed = { old, new, nth or 1 } wait(function() return not typed end, 5) end
+  function fill(old, new, nth) typed = { old, new, nth or 1 } wait(function() return not typed end, 5) U.close() end
   local function hit(label) if not want then return false end
     seen[label] = (seen[label] or 0) + 1
     if want[1] == label and want[2] == seen[label] then want = nil return true end return false end

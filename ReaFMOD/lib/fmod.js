@@ -7,11 +7,11 @@
 //   {k: key, t: type, n: name, r: row, auto: made by us without a row, files: [{k, f: path in Assets}],
 //    set: [{k: setting or link, v: value, l: label, r: row, auto, guess: known better after the render}], in: [nodes],
 //    c: {p: parameter, min, max, whole, names} of a condition, needs: what an event needs from a parameter, see grow()}
-// and a memory {key: {id, set: {setting: value we wrote last}}}.
+// and a memory {key: {id, set: {setting: value we wrote last}, name: the name we gave it}}.
 //
 // Rules for changing an existing project:
 //   1. An object we made is found again by its id, so renaming or moving it in FMOD is fine.
-//   2. A setting is only written if it still has the value we wrote last. Changed by hand = kept.
+//   2. A setting is only written if it still has the value we wrote last. Changed by hand = kept. The same goes for a name.
 //   3. Something of ours that was deleted inside an event stays deleted.
 //   4. Nothing is ever deleted by ReaFMOD.
 //   5. What the whole project shares only grows: a parameter gets more labels or a wider range, never fewer or other ones.
@@ -389,12 +389,42 @@
   }
 
   // ---------- building ----------
-  function remember(ctx, key, o) { return ctx.out[key] = { id: o.id, set: (ctx.mem[key] && ctx.mem[key].id === o.id && ctx.mem[key].set) || {} }; }
+  function remember(ctx, key, o) { var m = ctx.mem[key]; m = m && m.id === o.id ? m : {}; return ctx.out[key] = { id: o.id, set: m.set || {}, name: m.name }; }
+
+  // Things inside an event that have the text of their row as name. Another text in the row, or another name in REAPER, renames them.
+  function titled(n, to) { return !!n.r && !n.auto && !n.c && !to && n.t !== 'ParameterProxy' && !!n.n; }
+  function inside(o, rel) { // is this file somewhere in this track or instrument?
+    var a = asset(rel);
+    return !!a && dests(a, 'sounds').some(function (s) {
+      for (var i = 0; s && i < 12; i++) { if (s.id === o.id) return true; s = ['audioTrack', 'owner', 'scattererOwner'].map(function (r) { return rels(s)[r] ? dests(s, r)[0] : null; }).filter(function (x) { return x; })[0]; }
+      return false;
+    });
+  }
+  // The row had another text: what it made then is the same thing, as long as these sounds are in it and nobody renamed it in FMOD.
+  // What we remember about it moves to the new key.
+  function moved(ctx, n) {
+    var stem = n.k.slice(0, -n.n.length), list = filesOf(n), root = ctx.root.k + '/', hit = null;
+    if (n.k !== stem + n.n || !/:$/.test(stem) || !list.length) return null;
+    if (!ctx.keys) { ctx.keys = {}; (function go(x) { ctx.keys[x.k] = 1; (x['in'] || []).forEach(go); })(ctx.root); ctx.own = Object.keys(ctx.mem).filter(function (k) { return k.indexOf(root) === 0; }); }
+    ctx.own.some(function (k) {
+      if (k.indexOf(stem) || ctx.keys[k] || !ctx.mem[k]) return false;
+      var o = alive(ctx.mem[k].id);
+      if (o && o.entity === n.t && !ctx.used[o.id] && k === stem + nameOf(o) && list.every(function (f) { return inside(o, f.f); })) hit = k;
+      return !!hit;
+    });
+    if (!hit) return null;
+    ctx.own = ctx.own.map(function (k) {
+      if (k !== hit && k.indexOf(hit + '/') && k.indexOf(hit + '|')) return k;
+      var to = n.k + k.slice(hit.length); ctx.mem[to] = ctx.mem[k]; delete ctx.mem[k]; if (ctx.drop) ctx.drop.push(k); return to;
+    });
+    ctx.mem[n.k].name = hit.slice(stem.length);
+    return ctx.mem[n.k];
+  }
 
   function visit(ctx, n, above) {
     if (/^auto:/.test(n.t)) return automation(ctx, n, above);
     if (M[n.t].properties.nameOfPropertyBeingModulated) return modulator(ctx, n, above);
-    var root = !above.length, known = !ctx.fresh && ctx.mem[n.k], o = known ? alive(known.id) : null, isNew = false, extra = [], cond = null, label = n.n;
+    var root = !above.length, to = root ? null : aim(n.t), named = !root && titled(n, to), known = !ctx.fresh && (ctx.mem[n.k] || named && moved(ctx, n)), o = known ? alive(known.id) : null, isNew = false, extra = [], cond = null, label = n.n;
     if (known && !o && !root && !n.needs) { ctx.gone.push(n.n || n.l || n.t); ctx.out[n.k] = known; return; } // deleted by hand: stays deleted
 
     var g = null, type = M[n.t];
@@ -408,7 +438,7 @@
       if (hits.length > 1) { ctx.problems.push(n.t === 'Event' ? 'FMOD has ' + hits.length + ' events called ' + n.n + ' in the same folder. Rename one of them in FMOD.' : 'FMOD has ' + hits.length + ' called ' + n.n + '. Type the folder too, for example ' + pathOf(hits[0])); return; }
       o = hits[0] || null;
     }
-    var to = root ? null : aim(n.t), aimed = null;
+    var aimed = null;
     if (to && !o) {
       label = undefined;
       if (to.to !== 'Plugin') {
@@ -438,6 +468,10 @@
     if (n.files && n.files.length) o = files(ctx, n, o, isNew);
     var mem = remember(ctx, n.k, o), mine = parts(o).concat(extra);
     ctx.used[o.id] = 1;
+    if (named && nameHolder(o)) {
+      if (!isNew && mem.name !== undefined && mem.name !== n.n) { if (nameOf(o) === mem.name) nameHolder(o).name = n.n; else if (nameOf(o) !== n.n) ctx.byHand.push('Name'); }
+      if (nameOf(o) === n.n) mem.name = n.n;
+    }
     if (cond) {
       var at = scale(labeled(g) ? g.enumerationLabels : null, cond), odd = missing(at);
       if (odd !== null) {
@@ -468,8 +502,9 @@
   function waits(parent, type, g, used) { // a condition for this parameter that is there already. Two of them would never both be true
     return (rels(parent).triggerConditions ? dests(parent, 'triggerConditions') : []).filter(function (x) { return x.entity === type && x.parameter && x.parameter.id === g.id && !used[x.id]; })[0] || null;
   }
+  function filesOf(n) { var list = []; (function go(x) { list = list.concat(x.files || []); (x['in'] || []).forEach(go); })(n); return list; }
   function allUsed(ctx, n) {
-    var list = []; (function go(x) { list = list.concat(x.files || []); (x['in'] || []).forEach(go); })(n);
+    var list = filesOf(n);
     return list.length > 0 && list.every(function (f) { return usedIn(ctx.event, f.f); });
   }
 
@@ -548,15 +583,14 @@
   //   s: new, up (something in it will change), same, gone (removed in FMOD, stays out), ask (found twice)
   //   set: {setting: {l: label, from, to, isNew, auto}} that will change, kept: [labels of what was changed in FMOD and stays]
   //   audio: it has sounds that are there already. Only a render shows if they changed. more: how many sounds are new
-  //   add: [new labels], has: [labels], used: [other events that get the change too], at: where an instrument starts that we did not put there
+  //   on: [tracks that already have these sounds, under another name], add: [new labels], has: [labels], used: [other events that get the change too], at: where an instrument starts that we did not put there
   function bad(ctx, row, short, text) { if (row && !ctx.res.bad[row]) ctx.res.bad[row] = [short, text]; if (ctx.res.problems.indexOf(text) < 0) ctx.res.problems.push(text); }
   function shown(v) { return typeof v === 'number' ? +v.toFixed(3) : v; }
 
   function peek(ctx, n, above) {
-    var root = !above.length, parent = root ? null : above[0].o, r = ctx.res.nodes[n.k] = { s: 'same' }, known = root || parent ? ctx.mem[n.k] : null, o = known ? alive(known.id) : null, g = null, to, aimed = null, extra = [], at, odd = null;
+    var root = !above.length, parent = root ? null : above[0].o, r = ctx.res.nodes[n.k] = { s: 'same' }, to = root ? null : aim(n.t), named = !root && titled(n, to), known = root || parent ? ctx.mem[n.k] || named && moved(ctx, n) : null, o = known ? alive(known.id) : null, g = null, aimed = null, extra = [], at, odd = null;
     if (known && !o && !root && !n.needs) { r.s = 'gone'; return r; }
     if (/^auto:/.test(n.t)) { if (!o) { r.s = 'new'; if (!parameter(n.n)) r.made = 1; } return r; }
-    to = root ? null : aim(n.t);
     if (M[n.t].properties.nameOfPropertyBeingModulated) {
       var want = plain(n.n), here = above.some(function (a) { return holders(a.t).some(function (t) { if (fits(t, 'AutomatableObject')) for (var p in M[t].properties) if (plain(p) === want) return true; return false; }); });
       if (!here) bad(ctx, n.r, 'not here', (n.l || n.t) + ' cannot move "' + n.n + '" here.');
@@ -579,12 +613,13 @@
     else if (!o && parent && n.t !== 'ParameterProxy') {
       if (M[n.t].properties.nameOfPropertyBeingModulated) above.some(function (a) { return a.o && (o = parts(a.o).reduce(function (hit, p) { return hit || (rels(p).modulators ? dests(p, 'modulators').filter(function (x) { return x.entity === n.t && x.nameOfPropertyBeingModulated === n.n; })[0] : null); }, null)); });
       else o = adopt({ used: ctx.used }, n, parent, to, aimed);
-      if (!o && allUsed(ctx, n)) return r; // made by hand with other names, but the audio is already in there
+      if (!o && allUsed(ctx, n)) { r.on = where(ctx, n); return r; } // made by hand with other names, but the audio is already in there
     }
-    if (odd !== null && !o) bad(ctx, n.r, 'no label ' + odd, n.c.p + ' has no label "' + odd + '" in FMOD.');
+    if (odd !== null && !o && String(odd).trim() !== '') bad(ctx, n.r, 'no label ' + odd, n.c.p + ' has no label "' + odd + '" in FMOD.');
     if (o) { r.id = o.id; ctx.used[o.id] = 1; } else r.s = 'new';
     if (g && n.t === 'ParameterProxy') r.has = labeled(g) ? g.enumerationLabels : null;
     var mem = o && ctx.mem[n.k] && ctx.mem[n.k].id === o.id ? ctx.mem[n.k] : { set: {} }, objects = (o ? parts(o) : []).concat(extra);
+    if (named && o && mem.name !== undefined && mem.name !== n.n && nameOf(o) !== n.n) { if (nameOf(o) === mem.name) (r.set = r.set || {}).name = { l: 'Name', from: mem.name, to: n.n }; else (r.kept = r.kept || []).push('Name'); }
     if (n.files && o) {
       var box = playlist(o), have = box ? dests(box, 'sounds') : [o];
       n.files.forEach(function (f) {
@@ -605,6 +640,11 @@
     });
     if (r.s === 'same' && (r.set || r.more || r.add || r.inside)) r.s = 'up';
     return r;
+  }
+
+  function where(ctx, n) { // the tracks of this event that already have these sounds
+    var list = filesOf(n);
+    return dests(ctx.event, 'groupTracks').filter(function (t) { return list.some(function (f) { return inside(t, f.f); }); }).map(nameOf);
   }
 
   function differ(ctx, n, s, objects, mem, r) { // apply(), only looking
@@ -730,7 +770,7 @@
       (function go(l) { l.forEach(function (x) { if (x.n && !(M[x.t] && aim(x.t))) { var s = split(x.n), p = s.path.concat(s.name); while (p.length) { coming[p.join('/')] = 1; p.shift(); } } go(x['in'] || []); }); })(job.nodes); // names that rows are about to make
       job.nodes.forEach(function (n) {
         if (!M[n.t]) return;
-        var ctx = { mem: job.mem, res: res, coming: coming, used: {}, event: null, labels: {}, job: { made: {} } }, r = peek(ctx, n, []), o = ctx.event;
+        var ctx = { root: n, mem: job.mem, res: res, coming: coming, used: {}, event: null, labels: {}, job: { made: {} } }, r = peek(ctx, n, []), o = ctx.event;
         res.events[n.k] = { state: r.s === 'ask' ? 'ask' : o ? 'old' : 'new', path: r.path, first: r.first, newFolder: r.folder };
         (function go(x) {
           (x.files || []).forEach(function (f) {
@@ -744,10 +784,10 @@
     },
 
     build: function (job) {
-      check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, count: 0 }, shared = { made: {} };
+      check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, drop: [], count: 0 }, shared = { made: {} };
       function safely(ctx, fn) { try { fn(); } catch (e) { ctx.problems.push((ctx.n.n || ctx.n.t) + ': ' + (e.message || e)); } }
       var all = job.nodes.map(function (n) {
-        var ctx = { n: n, mem: job.mem, out: {}, made: res.made, byHand: [], gone: [], problems: [], used: {}, count: 0, fresh: false, event: null, later: [], late: false, job: shared };
+        var ctx = { n: n, root: n, drop: res.drop, mem: job.mem, out: {}, made: res.made, byHand: [], gone: [], problems: [], used: {}, count: 0, fresh: false, event: null, later: [], late: false, job: shared };
         safely(ctx, function () { visit(ctx, n, []); }); return ctx;
       });
       all.forEach(function (ctx) { ctx.late = true; while (ctx.later.length) safely(ctx, ctx.later.shift()); }); // what had to wait for another row

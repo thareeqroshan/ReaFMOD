@@ -1,0 +1,88 @@
+-- @noindex
+-- What the list under a box offers: things that are in FMOD, wildcards with what they give, and the typed text as a new name.
+-- No window in here, only the choice of what to show.
+local plan = require "plan"
+local L = {}
+
+local function has(s, part) return s:lower():find(part:lower(), 1, true) ~= nil end
+function L.some(list) return table.concat(list, ", ", 1, math.min(3, #list)) .. (#list > 3 and ", …" or "") end
+
+-- What a text with wildcards gives, for every file or marker, each result once
+function L.results(text, env)
+  local out, seen = {}, {}
+  local function add(s) if s ~= "" and not s:find("%$%a") and not seen[s] then seen[s] = true out[#out + 1] = s end end
+  if env.markers then 
+    local regions = text:find("$region", 1, true) ~= nil
+    for _, m in ipairs(env.markers) do if (m.region == true) == regions then add(plan.for_marker(m)(text)) end end
+    return out
+  end
+  for _, f in ipairs(env.files or {}) do
+    add((text:gsub("%$%a+", function(x) for i = #x, 2, -1 do local s = f.w[x:sub(1, i):lower()] if s then return s .. x:sub(i + 1) end end end)))
+  end
+  return out
+end
+
+-- row, and q: what is typed. Nothing typed yet: q is nil.
+-- env: wild = wildcards that work here, special = { { wildcard, what it means } }, files or markers = what they are filled in with,
+--   names = what FMOD has: { { n = name, h = hint, l = labels } }, new = a name that is not there can be made,
+--   number, yesno = what kind of value the box takes, title = heading over the names, gives, why = what the row gives now, or why it cannot
+-- Returns sections: { title, items = { { label, text = for the box, hint, new, more = the text goes on } }, rest } or { title, gives } or { says }
+function L.list(row, q, env)
+  local out, cond, labels = {}, row.t == "ParameterCondition", row.t == "set:enumerationLabels"
+  local pre, t, parameter = "", q or "", nil
+  if cond then
+    local a, b = (q or row.v):match("^(.-=%s*)(.*)$")
+    if a then pre, t, parameter = a:match("%s$") and a or a .. " ", q and b or "", a:match("^%s*(.-)%s*=") end
+  elseif labels then local a, b = t:match("^(.*,%s*)(.-)$") if a then pre, t = a, b end end
+  local function put(title, items, rest) if #items > 0 then out[#out + 1] = { title = title, items = items, rest = rest } end end
+
+  local partial = t:match("%$%a*$")
+  local before, exact, longer = partial and t:sub(1, #t - #partial) or t, false, {}
+  local function wildcard(w, hint) return { label = before .. w, text = pre .. before .. w, hint = hint or L.some(L.results(before .. w, env)) } end
+  for _, x in ipairs(env.special or {}) do
+    if before == "" and (not partial or x[1]:sub(1, #partial) == partial:lower()) then if x[1] == partial then exact = true else longer[#longer + 1] = wildcard(x[1], x[2]) end end
+  end
+  for _, w in ipairs(env.wild or {}) do
+    if partial and w == partial:lower() then exact = true
+    elseif not partial or w:sub(1, #partial) == partial:lower() then
+      local x, fits = L.results(before .. w, env), true
+      if env.number then for _, s in ipairs(x) do if not s:find("^%s*[-+]?[%d.,]+%s*$") then fits = false end end fits = fits and #x > 0 end
+      if fits and (#x > 0 or partial) then longer[#longer + 1] = wildcard(w) end
+    end
+  end
+  if t:find("$", 1, true) then
+    if not partial or exact or #longer == 0 then
+      if env.why then out[1] = { says = env.why } elseif env.gives and #env.gives > 0 then out[1] = { title = env.number and "Value" or "Gives", gives = env.gives } end
+    end
+    if partial then put("From REAPER", longer) end
+    return out
+  end
+
+  local names, title = env.names or {}, env.title
+  if cond and parameter or labels then
+    local p = parameter or env.parameter
+    names, title = {}, "Labels of " .. tostring(p) .. " in FMOD"
+    for _, x in ipairs(env.names or {}) do if x.n == p then for i, l in ipairs(x.l or {}) do names[i] = { n = l } end end end
+  end
+  local found, there, limit = {}, false, t == "" and 8 or 30
+  for _, x in ipairs(names) do
+    there = there or x.n:lower() == t:lower()
+    if has(x.n, t) then found[#found + 1] = { label = x.n, text = pre .. (x.text or x.n) .. (cond and not parameter and " = " or ""), hint = x.h or "", more = cond and not parameter } end
+  end
+  for i = 2, #found do if found[i].label:lower() == t:lower() then table.insert(found, 1, table.remove(found, i)) end end
+  local rest = #found - limit
+  for i = #found, limit + 1, -1 do found[i] = nil end
+  local function in_fmod() put(title, found, rest > 0 and ("%d more. Type to find them."):format(rest) or nil) end
+  local function from_reaper() put("From REAPER", longer) end
+  if (cond and parameter or labels) and t == "" then from_reaper() in_fmod() return out end
+  if env.yesno then for _, x in ipairs { "on", "off" } do if has(x, t) then found[#found + 1] = { label = x, text = x, hint = "" } end end in_fmod() from_reaper() return out end
+  in_fmod()
+  if t:find("%S") and not there and not env.number then
+    if env.new then put(nil, { { label = "New: " .. t, text = pre .. t .. (cond and not parameter and " = " or ""), hint = cond and not parameter and "makes a new parameter" or "", new = true, more = cond and not parameter } })
+    elseif env.names and #found == 0 then out[#out + 1] = { says = ('FMOD has nothing called "%s".'):format(t) } end
+  end
+  from_reaper()
+  return out
+end
+
+return L
