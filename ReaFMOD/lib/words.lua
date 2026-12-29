@@ -27,8 +27,8 @@ W.hidden_settings = { "^ui", "^derived", "^isDefault$", "^cursorPosition$", "^na
 
 -- Shown first under + Add. Everything else is one search away.
 W.first = {
-  Event = { "GroupTrack", "MultiSound", "NamedMarker", "LoopRegion", "ParameterProxy", "set:start", "link:banks", "link:output" },
-  track = { "set:start", "auto:volume", "set:volume", "MultiSound", "SoundScatterer", "ProgrammerSound", "ThreeEQEffect", "MixerSend" },
+  Event = { "GroupTrack", "ParameterCondition", "MultiSound", "NamedMarker", "LoopRegion", "link:output", "link:banks", "ParameterProxy", "set:start" },
+  track = { "ParameterCondition", "auto:volume", "set:volume", "set:start", "MultiSound", "SoundScatterer", "ProgrammerSound", "ThreeEQEffect", "MixerSend" },
   inst = { "set:start", "link:parameter", "set:volume", "set:pitch", "ParameterCondition", "auto:volume", "set:playlistMode", "set:looping" },
   logic = { "ParameterCondition", "set:triggerProbability", "set:quantizationInterval", "set:position" },
   other = { "set:volume", "set:minimum", "set:maximum", "set:initialValue" },
@@ -76,7 +76,8 @@ function W.name(t)
   return W.type(t)
 end
 
-function W.count(n, w) return n .. " " .. w .. (n == 1 and "" or w:find("s$") and "es" or "s") end
+function W.plural(w) return w .. (w:find("s$") and "es" or "s") end
+function W.count(n, w) return n .. " " .. (n == 1 and w or W.plural(w)) end
 -- "2 new events, 1 new Group Bus". list holds { t = type, l = label }
 function W.tally(list, before)
   local by, order = {}, {}
@@ -106,7 +107,7 @@ function W.menu(type, kind, menu, rows)
   for _, t in ipairs(menu.inside or {}) do if not hidden(W.hidden, t) then add(t) end end
   for _, l in ipairs(menu.links or {}) do add("link:" .. l[1], l[2]) end
   for _, s in ipairs(menu.set or {}) do if not hidden(W.hidden_settings, s[1]) then add("set:" .. s[1]) end end
-  if type == "Event" or kind == "track" then add("set:start") end
+  if type == "Event" or kind == "track" then add("set:start") add("ParameterCondition") end -- for all instruments in it
   if type ~= "" and kind ~= "logic" then add("only") end
   for _, s in ipairs(menu.set or {}) do if s[4] == true and not hidden(W.hidden_settings, s[1]) then add("auto:" .. s[1]) end end
   local first = W.first[type] or W.first[kind] or W.first.other

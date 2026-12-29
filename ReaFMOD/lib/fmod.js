@@ -4,8 +4,9 @@
 // is read from studio.project.model. That is what lets one builder make any kind of event.
 //
 // REAPER sends a tree of nodes:
-//   {k: key, t: type, n: name, auto: made by us without a row, files: [{k, f: path in Assets}],
-//    set: [{k: setting or link, v: value, l: label, auto}], in: [nodes]}
+//   {k: key, t: type, n: name, r: row, auto: made by us without a row, files: [{k, f: path in Assets}],
+//    set: [{k: setting or link, v: value, l: label, r: row, auto, guess: known better after the render}], in: [nodes],
+//    c: {p: parameter, min, max, whole, names} of a condition, needs: what an event needs from a parameter, see grow()}
 // and a memory {key: {id, set: {setting: value we wrote last}}}.
 //
 // Rules for changing an existing project:
@@ -13,6 +14,7 @@
 //   2. A setting is only written if it still has the value we wrote last. Changed by hand = kept.
 //   3. Something of ours that was deleted inside an event stays deleted.
 //   4. Nothing is ever deleted by ReaFMOD.
+//   5. What the whole project shares only grows: a parameter gets more labels or a wider range, never fewer or other ones.
 (function () {
   var P = studio.project, M = P.model;
 
@@ -73,6 +75,21 @@
     if (!M[type]) return false;
     for (var q in M[type].relationships) { var b = M[type].relationships[q]; if (one(b) && String(b.isRequired) === 'true' && q !== 'folder' && q !== 'output' && fits(owner, b.destinationType)) return true; }
     return false;
+  }
+
+  var hosted = {};
+  function holders(X) { // this type and the parts every object of it has: the types that hold its settings
+    if (hosted[X]) return hosted[X];
+    var hosts = [X], i;
+    if (X === 'ParameterProxy') hosts.push('ParameterPreset'); // settings of a parameter live on its preset
+    for (i = 0; i < hosts.length; i++) for (var r in M[hosts[i]].relationships) {
+      var d = M[hosts[i]].relationships[r], part = d.destinationType;
+      if (!one(d) || /^ui/.test(r) || !M[part] || M[part].isAbstract || String(d.isRequired) !== 'true' || chosenByName(part) && !holds(hosts[i], part)) continue;
+      if (hosts.some(function (h) { return fits(h, part) || fits(part, h); })) continue; // the way back up, not a part
+      var back = M[part].relationships;
+      for (var q in back) if (one(back[q]) && !/^ui/.test(q) && fits(hosts[i], back[q].destinationType)) { hosts.push(part); break; }
+    }
+    return hosted[X] = hosts;
   }
 
   // Event Instrument, Snapshot Instrument, Send, Plug-in: these cannot exist without something they play or feed.
@@ -147,6 +164,14 @@
     l.all.push([a, b, region, row]); link(o, 'markerTrack', l.t);
   }
   function folderFor(o, path) { // "Weapons/Swords" under the folder FMOD gives new objects of this type
+    if (!o.folder) { // buses have no folders. "SFX/Steps" is a bus that goes into another one
+      if (path.length && rels(o).output) o.output = path.reduce(function (up, name) {
+        var b = dests(up, 'input').filter(function (x) { return x.entity === 'MixerGroup' && x.name === name; })[0];
+        if (!b) { b = P.create('MixerGroup'); complete(b); b.name = name; b.output = up; }
+        return b;
+      }, P.workspace.mixer.masterBus);
+      return;
+    }
     path.forEach(function (name) {
       var next = dests(o.folder, 'items').filter(function (x) { return x.name === name && kinds(x.entity).indexOf('Folder') >= 0; })[0];
       if (!next) { next = P.create(/Event/.test(o.folder.entity) ? 'EventFolder' : o.folder.entity.replace(/^Master/, '')); next.name = name; next.folder = o.folder; }
@@ -185,20 +210,39 @@
     }
     return near || far;
   }
-  function choices(type) {
-    var out = [], local = [];
+  // A bus, bank or tag that a row names is made when it is not there yet. Events and snapshots have to exist: an empty one helps nobody.
+  function maker(type) { return ['MixerGroup', 'MixerReturn', 'MixerVCA', 'Bank', 'Tag'].filter(function (t) { return M[t] && fits(t, type); })[0] || null; }
+  function make(ctx, type, name) {
+    var s = split(name), o = P.create(type); complete(o); o.name = s.name; folderFor(o, s.path); place(o, []); ctx.made.push(name); return o;
+  }
+  function range(g) { return g.minimum + ' to ' + (top(g, 0) ? g.maximum - 1 : g.maximum); }
+  function hint(o) {
+    if (o.entity === 'Event') { var n = o.groupTracks.length; return n + (n === 1 ? ' track' : ' tracks'); }
+    if (o.entity === 'ParameterPreset') return labeled(o.parameter) ? o.parameter.enumerationLabels.join(', ') : range(o.parameter);
+    return '';
+  }
+  // What a box can name: n: name, h: a few words about it, near: 2 selected in FMOD, 1 this event uses it, l: labels. The nearest come first.
+  function choices(type, id) {
+    var out = [], local = [], seen = {}, e = id ? alive(id) : null, uses = {}, now = {};
+    if (type === 'Parameter' || fits('GameParameter', type) || fits('ParameterProxy', type)) type = 'ParameterPreset';
+    if (e) {
+      parts(e).forEach(function (p) { for (var r in rels(p)) if (!/^ui/.test(r)) dests(p, r).forEach(function (x) { uses[x.id] = 1; }); });
+      dests(e, 'parameters').forEach(function (p) { if (p.preset) uses[p.preset.id] = 1; });
+    }
+    ['Events', 'Banks', ''].forEach(function (b) { try { var x = b ? studio.window.browserCurrent(b) : studio.window.browserCurrent(); if (x) now[x.id] = 1; } catch (err) { } });
+    function add(list, o, name) {
+      if (!name || seen[name]) return; seen[name] = 1;
+      list.push({ n: name, h: hint(o), near: now[o.id] ? 2 : uses[o.id] || o.entity === 'ParameterPreset' && uses[o.parameter.id] ? 1 : 0, l: o.entity === 'ParameterPreset' && labeled(o.parameter) ? o.parameter.enumerationLabels : undefined });
+    }
     concrete().forEach(function (t) {
-      if (fits(t, type) && M[t].properties.name !== undefined && !/Folder/.test(t)) M[t].findInstances().forEach(function (o) {
-        if (!o.isValid || !o.name) return;
-        var e = eventOf(o); // parts of one event are only offered when nothing else fits, such as the markers a Transition Region can go to
-        if (e && e.id !== o.id) local.push(o.name); else out.push(pathOf(o) || o.name); // the Master Bus has an empty path
-      });
+      if (!fits(t, type) || /Folder/.test(t)) return;
+      if (!chosenByName(t)) { if (e) M[t].findInstances({ searchContext: e }).forEach(function (o) { if (o.isValid) add(local, o, nameOf(o)); }); return; } // parts of an event: only its own
+      M[t].findInstances().forEach(function (o) { if (o.isValid && o.name) add(out, o, pathOf(o) || o.name); }); // the Master Bus has an empty path
     });
-    if (!out.length) out = local;
-    if (fits('AudioFile', type)) M.AudioFile.findInstances().forEach(function (o) { if (o.isValid && o.assetPath) out.push(o.assetPath); });
-    if (type === 'Plugin') M.Plugin.findInstances().forEach(function (o) { if (o.identifier) out.push(o.identifier); });
-    if (fits('GameParameter', type) || type === 'Parameter') M.ParameterPreset.findInstances().forEach(function (o) { if (o.isValid) out.push(o.name); });
-    return out.sort();
+    if (!out.length) out = local; // parts of an event are only offered when nothing else fits, such as the markers a Transition Region can go to
+    if (fits('AudioFile', type)) M.AudioFile.findInstances().forEach(function (o) { if (o.isValid && o.assetPath) add(out, o, o.assetPath); });
+    if (type === 'Plugin') M.Plugin.findInstances().forEach(function (o) { if (o.identifier) add(out, o, o.identifier); });
+    return out.sort(function (a, b) { return b.near - a.near || (a.n.toLowerCase() < b.n.toLowerCase() ? -1 : 1); });
   }
 
   // ---------- audio files ----------
@@ -214,13 +258,14 @@
     if (!a || !(a.length > 0)) throw Error('FMOD could not read ' + rel);
     return a;
   }
+  function usedOutside(event, rel) { var a = asset(rel); return !!a && dests(a, 'sounds').some(function (s) { var e = eventOf(s); return e && !(event && e.id === event.id); }); }
   function usedIn(event, rel) { var a = asset(rel); return !!a && dests(a, 'sounds').some(function (s) { var e = eventOf(s); return e && e.id === event.id; }); }
 
   // ---------- settings ----------
   function same(a, b) { return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-4 * Math.max(1, Math.abs(b)) : JSON.stringify(a) === JSON.stringify(b); }
   function convert(v, type) {
     if (/Bool/.test(type)) { if (/^(on|yes|true|1)$/i.test(v)) return true; if (/^(off|no|false|0)$/i.test(v)) return false; return undefined; }
-    if (/List/.test(type)) return String(v).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+    if (/List/.test(type)) return Array.isArray(v) ? v : String(v).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
     if (/String|Utf8/.test(type)) return String(v);
     var n = typeof v === 'number' ? v : /^\s*[-+]?[\d.,]+\s*(db|st|s|hz|%|x)?\s*$/i.test(v) ? parseFloat(String(v).replace(',', '.')) : NaN;
     return isNaN(n) ? undefined : n;
@@ -228,16 +273,52 @@
   // The whole project shares a parameter, and its other events and the game know a label by its number. So the ones that
   // are there keep their place and new ones go to the end. A label that was removed or renamed in FMOD does not come back.
   function labels(ctx, h, want, last, mem, where) {
-    var have = h.parameterType === P.parameterType.UserEnumeration ? (h.enumerationLabels || []).slice() : [], before = last || [], all = have.slice(), kept = false;
-    want.forEach(function (x) { if (all.indexOf(x) >= 0) return; if (before.indexOf(x) >= 0) kept = true; else all.push(x); });
-    if (kept) ctx.byHand.push(where);
+    var m = more(h, want, last), all = m.all;
+    if (m.kept && ctx.byHand.indexOf(where) < 0) ctx.byHand.push(where);
+    if (!relabel(ctx, h, mem)) { ctx.problems.push(numbers(h)); return; }
     if (all.length) {
       if (h.parameterType !== P.parameterType.UserEnumeration) h.parameterType = P.parameterType.UserEnumeration;
       if (h.maximum !== all.length) h.maximum = all.length;
       if (!same(h.enumerationLabels, all)) h.enumerationLabels = all;
       if (!same(h.enumerationLabels, all)) ctx.problems.push('FMOD did not accept ' + want.join(', ') + ' for ' + where);
     }
-    mem.set.enumerationLabels = all.concat(before.filter(function (x) { return all.indexOf(x) < 0; }));
+    mem.set.enumerationLabels = all.concat((last || []).filter(function (x) { return all.indexOf(x) < 0; }));
+  }
+  function labeled(g) { return g.parameterType === P.parameterType.UserEnumeration; }
+  function more(h, want, last) { // the labels there will be, the new ones, and if some were removed or renamed in FMOD
+    var all = labeled(h) ? (h.enumerationLabels || []).slice() : [], before = last || [], added = [], kept = false;
+    want.forEach(function (x) { if (all.indexOf(x) >= 0) return; if (before.indexOf(x) >= 0) kept = true; else { all.push(x); added.push(x); } });
+    return { all: all, added: added, kept: kept };
+  }
+  // A parameter with a range only becomes one with labels when nobody can miss the range
+  function relabel(ctx, g, mem) { return labeled(g) || ctx.job.made[g.id] || !users(g, ctx.event).length && (ours(g, mem) || g.parameterType === P.parameterType.User && g.minimum === 0 && g.maximum === 1); }
+  function ours(g, mem) { return !!(mem && mem.set.range && same(mem.set.range, [g.minimum, g.maximum])); }
+  function numbers(g) { return owner(g).name + ' has the range ' + range(g) + ' in FMOD, so it cannot have labels.'; }
+  function owner(g) { return dests(g, 'presetOwner')[0] || g; }
+  function users(g, event) { // the other events that have this parameter
+    var out = [];
+    M.ParameterProxy.findInstances().forEach(function (x) { var e = x.isValid && x.preset && x.preset.id === g.id && eventOf(x), p = e && pathOf(e); if (p && !(event && e.id === event.id) && out.indexOf(p) < 0) out.push(p); });
+    return out;
+  }
+  // What an event needs from a parameter. labels: names. lo, hi: numbers in conditions. from, to: where instruments on its sheet start,
+  // far: where the last one ends. Minimum and Maximum rows decide over the sheet.
+  function wider(g, n, fresh, mine) {
+    var q = n.needs, a = g.minimum, b = g.maximum, typed = function (k) { return (n.set || []).some(function (s) { return s.k === k; }); };
+    if (q.from !== undefined) {
+      if (!typed('minimum')) a = fresh ? q.from : Math.min(a, q.from);
+      if (!typed('maximum')) b = fresh ? top(g, q.far) : Math.max(b, top(g, mine ? q.far : q.to));
+    }
+    if (q.lo !== undefined) { a = Math.min(a, q.lo); b = Math.max(b, top(g, q.hi)); }
+    return [a, b];
+  }
+  function grow(ctx, g, n, mem) {
+    if (n.needs.labels) labels(ctx, g, n.needs.labels, mem.set.enumerationLabels, mem, 'Labels');
+    if (labeled(g)) return;
+    var fresh = ctx.job.made[g.id] === 1, mine = fresh || ours(g, mem), r = wider(g, n, fresh, mine);
+    if (r[1] !== g.maximum) { g.maximum = r[1]; if (mem.set.maximum !== undefined) mem.set.maximum = r[1]; }
+    if (r[0] !== g.minimum) { g.minimum = r[0]; if (mem.set.minimum !== undefined) mem.set.minimum = r[0]; }
+    if (fresh) ctx.job.made[g.id] = 2;
+    if (mine) mem.set.range = [g.minimum, g.maximum];
   }
   function apply(ctx, n, s, objects, mem, isNew) {
     var h = objects.filter(function (x) { return props(x)[s.k] || (rels(x)[s.k] && !/^ui/.test(s.k)); })[0], last = mem.set[s.k], where = (s.l || s.k);
@@ -262,6 +343,7 @@
     else if (fits('Timeline', want)) d = ctx.event.timeline;
     else d = linkTarget(want, s.v, ctx.event);
     if (!d && !ctx.late) { ctx.later.push(function () { apply(ctx, n, s, objects, mem, isNew); }); return; } // maybe it is made further down
+    if (!d && maker(want)) d = make(ctx, maker(want), s.v);
     if (!d) { ctx.problems.push('FMOD has no ' + where + ' called "' + s.v + '"'); return; }
     var now = dests(h, s.k).map(function (x) { return x.id; });
     if (!isNew && last !== undefined && now.indexOf(last) < 0) { ctx.byHand.push(where); return; }
@@ -282,7 +364,7 @@
   function makeParameter(ctx, name) {
     var g = parameter(name); if (g) return g;
     var o = P.create('ParameterPreset'), s = split(name); complete(o); o.name = s.name; folderFor(o, s.path);
-    o.parameter.maximum = 1; ctx.made.push('parameter ' + name);
+    o.parameter.maximum = 1; ctx.made.push('parameter ' + name); ctx.job.made[o.parameter.id] = 1;
     return o.parameter;
   }
   function proxy(ctx, event, name) {
@@ -292,10 +374,13 @@
   }
   function condition(text) { // "Section = 1", "RPM = 1000 to 3000"
     var m = /^\s*(.+?)\s*=\s*(.+?)(?:\s+to\s+(.+?))?\s*$/.exec(text);
-    return m ? { name: m[1], min: m[2], max: m[3] === undefined ? m[2] : m[3] } : null;
+    return m ? { p: m[1], min: m[2], max: m[3] === undefined ? m[2] : m[3] } : null;
   }
   function top(g, v) { return g.parameterType === P.parameterType.UserDiscrete || g.parameterType === P.parameterType.UserEnumeration ? v + 1 : v; } // FMOD keeps the maximum of a stepped or labeled parameter one above its last value; without that, the last value plays the one before it
-  function onScale(g, v) { var i = (g.enumerationLabels || []).indexOf(v); return i >= 0 ? i : convert(v, 'Double'); }
+  // Where the value of a condition is on its parameter: the number of a label, or the number itself. A text means that it is not there.
+  function onScale(list, v, names) { var i = (list || []).indexOf(String(v)), x = i >= 0 ? i : names ? undefined : convert(v, 'Double'); return x === undefined || list && (x < 0 || x >= list.length) ? String(v) : x; }
+  function scale(list, c) { var i = c.whole && list ? list.indexOf(c.whole) : -1; return i >= 0 ? [i, i] : [onScale(list, c.min, c.names), onScale(list, c.max, c.names)]; }
+  function missing(at) { return typeof at[0] === 'string' ? at[0] : typeof at[1] === 'string' ? at[1] : null; }
   function typeFirst(set) { var first = function (s) { return s.k === 'parameterType' || s.k === 'enumerationLabels'; }; return (set || []).filter(first).concat((set || []).filter(function (s) { return !first(s); })); } // the range depends on it
   function inRange(g) { if (g.initialValue < g.minimum) g.initialValue = g.minimum; if (g.initialValue > g.maximum) g.initialValue = g.maximum; }
   function order(list) { // the order of rows does not matter: parameters come first, because conditions and sheets need their labels and range
@@ -310,12 +395,12 @@
     if (/^auto:/.test(n.t)) return automation(ctx, n, above);
     if (M[n.t].properties.nameOfPropertyBeingModulated) return modulator(ctx, n, above);
     var root = !above.length, known = !ctx.fresh && ctx.mem[n.k], o = known ? alive(known.id) : null, isNew = false, extra = [], cond = null, label = n.n;
-    if (known && !o && !root) { ctx.gone.push(n.n || n.l || n.t); ctx.out[n.k] = known; return; } // deleted by hand: stays deleted
+    if (known && !o && !root && !n.needs) { ctx.gone.push(n.n || n.l || n.t); ctx.out[n.k] = known; return; } // deleted by hand: stays deleted
 
     var g = null, type = M[n.t];
     if (type.properties.name === undefined && type.relationships.parameter && type.properties.minimum) { // a condition on a parameter
-      cond = condition(n.n); if (!cond) { ctx.problems.push((n.l || n.t) + ' should look like: Surface = 2'); return; }
-      g = makeParameter(ctx, cond.name); proxy(ctx, ctx.event, cond.name); label = undefined;
+      cond = n.c || condition(n.n); if (!cond) { ctx.problems.push((n.l || n.t) + ' should look like: Surface = 2'); return; }
+      g = makeParameter(ctx, cond.p); proxy(ctx, ctx.event, cond.p); label = undefined;
     } else if (n.t === 'ParameterProxy') { o = proxy(ctx, above[0], n.n); extra = parts(o.preset); label = undefined; }
 
     if (!o && root) {
@@ -329,11 +414,12 @@
       if (to.to !== 'Plugin') {
         aimed = linkTarget(to.to, n.n, ctx.event);
         if (!aimed && !ctx.late) { ctx.later.push(function () { visit(ctx, n, above); }); return; } // maybe it is made further down
+        if (!aimed && maker(to.to)) aimed = make(ctx, maker(to.to), n.n);
         if (!aimed) { ctx.problems.push('FMOD has nothing called "' + n.n + '" for ' + (n.l || n.t)); return; }
         if (aimed.entity === 'Event' && plays(ctx, aimed.id, ctx.event.id)) { ctx.problems.push(n.n + ' would play itself, so it was left out'); return; }
       }
     }
-    if (!o && !root && !ctx.fresh) o = adopt(ctx, n, above[0], to, aimed);
+    if (!o && !root && !ctx.fresh) o = cond ? waits(above[0], n.t, g, ctx.used) : adopt(ctx, n, above[0], to, aimed);
     if (!o && !root && !ctx.fresh && allUsed(ctx, n)) return; // made by hand with other names, but the audio is already in there
     if (!o) {
       isNew = true;
@@ -353,12 +439,16 @@
     var mem = remember(ctx, n.k, o), mine = parts(o).concat(extra);
     ctx.used[o.id] = 1;
     if (cond) {
-      var lo = onScale(g, cond.min), hi = onScale(g, cond.max), odd = lo === undefined ? cond.min : hi === undefined ? cond.max : null;
-      if (odd !== null) { ctx.problems.push(cond.name + ' has no label "' + odd + '". Add Labels to the ' + cond.name + ' row.'); return; }
-      if (top(g, hi) > g.maximum) g.maximum = top(g, hi);
-      apply(ctx, n, { k: 'maximum', v: hi, l: 'Condition' }, [o], mem, isNew); apply(ctx, n, { k: 'minimum', v: lo, l: 'Condition' }, [o], mem, isNew);
+      var at = scale(labeled(g) ? g.enumerationLabels : null, cond), odd = missing(at);
+      if (odd !== null) {
+        if (isNew) ctx.problems.push(cond.p + ' has no label "' + odd + '" in FMOD.');
+        return; // renamed there: a condition that was made earlier still has its number
+      }
+      if (!labeled(g) && top(g, at[1]) > g.maximum) g.maximum = top(g, at[1]);
+      apply(ctx, n, { k: 'maximum', v: at[1], l: 'Condition' }, [o], mem, isNew); apply(ctx, n, { k: 'minimum', v: at[0], l: 'Condition' }, [o], mem, isNew);
     }
     typeFirst(n.set).forEach(function (s) { apply(ctx, n, s, mine, mem, isNew); });
+    if (n.needs) grow(ctx, o.preset, n, mem);
     if (isNew && (n.set || []).some(function (s) { return s.k === 'parameter'; }) && !(n.set || []).some(function (s) { return s.k === 'length' && !s.auto; })) spread(o, n.set.some(function (s) { return s.k === 'start'; }));
     if (!n.set || !n.set.some(function (s) { return s.k === 'initialValue'; })) { if (o.entity === 'ParameterProxy' && o.preset) inRange(o.preset); if (o.entity === 'ParameterPreset') inRange(o.parameter); }
     order(n['in'] || []).forEach(function (c) { visit(ctx, c, [o].concat(above)); });
@@ -374,6 +464,9 @@
     if (n.auto) return pool[0] || null;
     if (to) return pool.filter(function (x) { var d = dests(x, to.r)[0]; return d && (aimed ? d.id === aimed.id : d.identifier === n.n); })[0] || null;
     return pool.filter(function (x) { return n.n !== undefined && nameOf(x) === n.n; })[0] || null;
+  }
+  function waits(parent, type, g, used) { // a condition for this parameter that is there already. Two of them would never both be true
+    return (rels(parent).triggerConditions ? dests(parent, 'triggerConditions') : []).filter(function (x) { return x.entity === type && x.parameter && x.parameter.id === g.id && !used[x.id]; })[0] || null;
   }
   function allUsed(ctx, n) {
     var list = []; (function go(x) { list = list.concat(x.files || []); (x['in'] || []).forEach(go); })(n);
@@ -450,6 +543,115 @@
     ctx.out[n.k] = { id: c.id, set: {} };
   }
 
+  // ---------- looking first ----------
+  // The same walk as visit(), without changing anything. For every node:
+  //   s: new, up (something in it will change), same, gone (removed in FMOD, stays out), ask (found twice)
+  //   set: {setting: {l: label, from, to, isNew, auto}} that will change, kept: [labels of what was changed in FMOD and stays]
+  //   audio: it has sounds that are there already. Only a render shows if they changed. more: how many sounds are new
+  //   add: [new labels], has: [labels], used: [other events that get the change too], at: where an instrument starts that we did not put there
+  function bad(ctx, row, short, text) { if (row && !ctx.res.bad[row]) ctx.res.bad[row] = [short, text]; if (ctx.res.problems.indexOf(text) < 0) ctx.res.problems.push(text); }
+  function shown(v) { return typeof v === 'number' ? +v.toFixed(3) : v; }
+
+  function peek(ctx, n, above) {
+    var root = !above.length, parent = root ? null : above[0].o, r = ctx.res.nodes[n.k] = { s: 'same' }, known = root || parent ? ctx.mem[n.k] : null, o = known ? alive(known.id) : null, g = null, to, aimed = null, extra = [], at, odd = null;
+    if (known && !o && !root && !n.needs) { r.s = 'gone'; return r; }
+    if (/^auto:/.test(n.t)) { if (!o) { r.s = 'new'; if (!parameter(n.n)) r.made = 1; } return r; }
+    to = root ? null : aim(n.t);
+    if (M[n.t].properties.nameOfPropertyBeingModulated) {
+      var want = plain(n.n), here = above.some(function (a) { return holders(a.t).some(function (t) { if (fits(t, 'AutomatableObject')) for (var p in M[t].properties) if (plain(p) === want) return true; return false; }); });
+      if (!here) bad(ctx, n.r, 'not here', (n.l || n.t) + ' cannot move "' + n.n + '" here.');
+    } else if (n.c) {
+      g = parameter(n.c.p);
+      at = scale(ctx.labels[n.c.p] || (g && labeled(g) ? g.enumerationLabels : null), n.c); odd = missing(at);
+    } else if (n.t === 'ParameterProxy') {
+      g = parameter(n.n); o = g && parent ? dests(parent, 'parameters').filter(function (x) { return x.entity === 'ParameterProxy' && x.preset && x.preset.id === g.id; })[0] || null : null;
+      if (g) extra = parts(g).concat(owner(g)); else r.made = 1;
+    } else if (to && to.to !== 'Plugin') {
+      aimed = linkTarget(to.to, n.n, ctx.event);
+      if (!aimed && !ctx.coming[String(n.n).replace(/^\w+:\//, '')]) { if (maker(to.to)) r.made = 1; else bad(ctx, n.r, 'not in FMOD', 'FMOD has nothing called "' + n.n + '" for ' + (n.l || n.t) + '.'); }
+    }
+    if (root) {
+      var hits = o ? [o] : byName(n.t, n.n), s = split(n.n);
+      if (hits.length > 1) { r.s = 'ask'; r.first = pathOf(hits[0]); r.path = s.path.concat(s.name).join('/'); bad(ctx, n.r, 'found twice', n.t === 'Event' ? 'FMOD has ' + hits.length + ' events called ' + n.n + ' in the same folder. Rename one of them in FMOD.' : 'FMOD has ' + hits.length + ' called ' + n.n + '. Type the folder too, for example ' + r.first + '.'); return r; }
+      o = hits[0] || null; ctx.event = o; r.path = o ? pathOf(o) : s.path.concat(s.name).join('/');
+      if (!o && n.t === 'Event' && !folderAt(s.path)) r.folder = true;
+    } else if (!o && parent && n.c) o = g && waits(parent, n.t, g, ctx.used);
+    else if (!o && parent && n.t !== 'ParameterProxy') {
+      if (M[n.t].properties.nameOfPropertyBeingModulated) above.some(function (a) { return a.o && (o = parts(a.o).reduce(function (hit, p) { return hit || (rels(p).modulators ? dests(p, 'modulators').filter(function (x) { return x.entity === n.t && x.nameOfPropertyBeingModulated === n.n; })[0] : null); }, null)); });
+      else o = adopt({ used: ctx.used }, n, parent, to, aimed);
+      if (!o && allUsed(ctx, n)) return r; // made by hand with other names, but the audio is already in there
+    }
+    if (odd !== null && !o) bad(ctx, n.r, 'no label ' + odd, n.c.p + ' has no label "' + odd + '" in FMOD.');
+    if (o) { r.id = o.id; ctx.used[o.id] = 1; } else r.s = 'new';
+    if (g && n.t === 'ParameterProxy') r.has = labeled(g) ? g.enumerationLabels : null;
+    var mem = o && ctx.mem[n.k] && ctx.mem[n.k].id === o.id ? ctx.mem[n.k] : { set: {} }, objects = (o ? parts(o) : []).concat(extra);
+    if (n.files && o) {
+      var box = playlist(o), have = box ? dests(box, 'sounds') : [o];
+      n.files.forEach(function (f) {
+        var m = ctx.mem[f.k];
+        if (m && !alive(m.id)) return; // removed from the playlist by hand
+        if (m || have.some(function (x) { return x.audioFile && x.audioFile.assetPath === f.f; })) r.audio = 1; else r.more = (r.more || 0) + 1;
+      });
+    }
+    if (n.c && o && odd === null) at.forEach(function (v, i) { if (!same(o[i ? 'maximum' : 'minimum'], v)) differ(ctx, n, { k: i ? 'maximum' : 'minimum', v: v, l: 'Condition' }, [o], mem, r); });
+    typeFirst(n.set).forEach(function (s) { differ(ctx, n, s, objects, mem, r); });
+    if (n.files && !o && n.files.some(function (f) { return usedOutside(ctx.event, f.f); })) r.at = 0; // another event plays these files from their start, so they stay whole
+    if (n.needs) wishes(ctx, n, g, mem, r);
+    if (n.t === 'ParameterProxy' && g && (r.add || r.set)) { r.used = users(g, ctx.event).sort(); }
+    order(n['in'] || []).forEach(function (c) {
+      var x = peek(ctx, c, [{ o: o, t: n.t }].concat(above));
+      if (x.s === 'new' || x.s === 'up') r.inside = 1;
+      if (x.audio) r.audio = 1;
+    });
+    if (r.s === 'same' && (r.set || r.more || r.add || r.inside)) r.s = 'up';
+    return r;
+  }
+
+  function differ(ctx, n, s, objects, mem, r) { // apply(), only looking
+    var h = objects.filter(function (x) { return props(x)[s.k] || (rels(x)[s.k] && !/^ui/.test(s.k)); })[0], label = s.l || s.k, last = mem.set[s.k];
+    var type = holders(n.t).filter(function (t) { return M[t].properties[s.k] || M[t].relationships[s.k]; })[0], prop = h ? props(h)[s.k] : type && M[type].properties[s.k], rel = h ? rels(h)[s.k] : type && M[type].relationships[s.k];
+    function change(from, to, isNew) { (r.set = r.set || {})[s.k] = { l: label, from: shown(from), to: shown(to), isNew: isNew || undefined, auto: s.auto }; }
+    if (prop) {
+      var v = convert(s.v, prop.dataType);
+      if (v === undefined) { var yes = /Bool/.test(prop.dataType); bad(ctx, s.r, yes ? 'on or off' : 'not a number', label + (yes ? ' can be on or off' : ' needs a number') + ', and this gives "' + s.v + '".'); return; }
+      if (s.k === 'enumerationLabels') { wish(ctx, n, h, v, last, mem, r, s.r); return; }
+      if (!h || r.s === 'new' && n.t !== 'ParameterProxy') return;
+      if (s.k === 'maximum' && h.parameterType !== undefined) { if (labeled(h)) return; v = top(h, v); }
+      if (s.k === 'start' && last === undefined) r.at = h[s.k];
+      if (last === undefined && s.auto) return;
+      if (last !== undefined && !same(h[s.k], last)) { if (!same(h[s.k], v)) (r.kept = r.kept || []).push(label); return; }
+      if (!same(h[s.k], v) && !(s.guess && Math.abs(h[s.k] - v) < .05)) change(h[s.k], v);
+      return;
+    }
+    if (!rel || String(s.v).toLowerCase() === 'timeline') return;
+    var want = rel.destinationType, d, isNew = false;
+    if (fits('ParameterProxy', want)) { d = parameter(s.v); if (d && ctx.event) d = dests(ctx.event, 'parameters').filter(function (x) { return x.preset && x.preset.id === d.id; })[0]; isNew = !d; }
+    else {
+      d = linkTarget(want, s.v, ctx.event); isNew = !d;
+      if (!d && !ctx.coming[s.v] && !maker(want)) { bad(ctx, s.r, 'not in FMOD', 'FMOD has no ' + label + ' called "' + s.v + '".'); return; }
+    }
+    var now = h ? dests(h, s.k) : [], ids = now.map(function (x) { return x.id; });
+    if (r.s === 'new' || !h) { if (isNew) change('', s.v, true); return; }
+    if (last !== undefined && ids.indexOf(last) < 0) { if (!d || ids.indexOf(d.id) < 0) (r.kept = r.kept || []).push(label); return; }
+    if (!d || ids.indexOf(d.id) < 0) change(one(rel) && now[0] ? pathOf(now[0]) || now[0].name || '' : '', s.v, isNew);
+  }
+
+  function wish(ctx, n, g, want, last, mem, r, row) { // which labels will be new
+    if (g && !relabel(ctx, g, mem)) { bad(ctx, row, 'has a range', numbers(g)); return; }
+    var m = g ? more(g, want, last) : { all: want.slice(), added: want.slice() }, had = ctx.labels[n.n] || [];
+    if (r.add) { m.added = r.add.concat(m.added.filter(function (x) { return r.add.indexOf(x) < 0; })); }
+    if (m.kept && (r.kept || []).indexOf('Labels') < 0) (r.kept = r.kept || []).push('Labels');
+    ctx.labels[n.n] = m.all.concat(had.filter(function (x) { return m.all.indexOf(x) < 0; }));
+    if (m.added.length) r.add = m.added;
+  }
+  function wishes(ctx, n, g, mem, r) { // grow(), only looking
+    var q = n.needs;
+    if (q.labels) wish(ctx, n, g, q.labels, mem.set.enumerationLabels, mem, r, q.r);
+    if (!g || labeled(g) || ctx.labels[n.n]) return;
+    var x = wider(g, n, false, ours(g, mem));
+    if (x[0] !== g.minimum || x[1] !== g.maximum) (r.set = r.set || {}).range = { l: 'Range', from: range(g), to: x[0] + ' to ' + (top(g, 0) ? x[1] - 1 : x[1]) };
+  }
+
   // ---------- what REAPER calls ----------
   function check(job) { if (job.project !== P.filePath) throw Error('FMOD has another project open now'); }
 
@@ -465,17 +667,9 @@
 
     // The + Add list: what fits inside this type, and its settings and links
     menu: function (job) {
-      var X = job.type, all = concrete(), inside = [], set = [], links = [], hosts = [X], i;
+      var X = job.type, all = concrete(), inside = [], set = [], links = [], hosts;
       if (X === '') return { inside: all.filter(function (t) { return M[t].relationships.folder && M[t].properties.name !== undefined || fits(t, 'MixerStrip') && M[t].relationships.output || t === 'MixerVCA'; }), set: [], links: [] };
-      if (X === 'ParameterProxy') hosts.push('ParameterPreset'); // settings of a parameter live on its preset
-      for (i = 0; i < hosts.length; i++) for (var r in M[hosts[i]].relationships) { // parts that every object of this type has
-        var d = M[hosts[i]].relationships[r];
-        var part = d.destinationType;
-        if (!one(d) || /^ui/.test(r) || !M[part] || M[part].isAbstract || String(d.isRequired) !== 'true' || chosenByName(part) && !holds(hosts[i], part)) continue;
-        if (hosts.some(function (h) { return fits(h, part) || fits(part, h); })) continue; // the way back up, not a part
-        var back = M[part].relationships;
-        for (var q in back) if (one(back[q]) && !/^ui/.test(q) && fits(hosts[i], back[q].destinationType)) { hosts.push(part); break; }
-      }
+      hosts = holders(X).slice();
       hosts.slice().forEach(function (h) {
         var R = M[h].relationships;
         for (var r in R) if (!one(R[r]) && R[r].destinationType === 'MarkerTrack') hosts.push('MarkerTrack');
@@ -489,7 +683,7 @@
               if (M[t].relationships.audioTrack && !/^(audioTrack|owner|scattererOwner)$/.test(q)) continue; // instruments sit on tracks or in each other
                var b = M[t].relationships[q]; if (one(b) && String(b.isRequired) !== 'false' && fits(h, b.destinationType)) { inside.push(t); return; } }
           });
-          if (!/^(folder|items|references|parentTrack|commandSounds|proxies|proxiedProperties|snapshotProperties|selector|eventSelector|selectables|masters|event|input)$/.test(r) && all.some(function (t) { return fits(t, d.destinationType) && (chosenByName(t) || t === 'ParameterProxy' || t === 'AudioFile' && one(d) || M[t].properties.name !== undefined && fits(t, 'TransitionDestination')); }) && !fits(h, d.destinationType) && !(aim(h) && aim(h).r === r) && !holds(h, d.destinationType) && !links.some(function (x) { return x[0] === r; })) links.push([r, d.destinationType]);
+          if (!/^(folder|items|references|parentTrack|commandSounds|proxies|proxiedProperties|snapshotProperties|selector|eventSelector|selectables|masters|event|input)$/.test(r) && all.some(function (t) { return fits(t, d.destinationType) && (chosenByName(t) || t === 'ParameterProxy' || t === 'AudioFile' && one(d) || M[t].properties.name !== undefined && fits(t, 'TransitionDestination')); }) && !fits(h, d.destinationType) && !(aim(h) && aim(h).r === r) && !holds(h, d.destinationType) && !links.some(function (x) { return x[0] === r; })) links.push([r, d.destinationType, !!maker(d.destinationType)]);
         }
         for (var p in M[h].properties) if (!/^ui/.test(p) && !set.some(function (x) { return x[0] === p; })) set.push([p, M[h].properties[p].dataType, String(M[h].properties[p].defaultValue), fits(h, 'AutomatableObject') && /Double|Float/.test(M[h].properties[p].dataType) && !/^(start|length|position|derived)/.test(p)]);
       });
@@ -515,13 +709,13 @@
         if (f.inst && !f.files) for (var r in R) if (one(R[r]) && r !== 'customBindings' && fits('AudioFile', R[r].destinationType)) f.files = 'asks'; // Programmer Instrument: stands for the files, but holds none
         if (R.modules && R.mixerGroup) f.track = true;
         if (R.folder && M[t].properties.name !== undefined || fits(t, 'MixerStrip')) f.root = true;
-        if (aim(t)) f.aims = aim(t).to;
+        if (aim(t)) { f.aims = aim(t).to; if (maker(f.aims)) f.makes = true; }
         if (M[t].properties.nameOfPropertyBeingModulated) f.moves = true;
         for (var k in f) { out[t] = f; break; }
       });
       return out;
     },
-    choices: function (job) { return choices(job.type); },
+    choices: function (job) { return choices(job.type, job.event); },
     folders: function () { // all event folders, and the one that is selected in FMOD's Events browser
       var all = M.EventFolder.findInstances().filter(function (f) { return f.isValid; }).map(folderPath).sort(), now = null, out = { all: all };
       try { now = studio.window.browserCurrent('Events'); } catch (e) { }
@@ -530,24 +724,19 @@
       return out;
     },
 
-    // Dry run: which events are new, which exist, what is missing. Changes nothing.
+    // Dry run, changes nothing: what is new, what a row will change, what does not work. See peek()
     look: function (job) {
-      check(job); var res = { events: {}, problems: [], shared: [] }, coming = {};
+      check(job); var res = { events: {}, nodes: {}, problems: [], bad: {}, shared: [] }, coming = {};
       (function go(l) { l.forEach(function (x) { if (x.n && !(M[x.t] && aim(x.t))) { var s = split(x.n), p = s.path.concat(s.name); while (p.length) { coming[p.join('/')] = 1; p.shift(); } } go(x['in'] || []); }); })(job.nodes); // names that rows are about to make
       job.nodes.forEach(function (n) {
-        var known = job.mem[n.k], o = known && alive(known.id), hits = o ? [o] : M[n.t] ? byName(n.t, n.n) : [];
-        res.events[n.k] = { state: hits.length > 1 ? 'ask' : hits.length ? 'old' : 'new', path: hits.length === 1 ? pathOf(hits[0]) : split(n.n).path.concat(split(n.n).name).join('/'), first: hits.length > 1 ? pathOf(hits[0]) : undefined };
-        if (n.t === 'Event' && !hits.length && !folderAt(split(n.n).path)) res.events[n.k].newFolder = true;
+        if (!M[n.t]) return;
+        var ctx = { mem: job.mem, res: res, coming: coming, used: {}, event: null, labels: {}, job: { made: {} } }, r = peek(ctx, n, []), o = ctx.event;
+        res.events[n.k] = { state: r.s === 'ask' ? 'ask' : o ? 'old' : 'new', path: r.path, first: r.first, newFolder: r.folder };
         (function go(x) {
           (x.files || []).forEach(function (f) {
             var a = asset(f.f); if (!a) return;
-            dests(a, 'sounds').forEach(function (s) { var e = eventOf(s); if (e && !(o && e.id === o.id) && !(hits.length === 1 && e.id === hits[0].id) && res.shared.length < 50) res.shared.push([f.f, pathOf(e)]); });
+            dests(a, 'sounds').forEach(function (s) { var e = eventOf(s); if (e && !(o && e.id === o.id) && res.shared.length < 50) res.shared.push([f.f, pathOf(e)]); });
           });
-          (x.set || []).forEach(function (s) {
-            if (!s.link || String(s.v).toLowerCase() === 'timeline' || fits('ParameterProxy', s.link)) return;
-            if (!coming[s.v] && !linkTarget(s.link, s.v, hits[0])) { var m = 'FMOD has no ' + s.l + ' called "' + s.v + '"'; if (res.problems.indexOf(m) < 0) res.problems.push(m); }
-          });
-          if (x !== n && M[x.t] && aim(x.t) && aim(x.t).to !== 'Plugin' && !coming[String(x.n).replace(/^\w+:\//, '')] && !linkTarget(aim(x.t).to, x.n, hits[0])) { var q = 'FMOD has nothing called "' + x.n + '" for ' + (x.l || x.t); if (res.problems.indexOf(q) < 0) res.problems.push(q); }
           (x['in'] || []).forEach(go);
         })(n);
       });
@@ -555,7 +744,7 @@
     },
 
     build: function (job) {
-      check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, count: 0 }, shared = {};
+      check(job); var res = { mem: {}, made: [], byHand: {}, gone: {}, problems: [], paths: {}, count: 0 }, shared = { made: {} };
       function safely(ctx, fn) { try { fn(); } catch (e) { ctx.problems.push((ctx.n.n || ctx.n.t) + ': ' + (e.message || e)); } }
       var all = job.nodes.map(function (n) {
         var ctx = { n: n, mem: job.mem, out: {}, made: res.made, byHand: [], gone: [], problems: [], used: {}, count: 0, fresh: false, event: null, later: [], late: false, job: shared };

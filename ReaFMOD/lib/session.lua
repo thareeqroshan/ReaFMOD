@@ -160,13 +160,7 @@ function S.read(texts)
   return s
 end
 
--- What each wildcard gives for the first file, for the list behind the $ button
-S.wildcards = { "$region", "$regionnumber", "$track", "$tracknumber", "$parenttrack", "$item", "$itemnumber", "$marker", "$project", "$filenumber" }
-function S.examples()
-  local s, out = S.read(S.wildcards), {}
-  local f = s.files[1]
-  if f then for _, w in ipairs(S.wildcards) do if f.w[w] ~= "" and f.w[w] ~= w then out[#out + 1] = { w, f.w[w] } end end end
-  return out
-end
+-- The wildcards the lists show. REAPER has more, and they all work.
+S.wildcards = { "$track", "$region", "$regionnumber", "$parenttrack", "$tracknumber", "$item", "$itemnumber", "$marker", "$project", "$filenumber" }
 
 return S

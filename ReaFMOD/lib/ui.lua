@@ -338,9 +338,7 @@ local function timeline(e)
       lanes[#lanes + 1] = t
       for _, m in ipairs(t["in"]) do if m.files or ((C.types or {})[m.t] or {}).inst then
         m.x = num(m, "start") or 0
-        local _, start = get(m, "start")
         local len = num(m, "length") or sheet == "" and 1 or 0
-        if start and start.pending and m.position then len = math.max(.01, len - m.x) end
         m.w, m.rest = len, sheet ~= "" and len == 0 -- no length on a parameter sheet: it goes on to the end
         max = math.max(max, m.x + m.w)
       end end

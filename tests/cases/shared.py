@@ -12,5 +12,5 @@ try:
     check('the first event again: nothing was changed by hand',render('ONE'),({},{}))
     a.lua('find("Labels",TWO).v="snow, grass, grass, wood"'); render('TWO'); check('a new label goes to the end, one that is no longer in the row stays',surface(),['grass stone wood snow',4]); check('the first event still plays the right sounds',plays('Footsteps'),SAME)
     a.js('M.ParameterPreset.findInstances()[0].parameter.enumerationLabels=["grass","rock","wood","snow"];return 1'); p,h=render('ONE')
-    check('a label renamed in FMOD does not come back',surface(),['grass rock wood snow',4]); check('and that is said',[list(h.values()),'Surface has no label "stone"' in str(p)],[[['Labels']],True]); render('ONE'); check('also the next time',surface(),['grass rock wood snow',4])
+    check('a label renamed in FMOD does not come back',surface(),['grass rock wood snow',4]); check('and that is said, once',[list(h.values()),p],[[['Labels']],{}]); check('its condition still plays the same sound',plays('Footsteps'),'grass=grass stone=rock wood=wood'); render('ONE'); check('also the next time',surface(),['grass rock wood snow',4])
 finally: a.close(); done()
