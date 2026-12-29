@@ -57,7 +57,7 @@ def variations(a):
     check('three events with four sounds each',[(x[0],[(m[0],len(m[3])) for m in x[1][0][1]]) for x in a.tree()],[('Footsteps/'+s,[('MultiSound',4)]) for s in ('grass','stone','wood')]); fmod(a,'variations-3','return E("grass")[0].groupTracks[0].modules[0]')
 def layers(a):
     """Jump"""
-    session(a,'jump-session',5.6); a.lua('place("Player") box("Event","$region")'); a.lua('settle()'); win(a,'layers-1',490); HIDDEN or a.lua('press("+ Add")'); win(a,'layers-add',580); a.lua('add("Timeline")' if HIDDEN else 'press("Timeline") PAUSE(.3)'); a.lua('add("Audio Track",nil,"Timeline") settle()'); rows(a,'layers'); win(a,'layers-2',610); print(a.lua('return go()'))
+    session(a,'jump-session',5.6); a.lua('place("Player") box("Event","$region")'); a.lua('settle()'); win(a,'layers-1',490); HIDDEN or a.lua('press("+ Add")'); win(a,'layers-add',580); a.lua('add("Timeline")' if HIDDEN else 'press("Timeline") PAUSE(.3)'); a.lua('add("Audio Track",nil,"Timeline") settle()'); rows(a,'layers'); win(a,'layers-2',650); print(a.lua('return go()'))
     t=a.tree(); check('one event, three tracks at their own times',[(x[0],[(g[0],g[1][0][0],round(g[1][0][1],2),len(g[1][0][3])) for g in x[1]]) for x in t],[('Player/jump',[('whoosh','MultiSound',0,3),('cloth','MultiSound',.05,3),('land','MultiSound',.52,3)])]); print(t); fmod(a,'layers-4','return E("jump")[0]')
     print('-- rendering again'); a.js('var e=E("jump")[0];e.name="hero_jump";e.groupTracks[0].mixerGroup.volume=-6;e.groupTracks[2].modules[0].start=.6;return 1'); a.lua('local it=reaper.GetTrackMediaItem(reaper.GetTrack(0,1),0) reaper.SetMediaItemInfo_Value(it,"D_VOL",.5) reaper.SetMediaItemInfo_Value(it,"D_POSITION",.08) reaper.UpdateArrange()'); print(a.lua('return go()')); win(a,'again-1',650)
     q=a.js('var e=E("hero_jump")[0];return [e.groupTracks[0].mixerGroup.volume,+e.groupTracks[2].modules[0].start.toFixed(3),E("jump").length,+e.groupTracks[1].modules[0].start.toFixed(3)]'); check('name, volume and moved instrument are kept, the cloth followed REAPER',q,[-6,.6,0,.062]); check('says so',a.lua('return C.status.text'),'1 event updated. Kept 1 change you made in FMOD. Save the project in FMOD to keep it.')
@@ -77,7 +77,7 @@ def engine(a):
     check('four loops on the RPM sheet',q[3],[[["engine_%d.wav"%n,n,2500 if n<7000 else 2000,True,'RPM'] for n in (1000,3000,5000,7000)]]); check('range',q[:3],[1000,9000,1000]); fmod(a,'engine-3','return E("Engine")[0].groupTracks[0].modules[1]')
 def mixer(a):
     """Jump"""
-    a.lua('place("Player") box("Event","$region") add("Timeline") add("Audio Track",nil,"Timeline")'); a.lua('add("Output Bus","SFX/Player") add("Bank","Player")'); a.lua('settle()'); rows(a,'mixer'); win(a,'mixer-1',720); print(a.lua('return {C.look.problems,go()}'))
+    a.lua('place("Player") box("Event","$region") add("Timeline") add("Audio Track",nil,"Timeline")'); a.lua('add("Output Bus","SFX/Player") add("Bank","Player")'); a.lua('settle()'); rows(a,'mixer'); win(a,'mixer-1',750); print(a.lua('return {C.look.problems,go()}'))
     q=a.js('var e=E("jump")[0];return [e.mixerInput.output.getPath(),e.banks.map(function(b){return b.name})]'); print(q); check('bus and bank',q,['bus:/SFX/Player',['Player']]); check('says what was made',a.lua('return C.status.text'),'1 new event, 1 new Bank, 1 new Output Bus. Save the project in FMOD to keep it.'); fmod(a,'mixer-2','return E("jump")[0].groupTracks[0].modules[0]')
 for f in (variations,layers,surfaces,music,engine,mixer): tutorial(f)
 done()
