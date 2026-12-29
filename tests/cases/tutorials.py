@@ -8,7 +8,7 @@ only=[x for x in sys.argv[2:] if not x.startswith('--')]
 HELP=r'''
 PAUSE=function(s) local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>(s or .5) end) end
 local function walk(rows,fn,level) for _,x in ipairs(rows) do fn(x,level or 0) walk(x.rows,fn,(level or 0)+1) end end
-local function setting(x) return x.t=="only" or x.t:find("^%a+:")~=nil end
+local function setting(x) return x.t=="only" or x.t=="crossfade" or x.t:find("^%a+:")~=nil end
 local function row(n,nth) local r,i=nil,0 walk(C.rows,function(x) if x.n==n then i=i+1 if i==(nth or 1) then r=x end end end) return r or error("no row "..n) end
 function add(n,v,to,nth) -- + Add, or the + of a row; then search, choose, type
  if to then local r,k=row(to,nth),0 local at walk(C.rows,function(x) if not setting(x) then k=k+1 if x==r then at=k end end end) press("+",at) else press("+ Add") end
@@ -26,7 +26,7 @@ local words=require "words" local function kind(t) local k=C.types[t] or {} retu
 local function menu(t) wait(function() return C.ask_menu(t) end) return C.menu(t) end
 local function find(n,nth) local r,i=nil,0 local function w(l) for _,x in ipairs(l) do if x.n==n then i=i+1 if i==(nth or 1) then r=x end end w(x.rows) end end w(C.rows) return r or error("no row "..n) end
 function add(n,v,to,nth) local e for _,x in ipairs(C.rows) do if x.t=="Event" then e=x end end local target=to and find(to,nth) or e local list,m=target.rows,nil
- for _,x in ipairs(words.menu(target.t,kind(target.t),menu(target.t))) do if x.n==n then m=x end end
+ for _,x in ipairs(words.menu(target.t,kind(target.t),menu(target.t),target.rows)) do if x.n==n then m=x end end
  if not m and not to then for _,x in ipairs(words.menu("","root",menu(""))) do if x.n==n or "New "..x.n==n then m=x list=C.rows end end end
  if not m then error("+ Add has no "..n.." in "..(target.n or "")) end
  local name=words.name(m.t) list[#list+1]=C.row(m.t,name,v or words.start[m.t] or (m.t:find("^%a+:") and "" or name),nil,m.to) C.changed() end
