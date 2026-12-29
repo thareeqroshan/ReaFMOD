@@ -147,6 +147,13 @@ function C.run(fn, quiet)
   return true
 end
 
+-- A list is open: it shows what the wildcards give. With many files REAPER needs a moment for that, so it is only asked then.
+function C.help(on)
+  if on == (C.helping or false) then return end
+  C.helping = on
+  if on and C.session and #C.session.files > 300 then C.changed() end
+end
+
 function C.changed() changed_at = r.time_precise() fingerprint = nil looked = false end
 
 local given = {}
@@ -499,7 +506,7 @@ function C.linked()
     local _, x = C.state(n)
     for _, s in ipairs(n.set) do
       local c = x and x.set and x.set[s.k]
-      if s.link and s.link ~= "" and s.link ~= "ParameterProxy" and c and c.isNew and not seen[s.link .. s.v] then seen[s.link .. s.v] = true out[#out + 1] = { t = s.link } end
+      if s.link and s.link ~= "" and not s.link:find("^Parameter") and c and c.isNew and not seen[s.link .. s.v] then seen[s.link .. s.v] = true out[#out + 1] = { t = s.link } end
     end
   end)
   return out

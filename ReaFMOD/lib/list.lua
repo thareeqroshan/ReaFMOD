@@ -44,6 +44,7 @@ function L.list(row, q, env)
     if before == "" and (not partial or x[1]:sub(1, #partial) == partial:lower()) then if x[1] == partial then exact = true else longer[#longer + 1] = wildcard(x[1], x[2]) end end
   end
   local function fits(w) -- can this box use it?
+    if not env.markers and env.files and env.files[1] and env.files[1].w[w] == nil then return true end -- REAPER was not asked yet
     if #L.results(w, env) == 0 then return partial ~= nil and not (env.number or env.yesno) end
     if env.number or env.yesno then for _, s in ipairs(L.results(before .. w, env)) do if not s:find(env.number and "^%s*[-+]?[%d.,]+%s*$" or "^o[nf]f?$") then return false end end end
     for _, files in ipairs(env.single or {}) do if #L.results(w, { files = files }) > 1 then return false end end

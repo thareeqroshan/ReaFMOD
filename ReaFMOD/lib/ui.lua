@@ -170,6 +170,12 @@ local function around(row, parent)
     env.wild, env.files = session.wildcards, {}
     for _, files in ipairs(row.from or { C.session and C.session.files or {} }) do for _, f in ipairs(files) do if #env.files < 200 then env.files[#env.files + 1] = f end end end
   end
+  -- What the row above splits by comes first: in a track called $region, a condition most likely wants $region too
+  local above = parent and parent.v or ""
+  if parent and parent.t == "Event" then for _, x in ipairs(parent.rows) do if row_kind(x) == "track" then above = x.v break end end end
+  local first, others = {}, {}
+  for _, w in ipairs(env.wild) do local list = above:find(w .. "%f[%A]") and first or others list[#list + 1] = w end
+  env.wild = table.move(others, 1, #others, #first + 1, first)
   local key = row.t:match("^set:(.+)$")
   if row.t:find("^%a+:") and not row.t:find("^auto:") and key ~= "enumerationLabels" and not logic then env.single = row.from end
   if key and key ~= "enumerationLabels" then
@@ -366,30 +372,31 @@ local function add_panel(parent)
     ImGui.PopStyleColor(ctx)
     ImGui.SameLine(ctx, 0, 2)
     local close = small("×", "Close")
-    if rows_there > 0 then
-      local d = ImGui.GetWindowDrawList(ctx)
-      ImGui.SetCursorPos(ctx, 14, 44) text("In FMOD", K.grey)
-      for i = 1, rows_there do
-        local m = there[i]
-        ImGui.SetCursorPos(ctx, 8, 40 + i * 25)
-        local x, y = ImGui.GetCursorScreenPos(ctx)
-        if choice(m.name .. "##there" .. i, width - 16, 24) or (enter and i == 1) then enter = false add_row(m.into, m) end
-        icon(icon_kind(m.t), x + 6, y + 3)
-        ImGui.DrawList_AddTextEx(d, bold, 14, x + 32, middle(y, 24), K.text, m.name)
-        local w = ImGui.CalcTextSize(ctx, m.n) ImGui.DrawList_AddText(d, x + width - 26 - w, middle(y, 24), K.grey, m.n)
-        if not add then break end
-      end
-    end
     local w = (width - 16 - (columns - 1) * 6) / columns
     for i = 1, add and math.min(#shown, limit) or 0 do
       local m = shown[i]
-      ImGui.SetCursorPos(ctx, 8 + (i - 1) % columns * (w + 6), 44 + high + (i - 1) // columns * 34)
+      ImGui.SetCursorPos(ctx, 8 + (i - 1) % columns * (w + 6), 44 + (i - 1) // columns * 34)
       ImGui.PushStyleVar(ctx, ImGui.StyleVar_ButtonTextAlign, 0, .5) ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 30, 6)
       local x, y = ImGui.GetCursorScreenPos(ctx)
       if ImGui.Button(ctx, m.n .. "##" .. m.t, w, 28) or (enter and i == 1) then enter = false add_row(m.into, m) end
       icon(icon_kind(m.t), x + 7, y + 5)
       ImGui.PopStyleVar(ctx, 2)
       if not add then break end
+    end
+    if add and rows_there > 0 then
+      local d = ImGui.GetWindowDrawList(ctx)
+      local top = 44 + lines * 34
+      ImGui.SetCursorPos(ctx, 14, top) text("In FMOD", K.grey)
+      for i = 1, rows_there do
+        local m = there[i]
+        ImGui.SetCursorPos(ctx, 8, top - 4 + i * 25)
+        local x, y = ImGui.GetCursorScreenPos(ctx)
+        if choice(m.name .. "##there" .. i, width - 16, 24) or (enter and i == 1 and #shown == 0) then enter = false add_row(m.into, m) end
+        icon(icon_kind(m.t), x + 6, y + 3)
+        ImGui.DrawList_AddTextEx(d, bold, 14, x + 32, middle(y, 24), K.text, m.name)
+        local w = ImGui.CalcTextSize(ctx, m.n) ImGui.DrawList_AddText(d, x + width - 26 - w, middle(y, 24), K.grey, m.n)
+        if not add then break end
+      end
     end
     if add and #shown == 0 and #there == 0 then
       local why = #list > 0 and "Nothing found" or not C.link() and "Open your project in FMOD Studio first" or nil -- the list itself takes a moment, the very first time
@@ -887,6 +894,7 @@ local function body()
 end
 
 function U.frame()
+  C.help(box ~= nil)
   ImGui.SetNextWindowSize(ctx, 760, 700, ImGui.Cond_FirstUseEver)
   ImGui.SetNextWindowSizeConstraints(ctx, 480, 320, 4000, 4000)
   local colors = { { ImGui.Col_WindowBg, K.window }, { ImGui.Col_TitleBg, K.bar }, { ImGui.Col_TitleBgActive, K.bar }, { ImGui.Col_FrameBg, K.field }, { ImGui.Col_FrameBgHovered, 0x303030FF }, { ImGui.Col_FrameBgActive, 0x303030FF }, { ImGui.Col_Button, K.button }, { ImGui.Col_ButtonHovered, 0x3A3A3AFF }, { ImGui.Col_ButtonActive, 0x555555FF }, { ImGui.Col_Border, K.black }, { ImGui.Col_Text, K.text }, { ImGui.Col_HeaderHovered, K.hover }, { ImGui.Col_Header, K.hover }, { ImGui.Col_ScrollbarBg, 0 }, { ImGui.Col_TextSelectedBg, 0x3F6FA8FF } }

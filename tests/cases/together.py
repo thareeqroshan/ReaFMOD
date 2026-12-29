@@ -12,6 +12,6 @@ try:
     other=Reaper(str(LAB.parent/'ReaFMOD/ReaFMOD.lua'),visible=True); time.sleep(8)
     slots=a.js('return Object.keys(globalThis).filter(function(k){return k.indexOf("__reafmod_")===0}).length'); check('two windows, two places in FMOD',slots,2)
     a.lua('C.folder.v="Player/Steps" C.rows[1].v="$region" settle()')
-    for i in range(6): r=a.lua('local x=render() return {x.new or -1,x.updated or -1,x.failed or "",#(x.problems or {})}',120); check('render %d next to another ReaFMOD'%(i+1),r,[2,0,'',0] if i==0 else [0,2,'',0])
+    for i in range(6): r=a.lua('local x=render() return {x.new or -1,x.updated or -1,x.failed or "",#(x.problems or {})}',120); check('render %d next to another ReaFMOD'%(i+1),r,[2,0,'',0] if i==0 else [0,0,'',0])
     check('only what was asked for',sorted(x[0] for x in a.tree()),['Player/Steps/grass','Player/Steps/jump','Player/Steps/land'])
 finally: other and other.kill(); a.close(); done()
