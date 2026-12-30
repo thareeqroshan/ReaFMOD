@@ -1,4 +1,4 @@
-# Something is not working
+# Troubleshooting
 
 [← Tutorials](README.md)
 
@@ -136,9 +136,9 @@ Not a problem. You changed something that a row also sets, and your change was k
 
 ## Still stuck?
 
-Choose **Help > Report a problem…** in the window. You write what happened and choose what to add: versions, your rows, the render settings, file names, and the log of what ReaFMOD did. You see the whole text before it goes anywhere. Then your browser opens GitHub with it, and nothing is sent until you submit it there. Everybody can read it on GitHub, so leave out names that are secret.
+Choose **Help > Report a problem…** in the window. Describe what happened and choose what to attach: versions, your rows, the render settings, file names, and the log of what ReaFMOD did. **Preview** shows exactly what is attached. Then your report opens on GitHub in your browser, and nothing is sent until you submit it there. Issues on GitHub are public, so leave out confidential names.
 
-**Help > Ask for a feature…** works the same way.
+**Help > Request a feature…** works the same way.
 
 A picture of the ReaFMOD window helps a lot. You can paste it into the text on GitHub.
 

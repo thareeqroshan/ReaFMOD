@@ -232,7 +232,7 @@ local function watch()
   changed("trouble", C.trouble)
   if seen == C.news then return end
   seen = C.news
-  changed("plan", C.session and ("%d files, %d events"):format(#C.session.files, #C.nodes))
+  changed("plan", C.session and words.count(#C.session.files, "file") .. ", " .. words.count(#C.nodes, "event"))
   for kind, list in pairs { rows = C.problems, fmod = C.look and C.look.problems } do changed(kind, list[1] and table.concat(list, " ")) end
 end
 local function try(fn) return xpcall(fn, function(err) if message(err) ~= err then log(debug.traceback(err, 2)) end return err end) end

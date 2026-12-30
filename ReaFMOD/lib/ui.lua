@@ -922,10 +922,10 @@ local function help_button()
   ImGui.PushStyleColor(ctx, ImGui.Col_PopupBg, K.deep) ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 10, 8)
   if ImGui.BeginPopup(ctx, "help") then
     if ImGui.Selectable(ctx, "Tutorials") then open_page(DOCS .. "README.md") end
-    if ImGui.Selectable(ctx, "Something is not working") then open_page(DOCS .. "help.md") end
+    if ImGui.Selectable(ctx, "Troubleshooting") then open_page(DOCS .. "help.md") end
     ImGui.Separator(ctx)
     if ImGui.Selectable(ctx, "Report a problem…") then new_form() end
-    if ImGui.Selectable(ctx, "Ask for a feature…") then new_form(true) end
+    if ImGui.Selectable(ctx, "Request a feature…") then new_form(true) end
     ImGui.Separator(ctx)
     text("ReaFMOD " .. report.version, K.grey)
     ImGui.EndPopup(ctx)
@@ -941,49 +941,52 @@ local function draw_form(full)
     f.key = key
     f.text, f.url, f.over = report.make(f.title, f.what:gsub(" \n", " "):match("^%s*(.-)%s*$"), f.on) -- without the ends of lines that wrap made
   end
-  local says, color = "Everybody can read it on GitHub. Your browser opens with this text, and nothing is sent until you submit it there. You need a GitHub account.", K.dim
-  if f.over > 0 then says, color = ("This is %d characters too long for GitHub. Make it shorter, or add less to it."):format(f.over), K.red
-  elseif f.sent then says, color = "GitHub is open in your browser. Look at it there, and submit it.", K.green end
-  local foot = math.max(52, 16 + select(2, ImGui.CalcTextSize(ctx, says, nil, nil, false, full - 246)))
+  local it = f.feature and "request" or "report"
+  local says, color = ("Your %s opens in your browser. Nothing is sent until you submit it there. Issues on GitHub are public and require an account."):format(it), K.dim
+  if f.over > 0 then says, color = ("%d characters over GitHub's limit. Shorten the description or attach less."):format(f.over), K.red
+  elseif f.sent then says, color = ("Your %s is open in your browser. Submit it on GitHub to send it."):format(it), K.green end
+  local foot = math.max(52, 16 + select(2, ImGui.CalcTextSize(ctx, says, nil, nil, false, full - 294)))
   if ImGui.BeginChild(ctx, "form", 0, room - foot) then
     ImGui.Indent(ctx, 10)
     local w = ImGui.GetContentRegionAvail(ctx) - 10
-    text(f.feature and "Ask for a feature" or "Report a problem", K.text, bold)
+    text(f.feature and "Request a feature" or "Report a problem", K.text, bold)
     ImGui.SetNextItemWidth(ctx, w)
     if f.fresh then ImGui.SetKeyboardFocusHere(ctx) f.fresh = nil end
     f.title = select(2, ImGui.InputTextWithHint(ctx, "##title", "Title", f.title))
     ImGui.Dummy(ctx, 1, 2)
-    text(f.feature and "What do you want to do, and what is missing?" or "What did you do, and what happened?", K.dim)
+    text(f.feature and "What would you like to do?" or "What happened, and what did you expect?", K.dim)
     ImGui.PushFont(ctx, mono)
     ImGui.Function_SetValue(wrap, "columns", (w - 34) // ImGui.CalcTextSize(ctx, "0"))
     f.what = select(2, ImGui.InputTextMultiline(ctx, "##what", f.what, w, 110, ImGui.InputTextFlags_CallbackEdit, wrap))
     ImGui.PopFont(ctx)
     ImGui.Dummy(ctx, 1, 2)
-    text("Add to it", K.text, bold)
+    text("Attach", K.text, bold)
     for _, p in ipairs(report.parts) do
       local hit, on = ImGui.Checkbox(ctx, p.n, f.on[p.n] or false)
       if hit then f.on[p.n] = on or nil end
       ImGui.SameLine(ctx, 150) ImGui.AlignTextToFramePadding(ctx) fit(p.says, w - 140, K.grey)
     end
-    ImGui.Dummy(ctx, 1, 2)
-    text("This is all that GitHub gets", K.text, bold)
-    ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.deep)
-    if ImGui.BeginChild(ctx, "all", w, math.max(140, select(2, ImGui.GetContentRegionAvail(ctx)) - 4), ImGui.ChildFlags_Border) then
-      ImGui.PushTextWrapPos(ctx, 0) text(f.text:gsub("%*%*([%w ]+)%*%*\n```text\n", "%1\n"):gsub("\n```", ""), K.dim, mono) ImGui.PopTextWrapPos(ctx)
-      ImGui.EndChild(ctx)
+    if f.text ~= "" then
+      ImGui.Dummy(ctx, 1, 2)
+      text("Preview", K.text, bold)
+      ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.deep)
+      if ImGui.BeginChild(ctx, "preview", w, math.max(140, select(2, ImGui.GetContentRegionAvail(ctx)) - 4), ImGui.ChildFlags_Border) then
+        ImGui.PushTextWrapPos(ctx, 0) text(f.text:gsub("%*%*([%w ]+)%*%*\n```text\n", "%1\n"):gsub("\n```", ""), K.dim, mono) ImGui.PopTextWrapPos(ctx)
+        ImGui.EndChild(ctx)
+      end
+      ImGui.PopStyleColor(ctx)
     end
-    ImGui.PopStyleColor(ctx)
     ImGui.Unindent(ctx, 10)
     ImGui.EndChild(ctx)
   end
   ImGui.Dummy(ctx, 1, 2) ImGui.Indent(ctx, 10)
   local y = ImGui.GetCursorPosY(ctx)
-  ImGui.PushTextWrapPos(ctx, full - 236) text(says, color) ImGui.PopTextWrapPos(ctx) ImGui.Unindent(ctx, 10)
-  ImGui.SetCursorPos(ctx, full - 214, y + 4)
+  ImGui.PushTextWrapPos(ctx, full - 274) text(says, color) ImGui.PopTextWrapPos(ctx) ImGui.Unindent(ctx, 10)
+  ImGui.SetCursorPos(ctx, full - 252, y + 4)
   if ImGui.Button(ctx, f.sent and "Close" or "Cancel", 80, 34) then form = nil end
   ImGui.SameLine(ctx, 0, 8)
   ImGui.BeginDisabled(ctx, f.over > 0 or not f.title:find("%S"))
-  if yellow_button("Open GitHub", 118) then f.sent = true open_page(f.url) end
+  if yellow_button("Continue on GitHub", 156) then f.sent = true open_page(f.url) end
   ImGui.EndDisabled(ctx)
 end
 
@@ -1161,7 +1164,7 @@ local function body()
   local list = box and notes() or once("notes", notes) -- somebody is typing: a row that is not finished says nothing yet
   local line, color = summary()
   local mistake = C.status and C.status.text:match("^Something went wrong in ReaFMOD: ([^\n]*)")
-  local right = mistake and 278 or 158 -- the buttons at the bottom
+  local right = mistake and 250 or 158 -- the buttons at the bottom
   local foot = math.max(52, 16 + select(2, ImGui.CalcTextSize(ctx, line, nil, nil, false, full - right - 32))) + math.min(4, #list) * ImGui.GetTextLineHeightWithSpacing(ctx)
   if ImGui.BeginChild(ctx, "scroll", 0, room - foot) then
     ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.row) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 6, 5)
@@ -1212,7 +1215,7 @@ local function body()
   ImGui.Unindent(ctx, 10)
   ImGui.SetCursorPos(ctx, full - right, fy)
   if mistake then
-    if ImGui.Button(ctx, "Report this…", 112, 34) then new_form(nil, mistake) end
+    if ImGui.Button(ctx, "Report…", 84, 34) then new_form(nil, mistake) end
     ImGui.SameLine(ctx, 0, 8)
   end
   local ready = C.can_render()

@@ -32,9 +32,9 @@ The first six start from an [example session](examples) and end with a finished 
 6. [A bus and a bank for your event](docs/mixer.md)
 7. [Presets for your next project](docs/presets.md)
 
-To look things up: [Rows and wildcards](docs/rows.md) and [Something is not working](docs/help.md). **Help** in the window brings you here too.
+To look things up: [Rows and wildcards](docs/rows.md) and [Troubleshooting](docs/help.md). **Help** in the window brings you here too.
 
-Something wrong, or something missing? Choose **Help > Report a problem…** or **Ask for a feature…** in the window, or [write it here](https://github.com/thareeqroshan/ReaFMOD/issues).
+Something wrong, or something missing? Choose **Help > Report a problem…** or **Request a feature…** in the window, or [write it here](https://github.com/thareeqroshan/ReaFMOD/issues).
 
 ## How it works
 

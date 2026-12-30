@@ -46,42 +46,43 @@ local function files()
   return out
 end
 
--- What somebody can add, in the order of the text. lines: a list of texts
+-- What somebody can attach, in the order of the text. lines: a list of texts
 R.parts = {
-  { n = "Versions", says = "ReaFMOD, REAPER, ReaImGui, FMOD Studio and your system", lines = function()
-    return { "ReaFMOD " .. R.version, "REAPER " .. r.GetAppVersion(), "ReaImGui " .. select(3, r.ImGui_GetVersion()), "FMOD Studio " .. (C.fmod and C.fmod.version or "is not connected"), r.GetOS() }
+  { n = "Versions", says = "ReaFMOD, REAPER, ReaImGui, FMOD Studio and operating system", lines = function()
+    return { "ReaFMOD " .. R.version, "REAPER " .. r.GetAppVersion(), "ReaImGui " .. select(3, r.ImGui_GetVersion()), "FMOD Studio " .. (C.fmod and C.fmod.version or "(not connected)"), r.GetOS() }
   end },
-  { n = "Rows", says = "Your rows, with the names in them", lines = rows },
-  { n = "Render settings", says = "Source, file name and how many files", lines = function()
+  { n = "Rows", says = "Your rows, including names", lines = rows },
+  { n = "Render settings", says = "Source, file name and number of files", lines = function()
     local s = C.session
     return { s and s.source or "", s and s.pattern or "", words.count(#(s and s.files or {}), "file") }
   end },
-  { n = "File names", says = "The first 20 files that REAPER would render", lines = files },
-  { n = "Log", says = "What ReaFMOD did and said since you opened it", lines = function() return C.log end },
+  { n = "File names", says = "The first 20 files to render", lines = files },
+  { n = "Log", says = "Activity and messages since you opened ReaFMOD", lines = function() return C.log end },
 }
 
 local function encode(s) return (s:gsub("[^%w%-_%.~ /:$,=@!*()]", function(c) return ("%%%02X"):format(c:byte()) end):gsub(" ", "+")) end
 local function address(title, body) return ("%s?title=%s&body=%s"):format(ISSUES, encode(title), encode(body)) end
 
--- on: { [name of a part] = true }. Returns the text, the address with it, and how many characters are too many.
+-- on: { [name of a part] = true }. Returns the text of the parts, the address with everything, and how many characters are too many.
 -- The oldest lines of the log are left out when it is too long, and the text says so. Nothing else is cut
 function R.make(title, what, on)
-  local function body(skip)
-    local out = { what ~= "" and what or nil }
+  local function attached(skip)
+    local out = {}
     for _, p in ipairs(R.parts) do if on[p.n] then
       local lines = p.lines()
-      if p.n == "Log" and skip > 0 then lines = { ("(%d earlier lines are left out)"):format(skip), table.unpack(lines, skip + 1) } end
+      if p.n == "Log" and skip > 0 then lines = { ("(%d earlier lines omitted)"):format(skip), table.unpack(lines, skip + 1) } end
       if #lines > 0 then out[#out + 1] = ("**%s**\n```text\n%s\n```"):format(p.n, table.concat(lines, "\n")) end
     end end
     return without_home(table.concat(out, "\n\n"))
   end
+  local function whole(s) return address(title, what .. (what ~= "" and s ~= "" and "\n\n" or "") .. s) end
   local low, high = 0, on.Log and #C.log or 0
   while low < high do
     local half = (low + high) // 2
-    if #address(title, body(half)) > MOST then low = half + 1 else high = half end
+    if #whole(attached(half)) > MOST then low = half + 1 else high = half end
   end
-  local text = body(low)
-  local url = address(title, text)
+  local text = attached(low)
+  local url = whole(text)
   return text, url, math.max(0, #url - MOST)
 end
 
