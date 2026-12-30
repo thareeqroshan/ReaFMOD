@@ -240,7 +240,7 @@ local function suggestions(row, x0, name_w, enter)
     lines = lines + (s.title and 1 or 0) + (s.high or 0) + (s.rest and 1 or 0) + #(s.gives or {}) + #(s.items or {})
     for _, x in ipairs(s.items or {}) do items[#items + 1], s.tree = x, s.tree or x.path end
   end
-  if box.at == 0 and box.q and box.q:find("[^/%s]%s*$") and sections[1] and sections[1].items then box.at = 1 end -- something was typed: the first line is the one
+  if box.at == 0 and box.q and box.q:find("[^/%s]%s*$") and sections[1] and sections[1].items and not sections[1].can then box.at = 1 end -- something was typed: the first line is the one
   local at, first = box.at, 0
   for i, x in ipairs(items) do if at == 0 and x.on then at, first = i, 1 end end -- the arrow keys go on from the folder that the row has
   if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow) then at = math.min(#items, at + 1) box.at, box.moved = at, true end

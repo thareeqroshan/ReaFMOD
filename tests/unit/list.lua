@@ -53,6 +53,10 @@ case("what is typed comes before what is selected in FMOD", "Event", "Foot", "Fo
 case("labels of a parameter in another folder", "condition", "Surface = ", nil, parameters { home = "Vehicles" }, { "[Labels of Surface]", "grass -> Surface = grass", "stone -> Surface = stone" })
 case("but not when somebody chose a folder", "condition", "Other/Surface = ", nil, parameters { home = "Vehicles" }, {})
 case("$REGION is $region", "LoopRegion", "$REGION", "$REGION", { files = {}, markers = { { name = "Calm", number = 1, region = true }, { name = "hit", number = 5 } }, wild = { "$region", "$regionnumber" } }, { "[From REAPER]", "$regionnumber (1)" })
+for _, c in ipairs { { "$tr", nil }, { "$track", true }, { "$track-", true }, { "$", nil }, { "$TRACK", true } } do -- before it is known what the text gives, Enter must not make it longer
+  local s = L.list({ t = "GroupTrack", v = c[1] }, c[1], { files = files, wild = { "$track", "$tracknumber", "$region" }, gives = {} })
+  if #s > 0 and (s[1].can or nil) == c[2] then ok = ok + 1 else bad = bad + 1 print("FAIL Enter behind " .. c[1]) end
+end
 case("many", "GroupTrack", "", nil, { names = many, title = "In Footsteps", wild = {} }, { "[In Footsteps]", "e01", "e02", "e03", "e04", "e05", "e06", "e07", "e08", "+32 more. Type to find them." })
 
 -- names in folders: the list under the name has names, first those in the same folder
