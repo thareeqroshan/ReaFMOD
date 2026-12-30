@@ -92,7 +92,8 @@ function L.list(row, q, env)
   end
   local function put(title, items, rest) if #items > 0 then out[#out + 1] = { title = title, items = items, rest = rest } end end
 
-  local open_end = t == "" or t:find("%$%a*$") or t:find("[^%w]$") and not env.number -- "Step-" can go on with a wildcard, "Step" is still being typed
+  -- "Step-" can go on with a wildcard, "Step" is still being typed. Behind "Surface " comes the =
+  local open_end = t == "" or t:find("%$%a*$") or t:find("[^%w]$") and not env.number and not (cond and not parameter and t:find("%s$"))
   local function use(w, before)
     if not open_end then return false end
     if #L.results(w, env) == 0 then return t:find("%$%a*$") ~= nil and not env.number end

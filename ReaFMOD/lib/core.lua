@@ -279,9 +279,9 @@ local function look()
   return moved -- the plan depends on it: an instrument that somebody placed in FMOD stays there
 end
 
--- What is wrong with a row: a few words, and a sentence. What FMOD said counts until the text changes.
+-- What is wrong with a row: a few words, and a sentence. It counts until the text changes.
 function C.wrong(row)
-  if row.bad then return row.bad, row.why end
+  if row.bad and row.read == row.v then return row.bad, row.why end
   local x = C.look and C.look.bad[row.id]
   if x and C.look.typed[row.id] == row.v then return x[1], x[2] end
 end

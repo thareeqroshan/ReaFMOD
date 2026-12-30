@@ -32,6 +32,7 @@ env = tracks() env.gives = gives case("$region is one, and could go on", "GroupT
 env = tracks() env.why = "REAPER has no $foo." case("not a wildcard", "GroupTrack", "$foo", "$foo", env, { "!REAPER has no $foo." })
 case("a condition starts with a parameter", "condition", "", nil, parameters(), { "[In FMOD]", "RPM -> /RPM = …", "Speed -> /Speed = …", "Surface -> Player/Surface = … (in Player)" })
 case("part of a parameter", "condition", "sp", "sp", parameters { home = "Vehicles" }, { "sp -> sp = … (New)", "[In FMOD]", "Speed -> /Speed = …" })
+case("a space, and the = comes next", "condition", "Grip ", "Grip ", parameters { wild = WILD }, { "Grip  -> Grip  = … (New)" })
 case("then a value", "condition", "Player/Surface = ", "Surface = ", parameters { wild = WILD }, { "[From REAPER]", "$track -> Player/Surface = $track (grass, stone, wood, …)", "$region -> Player/Surface = $region (step)", "$regionnumber -> Player/Surface = $regionnumber (01, 02)", "[Labels of Surface]", "grass -> Player/Surface = grass", "stone -> Player/Surface = stone" })
 case("opened again: other values of the one in the folder of the event", "condition", "Surface = grass", nil, parameters { home = "Player" }, { "[Labels of Surface]", "grass -> Surface = grass", "stone -> Surface = stone" })
 case("a new value", "condition", "Surface = sn", "Surface = sn", parameters(), { "sn -> Surface = sn (New)" })
