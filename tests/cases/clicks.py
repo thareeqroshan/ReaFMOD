@@ -24,6 +24,9 @@ try:
     click(NAME,EVENT); check('a click on the name opens the names',listed()[:1],['Footsteps']); check('nothing has changed yet',v(),'Player/$region')
     click(FRONT,EVENT); check('from the name to the folder',listed()[:1],['No folder/']); click(NAME,EVENT); check('and back',listed()[:1],['Footsteps']); click(FRONT,EVENT); a.keys('Deep/Down'); check('typed a folder',listed(),['Down/']); click(400,650); check('a click somewhere else keeps it',(v(),listed()),('Deep/Down/$region',[]))
     click(FRONT,EVENT); a.keys('pla'); click(400,line(EVENT,3)); check('typed a part, and clicked what it finds',v(),'Player/$region')
+    a.js('var p=M.EventFolder.findInstances().filter(function(f){return f.name=="Player"})[0],f=P.create("EventFolder");f.name="Steps";f.folder=p;return 1'); ARROW=292
+    click(FRONT,EVENT); a.lua(PAUSE%1.6); a.shot('c_tree'); check('the folder of the row is open',listed(),['No folder/','- Player/','  Steps/','UI/']); click(ARROW,line(EVENT,2)); check('its arrow closes it',(listed(),v()),(['No folder/','+ Player/','UI/'],'Player/$region')); click(ARROW,line(EVENT,2)); check('and opens it',listed(),['No folder/','- Player/','  Steps/','UI/']); click(400,line(EVENT,3)); check('a click on the name takes it',(v(),listed()),('Player/Steps/$region',[]))
+    click(FRONT,EVENT); click(400,line(EVENT,2)); check('back to the one around it',v(),'Player/$region')
     click(FRONT,SHEET); a.shot('c_sheet'); check('the folders for a parameter',listed(),['Same as the event/','No folder/']); click(400,line(SHEET,2)); check('no folder',v(2),'/RPM'); click(FRONT,SHEET); click(400,line(SHEET,1)); check('same as the event',v(2),'RPM')
     click(NAME,SHEET); a.keys('x'); check('typed where the click was: at the end of a short name',v(2),'RPMx'); a.keys(ESC); check('Escape',v(2),'RPM')
     click(NAME,SHEET); a.lua(PAUSE%.5); click(400,line(SHEET,2)); check('chose Speed, which is there',v(2),'/Speed')

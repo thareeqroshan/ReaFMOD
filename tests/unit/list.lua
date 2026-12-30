@@ -13,7 +13,7 @@ local function case(name, t, v, q, env, want, folders)
     if s.says then o[#o + 1] = "!" .. s.says end
     if s.title then o[#o + 1] = "[" .. s.title .. "]" end
     for _, x in ipairs(s.gives or {}) do o[#o + 1] = x.n .. "=" .. x.s end
-    for _, x in ipairs(s.items or {}) do o[#o + 1] = (x.on and "* " or "") .. ("> "):rep(x.deep or 0) .. x.label .. (x.folder and "/" or "") .. (x.text ~= x.label and " -> " .. x.text .. (x.more and "…" or "") or "") .. (x.hint ~= "" and " (" .. x.hint .. (x.at or "") .. ")" or "") end
+    for _, x in ipairs(s.items or {}) do o[#o + 1] = (x.on and "* " or "") .. ("> "):rep(x.deep or 0) .. (x.open and "- " or x.open == false and "+ " or "") .. x.label .. (x.folder and "/" or "") .. (x.text ~= x.label and " -> " .. x.text .. (x.more and "…" or "") or "") .. (x.hint ~= "" and " (" .. x.hint .. (x.at or "") .. ")" or "") end
     if s.rest then o[#o + 1] = "+" .. s.rest end
   end
   local got = table.concat(o, "\n    ")
@@ -64,19 +64,24 @@ case("what is selected in FMOD comes first", "Event", "$region", nil, { names = 
 local function folders(name, t, v, q, env, want) case(name, t, v, q, env, want, true) end
 local TREE = { { n = "Player/", folder = true }, { n = "Player/Steps/", folder = true }, { n = "Player/Surface" }, { n = "UI/", folder = true, now = true }, { n = "RPM" } }
 local function tree(home) return { names = TREE, home = home, wild = { "$track" } } end
-folders("a parameter", "sheet", "Load", nil, tree("Vehicles"), { "* Same as the event/ -> Load (Vehicles)", "No folder/ -> /Load", "Player/ -> Player/Load", "> Steps/ -> Player/Steps/Load", "UI/ -> UI/Load (selected in FMOD)", "+Or type a new folder" })
-folders("not the same folder twice", "sheet", "/Load", nil, tree("UI"), { "Same as the event/ -> Load (UI)", "* No folder/ -> /Load", "Player/ -> Player/Load", "> Steps/ -> Player/Steps/Load", "+Or type a new folder" })
-folders("its event is in no folder", "sheet", "Player/Load", nil, tree(""), { "No folder/ -> /Load", "* Player/ -> Player/Load", "> Steps/ -> Player/Steps/Load", "UI/ -> UI/Load (selected in FMOD)", "+Or type a new folder" })
-folders("an event without a name yet", "Event", "", nil, tree(""), { "* No folder/ -> …", "Player/ -> Player/…", "> Steps/ -> Player/Steps/…", "UI/ -> UI/… (selected in FMOD)", "+Or type a new folder" })
+folders("a parameter", "sheet", "Load", nil, tree("Vehicles"), { "* Same as the event/ -> Load (Vehicles)", "No folder/ -> /Load", "+ Player/ -> Player/Load", "UI/ -> UI/Load (selected in FMOD)", "+Type to search, or for a new folder" })
+folders("not the same folder twice", "sheet", "/Load", nil, tree("UI"), { "Same as the event/ -> Load (UI)", "* No folder/ -> /Load", "+ Player/ -> Player/Load", "+Type to search, or for a new folder" })
+folders("its event is in no folder", "sheet", "Player/Load", nil, tree(""), { "No folder/ -> /Load", "* - Player/ -> Player/Load", "> Steps/ -> Player/Steps/Load", "UI/ -> UI/Load (selected in FMOD)", "+Type to search, or for a new folder" })
+folders("an event without a name yet", "Event", "", nil, tree(""), { "* No folder/ -> …", "+ Player/ -> Player/…", "UI/ -> UI/… (selected in FMOD)", "+Type to search, or for a new folder" })
 folders("typed", "Event", "ste/Jump", "ste", tree(""), { "ste/ -> ste/Jump (New)", "[In FMOD]", "Steps/ -> Player/Steps/Jump (in Player)" })
 folders("typed one that is there", "Event", "x/Jump", "player", tree(""), { "[In FMOD]", "Player/ -> Player/Jump" })
 folders("a new one in another one", "condition", "Surface = grass", "Player/New", tree("UI"), { "New/ -> Player/New/Surface = grass (New in Player)" })
 folders("half a wildcard", "Event", "SFX/$t/Jump", "SFX/$t", tree(""), { "[From REAPER]", "SFX/$track/ -> SFX/$track/Jump (SFX/grass, SFX/stone, SFX/wood, …)" })
 folders("a wildcard", "Event", "$track/Jump", "$track", tree(""), { "$track/ -> $track/Jump (grass, stone, wood, …)" })
-folders("a bus is in a bus", "output", "SFX", nil, { names = { { n = "Master Bus" }, { n = "Music" }, { n = "SFX" }, { n = "SFX/Cars" } }, home = "", wild = {} }, { "* Master Bus/ -> SFX", "Music/ -> Music/SFX", "SFX/ -> SFX/SFX", "> Cars/ -> SFX/Cars/SFX", "+Or type a new bus" })
-local big = {} for i = 1, 60 do big[#big + 1] = { n = ("A%02d/"):format(i), folder = true } big[#big + 1] = { n = ("A%02d/In/"):format(i), folder = true } end
-local want = { "* No folder/ -> x" } for i = 1, 60 do want[#want + 1] = ("A%02d/ -> A%02d/x"):format(i, i) end want[#want + 1] = "+60 more. Type to find them."
-folders("a big project: the outer ones", "Event", "x", nil, { names = big, home = "", wild = {} }, want)
+folders("a bus is in a bus", "output", "SFX", nil, { names = { { n = "Master Bus" }, { n = "Music" }, { n = "SFX" }, { n = "SFX/Cars" } }, home = "", wild = {} }, { "* Master Bus/ -> SFX", "Music/ -> Music/SFX", "+ SFX/ -> SFX/SFX", "+Type to search, or for a new bus" })
+local DEEP = { { n = "Player/", folder = true }, { n = "Player/Steps/", folder = true }, { n = "Player/Steps/Snow/", folder = true }, { n = "Player/Voice/", folder = true }, { n = "Players/", folder = true }, { n = "UI/", folder = true }, { n = "UI/Menu/", folder = true } }
+local function deep(open, home) return { names = DEEP, home = home or "", wild = {}, open = open } end
+folders("a tree: closed, with an arrow where more is inside", "Event", "x", nil, deep(), { "* No folder/ -> x", "+ Player/ -> Player/x", "Players/ -> Players/x", "+ UI/ -> UI/x", "+Type to search, or for a new folder" })
+folders("one opened", "Event", "x", nil, deep { ["player/"] = true }, { "* No folder/ -> x", "- Player/ -> Player/x", "> + Steps/ -> Player/Steps/x", "> Voice/ -> Player/Voice/x", "Players/ -> Players/x", "+ UI/ -> UI/x", "+Type to search, or for a new folder" })
+folders("the way to the folder of the row is open", "Event", "Player/Steps/Snow/x", nil, deep(), { "No folder/ -> x", "- Player/ -> Player/x", "> - Steps/ -> Player/Steps/x", "* > > Snow/ -> Player/Steps/Snow/x", "> Voice/ -> Player/Voice/x", "Players/ -> Players/x", "+ UI/ -> UI/x", "+Type to search, or for a new folder" })
+folders("and can be closed", "Event", "Player/Steps/Snow/x", nil, deep { ["player/"] = false }, { "No folder/ -> x", "+ Player/ -> Player/x", "Players/ -> Players/x", "+ UI/ -> UI/x", "+Type to search, or for a new folder" })
+folders("the folder of the event has more inside", "sheet", "x", nil, deep(nil, "UI"), { "* Same as the event/ -> x (UI)", "No folder/ -> /x", "+ Player/ -> Player/x", "Players/ -> Players/x", "- UI/ -> UI/x", "> Menu/ -> UI/Menu/x", "+Type to search, or for a new folder" })
+folders("typing finds closed ones", "Event", "men/x", "men", deep(), { "men/ -> men/x (New)", "[In FMOD]", "Menu/ -> UI/Menu/x (in UI)" })
 
 -- a "/" in the name box
 local words = require "words"

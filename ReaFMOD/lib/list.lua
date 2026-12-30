@@ -70,7 +70,8 @@ end
 --   parameter = the path of the parameter this box needs a value of, number = the box takes a number, gives, why = what the row gives now, or why it cannot,
 --   single = lists of files, when each of them has to give the same one thing
 -- Returns sections: { title, items, rest } or { title, gives } or { says }. An item is { label, text = what the row says then, hint, at = a folder that
---   ends the hint, new, folder, deep = how many folders it is in, on = it is what the row says, more = the text goes on }
+--   ends the hint, new, folder, deep = how many folders it is in, open = false or true for a folder with others in it, path = its key in env.open,
+--   on = it is what the row says, more = the text goes on }
 function L.list(row, q, env)
   local out, cond, choices = {}, row.t == "condition", words.rows[row.t].choices
   if choices then
@@ -147,7 +148,8 @@ function L.list(row, q, env)
   return out
 end
 
--- The list under the folder of a box, for the same env. Buses are in buses, everything else is in folders.
+-- The list under the folder of a box, for the same env. Buses are in buses, everything else is in folders. It is a tree, and typing searches all of it.
+-- env.open = { [path] = true or false }, what somebody opened or closed. Before that, the way to the folder of the row and to the one selected in FMOD is open.
 function L.folders(row, q, env)
   local out, folder, text = {}, words.split(row)
   local bus, follows = row.t == "output", words.rows[row.t].names == "parameter" and env.home ~= ""
@@ -163,29 +165,35 @@ function L.folders(row, q, env)
     put("From REAPER", longer)
     return out
   end
-  local all, tops = {}, {}
+  local all = {}
   for _, x in ipairs(env.names or {}) do if x.folder or bus and x.n ~= words.master then
     local n = x.n:gsub("/$", "")
     local o = item(leaf(n), n, x.now and "selected in FMOD" or "")
     all[#all + 1] = { n = n, o = o }
     o.deep = select(2, n:gsub("/", ""))
-    if o.deep == 0 then tops[#tops + 1] = all[#all] end
   end end
 
   if t == "" then
-    local here, items = (folder or env.home):lower(), {}
-    if follows then
-      items[1] = item("Same as the event", nil, env.home)
-      items[1].on = here == env.home:lower() or nil
-    end
+    local here, now, shut, items = (folder or env.home):lower() .. "/", "", nil, {}
+    local same = follows and here == env.home:lower() .. "/" or nil
+    if follows then items[1] = item("Same as the event", nil, env.home) items[1].on = same end
     items[#items + 1] = item(bus and words.master or words.none, "")
-    items[#items].on = here == "" or nil
-    for i, x in ipairs(#all > 100 and tops or all) do -- too many for a list: the outer ones are enough to go on
-      local inside = all[i + 1] and all[i + 1].n:sub(1, #x.n + 1) == x.n .. "/"
-      x.o.on = x.n:lower() == here or nil
-      if not follows or x.n ~= env.home or inside then items[#items + 1] = x.o end -- not twice
+    items[#items].on = here == "/" or nil
+    for _, x in ipairs(all) do if x.o.hint ~= "" then now = x.n:lower() end end
+    for i, x in ipairs(all) do -- each one is followed by what is in it
+      local path, after = x.n:lower() .. "/", all[i + 1]
+      if not shut or path:sub(1, #shut) ~= shut then
+        shut = nil
+        if after and after.n:lower():sub(1, #path) == path then
+          x.o.path, x.o.open = path, (env.open or {})[path]
+          if x.o.open == nil then x.o.open = here:sub(1, #path) == path or now:sub(1, #path) == path end
+          if not x.o.open then shut = path end
+        end
+        x.o.on = not same and path == here or nil
+        if not follows or x.n ~= env.home or x.o.path then items[#items + 1] = x.o end -- not twice
+      end
     end
-    put(nil, items, #all > 100 and ("%d more. Type to find them."):format(#all - #tops) or bus and "Or type a new bus" or "Or type a new folder")
+    put(nil, items, bus and "Type to search, or for a new bus" or "Type to search, or for a new folder")
     return out
   end
   local found, one = {}, nil

@@ -1,9 +1,9 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.6.0
+-- @version 0.6.1
 -- @changelog
---   Presets: save the rows together with REAPER's render settings, and choose them again in every project
---   Each project remembers its own changes to a preset. Save puts them into the preset for all projects
+--   The list of folders is a tree, as in FMOD's browser: the arrow in front of a folder shows what is in it
+--   Fixed: in projects with more than 100 folders the list showed only the outer ones
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

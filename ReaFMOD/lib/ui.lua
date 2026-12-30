@@ -20,7 +20,7 @@ local K = { -- colours, close to FMOD Studio's own
 local COLOR = { SingleSound = 0x3F8CF0FF, MultiSound = 0x37E3B4FF, SoundScatterer = 0x55E42FFF, ProgrammerSound = 0xEE3CB8FF }
 
 local add, open, focus, dirty_at = nil, {}, nil, nil
-local box -- the box somebody types in, with its list: { id, folder = it is the folder in front of the name, own = a folder was typed in the name, q = what is typed, nil before the first key, was = the text of the row before that, at = the line that Enter takes, top, bottom }
+local box -- the box somebody types in, with its list: { id, folder = it is the folder in front of the name, own = a folder was typed in the name, q = what is typed, nil before the first key, open = the folders somebody opened or closed, was = the text of the row before that, at = the line that Enter takes, top, bottom }
 local go_on, moved -- the name where the text goes on after a choice, and the one with a folder in it that went to the front
 local editing, typed -- the name with the cursor, and the name somebody typed in and did not leave yet
 
@@ -63,6 +63,10 @@ local function icon(kind, x, y)
   elseif kind == "marker" then line(3.5, 3, 3.5, 16, K.marker, 1.6) ImGui.DrawList_AddRectFilled(d, x + 4, y + 3, x + 15, y + 9, K.marker)
   elseif kind == "curve" then box(1.5, 2, 16.5, 16, grey) ImGui.DrawList_AddBezierCubic(d, x + 3.5, y + 13, x + 9, y + 13, x + 9, y + 5, x + 14.5, y + 5, k, 1.6)
   else ImGui.DrawList_AddCircle(d, x + 9, y + 9, 6, K.dim, 0, 1.6) line(9, 9, 12, 5, K.dim, 1.6) end
+end
+
+local function arrow(d, x, y, is_open, color) -- in front of what can be opened
+  if is_open then ImGui.DrawList_AddTriangleFilled(d, x + 3, y + 5, x + 11, y + 5, x + 7, y + 11, color) else ImGui.DrawList_AddTriangleFilled(d, x + 5, y + 3, x + 11, y + 7, x + 5, y + 11, color) end
 end
 
 local function put_icon(t)
@@ -179,7 +183,7 @@ end
 
 local function done(row) row.v, typed = list_for.done(row, around(row)), nil end -- nobody types in it any more
 
-local function show(row, q, folder) box = { id = row.id, q = q, folder = folder, was = row.v, at = 0 } add = nil end
+local function show(row, q, folder) box = { id = row.id, q = q, folder = folder, was = row.v, at = 0, open = {}, moved = folder } add = nil end
 U.show = show
 function U.close() -- for the tests, as when somebody clicks somewhere else
   plan.each(C.rows, function(row) if row.id == typed then done(row) edited() end end)
@@ -193,25 +197,28 @@ function U.listed() -- what the open list says, for the tests
     if s.says then out[#out + 1] = { "!", s.says } end
     if s.title then out[#out + 1] = { "#", s.title } end
     for _, g in ipairs(s.gives or {}) do out[#out + 1] = { "=", g.n, g.s } end
-    for _, x in ipairs(s.items or {}) do out[#out + 1] = { ">", ("  "):rep(x.deep or 0) .. x.label .. (x.folder and "/" or ""), x.hint .. (x.at or "") } end
+    for _, x in ipairs(s.items or {}) do out[#out + 1] = { ">", ("  "):rep(x.deep or 0) .. (x.open and "- " or x.open == false and "+ " or "") .. x.label .. (x.folder and "/" or ""), x.hint .. (x.at or "") } end
   end
   return out
 end
 
 -- The list under the box. Enter takes the marked line, the arrow keys move the mark.
 local function suggestions(row, x0, name_w, enter)
-  local sections, items, lines, h = list_for[box.folder and "folders" or "list"](row, box.q, around(row)), {}, 0, 23
+  local env, items, lines, h = around(row), {}, 0, 23
+  env.open = box.open
+  local sections = list_for[box.folder and "folders" or "list"](row, box.q, env)
   local inner = ImGui.GetContentRegionAvail(ctx) - name_w - 40
   box.shown = sections
   for _, s in ipairs(sections) do
     if s.says then s.high = math.ceil(select(2, ImGui.CalcTextSize(ctx, s.says, nil, nil, false, inner)) / 18) end
     lines = lines + (s.title and 1 or 0) + (s.high or 0) + (s.rest and 1 or 0) + #(s.gives or {}) + #(s.items or {})
-    for _, x in ipairs(s.items or {}) do items[#items + 1] = x end
+    for _, x in ipairs(s.items or {}) do items[#items + 1], s.tree = x, s.tree or x.path end
   end
   if box.at == 0 and box.q and box.q:find("[^/%s]%s*$") and sections[1] and sections[1].items then box.at = 1 end -- something was typed: the first line is the one
   if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow) then box.at = math.min(#items, box.at + 1) box.moved = true end
   if ImGui.IsKeyPressed(ctx, ImGui.Key_UpArrow) then box.at = math.max(0, box.at - 1) box.moved = true end
-  local pick = enter and items[box.at] or nil
+  local pick, marked = enter and items[box.at] or nil, items[box.at]
+  if marked and marked.path and ImGui.IsKeyPressed(ctx, marked.open and ImGui.Key_LeftArrow or ImGui.Key_RightArrow) then box.open[marked.path] = not marked.open end
   if lines == 0 then if enter then box = nil end return end
   ImGui.SetCursorPosX(ctx, x0 + name_w)
   ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.deep) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 0, 0)
@@ -244,10 +251,15 @@ local function suggestions(row, x0, name_w, enter)
         n = n + 1
         local cx, cy = ImGui.GetCursorScreenPos(ctx)
         if n == box.at or x.on and box.at == 0 then ImGui.DrawList_AddRectFilled(d, cx + 3, cy, cx + width - 3, cy + h, 0x3A4A57FF, 3) if box.moved then ImGui.SetScrollHereY(ctx, .5) box.moved = nil end end
-        local left = 10 + (x.deep or 0) * 16
+        local left = 10 + (x.deep or 0) * 16 + (s.tree and 16 or 0)
         if x.folder then icon("folder", cx + left, cy + 2) end
         row_of(x.label, x.new and K.blue or K.text, x.new and bold or nil, x.hint .. (x.at and short(x.at, width * .55 - ImGui.CalcTextSize(ctx, x.hint)) or ""), nil, x.folder and left + 25 or left)
-        if choice(x.label .. "##" .. n, width, h) then pick = x end
+        if x.path then -- the arrow opens it, the name takes it
+          if ImGui.InvisibleButton(ctx, "Open " .. x.label .. "##" .. n, left - 2, h) then box.open[x.path], box.at, focus = not x.open, 0, box end
+          arrow(d, cx + left - 17, cy + 4, x.open, ImGui.IsItemHovered(ctx) and K.text or K.dim)
+          ImGui.SameLine(ctx, 0, 0)
+        end
+        if choice(x.label .. "##" .. n, x.path and width - left + 2 or width, h) then pick = x end
       end
       if s.rest then row_of(s.rest, K.grey) ImGui.Dummy(ctx, 1, h) end
     end
@@ -746,7 +758,7 @@ local function event(e, name, first)
   if ImGui.InvisibleButton(ctx, "##open", full, h) then open[e.k] = not is_open end
   local d = ImGui.GetWindowDrawList(ctx)
   ImGui.DrawList_AddRectFilled(d, x, y, x + full, y + h - 1, ImGui.IsItemHovered(ctx) and 0x5A5A5AFF or K.row)
-  if is_open then ImGui.DrawList_AddTriangleFilled(d, x + 9, y + 13, x + 17, y + 13, x + 13, y + 19, K.dim) else ImGui.DrawList_AddTriangleFilled(d, x + 11, y + 11, x + 17, y + 15, x + 11, y + 19, K.dim) end
+  arrow(d, x + 6, y + 8, is_open, K.dim)
   icon("event", x + 24, y + 6)
   local label, color = "", K.dim
   local s = C.state(e)

@@ -36,7 +36,8 @@ Click into a box and a list opens under it. It shows what fits there: names from
 
 Events, parameters and banks are in folders in FMOD, and a bus is in another bus. The box shows this folder in front of the name, with a folder icon.
 
-- Click the folder to choose another one. The list shows the folders in your FMOD project. For a new one, type its name, such as `Player` or `Player/Steps`.
+- Click the folder to choose another one. The list shows the folders in your FMOD project, as in FMOD's own browser. The arrow in front of a folder shows what is in it.
+- Type to search all folders. For a new one, type its name, such as `Player` or `Player/Steps`.
 - You can also type it in front of the name: `Player/Grass`. The folder goes to its place as soon as you type the `/`.
 - Only the icon means **No folder**.
 - Wildcards work here too: `SFX/$parenttrack` makes a folder for each parent track.

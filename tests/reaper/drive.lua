@@ -30,6 +30,7 @@ local function open_window()
   -- KEYS: real key presses, so the boxes take the cursor. Otherwise not: a box with the cursor in it keeps its own copy of the text, so fill() could not change it
   function I.SetKeyboardFocusHere(...) if KEYS then real.SetKeyboardFocusHere(...) end end
   function I.Button(ctx, label, ...) local b = real.Button(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
+  function I.InvisibleButton(ctx, label, ...) local b = real.InvisibleButton(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.Selectable(ctx, label, ...) local b = real.Selectable(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.InputTextWithHint(ctx, id, hint, v, ...)
     if id == "##name" then local a, b = real.InputTextWithHint(ctx, id, hint, v, ...) if typed and typed[1] == "name" then b, typed = typed[2], nil return true, b end return a, b end
