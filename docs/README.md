@@ -24,8 +24,8 @@ For FMOD, use a new, empty project: **File > New**, then save it once.
 ## The idea in one minute
 
 1. **REAPER's render settings decide which files exist.** You set them like you always do.
-2. **Event Folder decides where your events go** in FMOD's Events browser.
-3. **Rows decide what those files become in FMOD.** You start with one row, `Event`, and add one thing at a time with **+**, in the same order as in FMOD: event, sheet, track, instrument.
+2. **Rows decide what those files become in FMOD.** You start with one row, `Event`, and add one thing at a time with **+**, in the same order as in FMOD: event, sheet, track, instrument.
+3. **A box says where something goes and what it is called.** The folder is in front of the name. Click it to see the folders you have in FMOD.
 4. **Wildcards do the sorting.** `$region` in the Event row makes one event for each region name. Files that give the same name end up in the same event.
 
 **Preview**, in the bottom half of the window, always shows what you will get. Nothing changes in FMOD until you press **Render to FMOD**.

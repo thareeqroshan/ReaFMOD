@@ -35,10 +35,9 @@ class FMOD(threading.Thread):
         if js.startswith('(0,eval)'): s.script=re.search(r"version: '(\w+)'",''.join(s.buf['source'][i] for i in sorted(s.buf['source'])))[1]; return 'ready'
         name=re.match(r'__reafmod\.call\("(\w+)"',js)[1]; job=json.loads(''.join(v for _,v in sorted(s.buf.pop('job').items()))); return json.dumps(getattr(s,'do_'+name)(job))
     def do_hello(s,j): return dict(project=s.project,id='{1}',assets='C:/none')
-    def do_folders(s,j): return dict(all=['Player','Player/Steps','UI'],selected='Player/Steps')
-    def do_choices(s,j): return []
+    def do_choices(s,j): return [dict(n='Player/',folder=True),dict(n='Player/Steps/',folder=True,now=True),dict(n='UI/',folder=True)] if j['type']=='Event' else []
     def do_look(s,j):
-        out=dict(nodes={},problems=[],bad={},shared=[])
+        out=dict(nodes={},problems=[],bad={},shared=[],files={})
         def go(n,top):
             old=n['n']=='Player/Steps/jump' if 'n' in n else False; new=top and n['n'].split('/')[0] not in ('Player','UI','Music') and '/' in n['n']
             out['nodes'][n['k']]=dict(s='same' if old else 'new',path=n.get('n'),folder=new)
@@ -68,14 +67,14 @@ try:
     F.open('D:/Game/Other.fspro'); time.sleep(5); check('another project',lua(NOW)[0],'Other')
     F.hang=True; time.sleep(12); shot('link-3'); check('FMOD hangs: says what to do',lua(NOW)[1],'FMOD Studio is busy')
     F.hang=False; time.sleep(4); check('and goes on by itself',lua(NOW),['Other','Connected to Other'])
-    check('folder and row together',lua('C.folder.v="Player" C.rows[1].v="$region" settle() local o={} for i,x in ipairs(C.nodes) do o[i]=x.n end return o'),['Player/jump','Player/land'])
-    check('the folder is stored in the project',lua('C.save() C.folder.v="" C.load() return C.folder.v'),'Player')
+    check('a folder and a wildcard',lua('C.rows[1].v="Player/$region" settle() local o={} for i,x in ipairs(C.nodes) do o[i]=x.n end return o'),['Player/jump','Player/land'])
+    check('the path is stored in the project',lua('C.save() C.rows[1].v="" C.load() return C.rows[1].v'),'Player/$region')
     if WINDOW:
-        lua('press("+ Add")'); time.sleep(.5); lua('press("×",2)'); lua('U.show(C.folder)'); time.sleep(1); lua('press("UI")'); check('chose a folder from the list',lua('return C.folder.v'),'UI'); lua('fill("Event Folder","New/Place")'); lua('settle()'); check('typed a new folder',lua('return {C.nodes[1].n,C.look.nodes[C.nodes[1].k].folder}'),['New/Place/jump',True])
-        lua('C.folder.v="" C.rows={C.row("Event",""),C.row("Event","x",{C.row("bank","")})} settle()'); check('the row with a problem is marked',lua('return {C.rows[1].bad,C.rows[2].bad==nil,C.rows[2].rows[1].bad~=nil,#C.problems}'),['empty',True,True,2])
+        lua('press("+ Add")'); time.sleep(.5); lua('press("×",2)'); lua('press("Folder")'); time.sleep(1); print(lua('return U.listed()')); lua('press("UI")'); check('chose another folder from the list, the name stays',lua('return C.rows[1].v'),'UI/$region'); lua('fill("$region","/New/Place/$region")'); lua('settle()'); check('typed a new folder',lua('return {C.nodes[1].n,C.look.nodes[C.nodes[1].k].folder}'),['New/Place/jump',True])
+        lua('C.rows={C.row("Event",""),C.row("Event","x",{C.row("bank","")})} settle()'); check('the row with a problem is marked',lua('return {C.rows[1].bad,C.rows[2].bad==nil,C.rows[2].rows[1].bad~=nil,#C.problems}'),['empty',True,True,2])
         if '--picture' in sys.argv:
-            shot('state-problem'); BIG='C.folder.v="Music" C.rows={Event("Level",Timeline(Track("$track"),C.row("LoopRegion","$region",{C.row("condition","Section = $region")}),C.row("NamedMarker","$marker")),C.row("bank","Music"))} settle()'
-            lua('HEIGHT=760 NEAR=3 '+BIG); time.sleep(.6); print(picture('state-big')); lua('WIDTH=480 NEAR=nil'); time.sleep(.6); print(picture('state-narrow')); lua('WIDTH=nil C.folder.v="" C.rows={C.row("Event","$region")} settings("",32,4) C.changed()'); time.sleep(2); shot('state-nofiles'); lua('settings("$region",8,3) C.changed()'); time.sleep(1)
-            for name,code in (('folder-1','C.folder.v="" C.changed() settle()'),('folder-2','U.show(C.folder) PAUSE()'),('folder-3','press("Player/Steps") settle()'),('folder-4','press("+ Add") PAUSE()')): lua('function PAUSE() local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>.8 end) end HEIGHT=520 '+code+' PAUSE()'); print(name,picture(name)); name=='folder-2' and print('list',capture(R.pid,'',str(T/'out/folder-list.png')))
+            shot('state-problem'); BIG='C.rows={Event("Music/Level",Timeline(Track("$track"),C.row("LoopRegion","$region",{C.row("condition","Section = $region")}),C.row("NamedMarker","$marker")),C.row("bank","Music"))} settle()'
+            lua('HEIGHT=760 NEAR=3 '+BIG); time.sleep(.6); print(picture('state-big')); lua('WIDTH=480 NEAR=nil'); time.sleep(.6); print(picture('state-narrow')); lua('WIDTH=nil C.rows={C.row("Event","$region")} settings("",32,4) C.changed()'); time.sleep(2); shot('state-nofiles'); lua('settings("$region",8,3) C.changed()'); time.sleep(1)
+            for name,code in (('folder-1','C.rows[1].v="$region" C.changed() settle()'),('folder-2','press("Folder") PAUSE()'),('folder-3','press("Steps") settle()'),('folder-5','U.show(C.rows[1]) PAUSE()'),('folder-4','press("+ Add") PAUSE()')): lua('function PAUSE() local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>.8 end) end HEIGHT=520 '+code+' PAUSE()'); print(name,picture(name)); name=='folder-2' and print('list',capture(R.pid,'',str(T/'out/folder-list.png')))
             lua('C.status={text="2 events updated. Save the project in FMOD to keep it."}'); time.sleep(.5); print(picture('state-done'))
 finally: R.kill(); done()

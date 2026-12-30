@@ -12,7 +12,7 @@ Three tracks, rendered as stems over the whole length. The regions `Calm`, `Tens
 
 ## Steps
 
-1. Run **ReaFMOD**, type `Music` into **Event Folder**, and change the **Event** row to `Level`.
+1. Run **ReaFMOD** and change the **Event** row to `Music/Level`.
 
 2. Press **+ Add** and choose **Timeline**. With the small **+** in the **Timeline** row, add an **Audio Track**. Leave `$track` as it is.
 
@@ -37,8 +37,7 @@ Three tracks, rendered as stems over the whole length. The regions `Calm`, `Tens
 ## Your rows
 
 ```text
-Event Folder                Music
-Event                       Level
+Event                       Music/Level
   Timeline
     Audio Track             $track
       Volume Automation     $track_Volume

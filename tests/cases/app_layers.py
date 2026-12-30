@@ -18,7 +18,7 @@ try:
     r=a.lua('return render()',120); t=a.tree(); print(json.dumps(t)); check('no problems',r['problems'],{}); check('one event in a folder',[x[0] for x in t],['SFX/jump']); check('three tracks',[g[0] for g in t[0][1]],['whoosh','cloth','land'])
     check('multi instruments of 2',[(g[1][0][0],len(g[1][0][3])) for g in t[0][1]],[('MultiSound',2)]*3); w=timing('SFX/jump'); print('   worst timing error %.4f ms, starts %s'%(w*1000,[g[1][0][1] for g in t[0][1]])); check('timing within 0.03 ms' if rate==48000 else 'timing within 0.2 ms',w<(.00003 if rate==48000 else .0002))
     print('-- one sound removed in FMOD, a third variation in REAPER')
-    a.js('var m=E("jump")[0].groupTracks[0].modules[0];P.deleteObject(m.sounds.filter(function(s){return s.audioFile.assetPath==="whoosh_jump_01.wav"})[0]);return 1')
+    a.js('var m=E("jump")[0].groupTracks[0].modules[0];P.deleteObject(m.sounds.filter(function(s){return s.audioFile.assetPath==="SFX/whoosh_jump_01.wav"})[0]);return 1')
     a.lua('region("jump",7,8,3) matrix() settle()'); r=a.lua('return {render(),C.status.text}',120); t=dict(a.tree())['SFX/jump']; print(json.dumps(r)[:400]); print(json.dumps(t))
     check('removed sound stays out, new ones join',[sorted(f[-6:-4] for f in g[1][0][3]) for g in t],[['02','03'],['01','02','03'],['01','02','03']]); w=timing('SFX/jump'); print('   worst timing error %.4f ms'%(w*1000)); check('timing still right',w<.0002)
     n=a.js('return M.SingleSound.findInstances().filter(function(s){return s.isValid}).length'); a.lua('return render()',120); check('rendering again adds nothing',a.js('return M.SingleSound.findInstances().filter(function(s){return s.isValid}).length'),n)

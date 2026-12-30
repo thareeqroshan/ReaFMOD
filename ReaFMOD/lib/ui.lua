@@ -10,17 +10,19 @@ local ctx = ImGui.CreateContext("ReaFMOD")
 local font, bold, mono = ImGui.CreateFont("sans-serif", 14), ImGui.CreateFont("sans-serif", 14, ImGui.FontFlags_Bold), ImGui.CreateFont("monospace", 14)
 ImGui.Attach(ctx, font) ImGui.Attach(ctx, bold) ImGui.Attach(ctx, mono)
 local to_end = ImGui.CreateFunctionFromEEL("CursorPos = strlen(#Buf); SelectionStart = CursorPos; SelectionEnd = CursorPos;") -- the text goes on where it ends
-ImGui.Attach(ctx, to_end)
+local to_name = ImGui.CreateFunctionFromEEL("InputTextCallback_DeleteChars(0, folder);") -- takes the folder out of a name
+ImGui.Attach(ctx, to_end) ImGui.Attach(ctx, to_name)
 
 local K = { -- colours, close to FMOD Studio's own
-  window = 0x424846FF, bar = 0x2C302FFF, black = 0x000000FF, row = 0x4D4D4DFF, deep = 0x1B1B1BFF, field = 0x262626FF, line = 0x3B3B3BFF, track = 0x5A5A5AFF, lane = 0x444444FF, grid = 0x3A3A3AFF,
+  window = 0x424846FF, bar = 0x2C302FFF, black = 0x000000FF, row = 0x4D4D4DFF, deep = 0x1B1B1BFF, field = 0x262626FF, front = 0x59605DFF, line = 0x3B3B3BFF, track = 0x5A5A5AFF, lane = 0x444444FF, grid = 0x3A3A3AFF,
   text = 0xFFFFFFFF, dim = 0xC4C7C6FF, yellow = 0xFCD13AFF, blue = 0x7FD8FFFF, green = 0x4DDC6AFF, red = 0xFF8A7AFF, orange = 0xF5AD68FF, grey = 0xA6ACA9FF, marker = 0xE2E2E2FF, loop = 0x38A5E8FF, curve = 0xFF4D5EFF, button = 0x191919FF, edge = 0x8D8D8DFF, hover = 0x3F6FA8FF,
 }
 local COLOR = { SingleSound = 0x3F8CF0FF, MultiSound = 0x37E3B4FF, SoundScatterer = 0x55E42FFF, ProgrammerSound = 0xEE3CB8FF }
 
 local add, open, focus, dirty_at = nil, {}, nil, nil
-local box -- the box somebody types in, with its list: { id, q = what is typed, nil before the first key, at = the line that Enter takes, top, bottom }
-local go_on -- the box where the text goes on after a choice
+local box -- the box somebody types in, with its list: { id, folder = it is the folder in front of the name, own = a folder was typed in the name, q = what is typed, nil before the first key, was = the text of the row before that, at = the line that Enter takes, top, bottom }
+local go_on, moved -- the name where the text goes on after a choice, and the one with a folder in it that went to the front
+local editing, typed -- the name with the cursor, and the name somebody typed in and did not leave yet
 
 local function dim(color, by) return color & 0xFFFFFF00 | math.floor((color & 0xFF) * by) end
 local function shade(color) local function c(s) return math.floor((color >> s & 0xFF) * .34 + 0x2C * .66) << s end return c(24) | c(16) | c(8) | 0xFF end
@@ -34,7 +36,6 @@ local function choice(label, width, h)
   ImGui.PopStyleColor(ctx)
   return hit
 end
-local TOP = "Top level" -- of FMOD's Events browser, when the Event Folder is empty
 local function edited() dirty_at, C.unsaved = r.time_precise(), true C.status = nil C.changed() end
 
 local TUTORIALS = "https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md"
@@ -77,16 +78,32 @@ local function text(s, color, f)
 end
 
 -- Text cut off with "…" so nothing runs over its neighbour. The full text shows when pointing at it.
+local function cut(s, width)
+  if ImGui.CalcTextSize(ctx, s) <= width then return s end
+  while #s > 0 and ImGui.CalcTextSize(ctx, s .. "…") > width do s = s:sub(1, (utf8.offset(s, -1) or 1) - 1) end
+  return s .. "…"
+end
 local function fit(s, width, color, f)
   if f then ImGui.PushFont(ctx, f) end
-  local shown = s
-  if ImGui.CalcTextSize(ctx, s) > width then
-    while #shown > 0 and ImGui.CalcTextSize(ctx, shown .. "…") > width do shown = shown:sub(1, (utf8.offset(shown, -1) or 1) - 1) end
-    shown = shown .. "…"
-  end
+  local shown = cut(s, width)
   ImGui.TextColored(ctx, color or K.text, shown)
   if f then ImGui.PopFont(ctx) end
   if shown ~= s and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, s) end
+end
+
+-- A path that is too long loses folders from the front, because its end says the most: "…/Footsteps/Surface". What is left can still be too long:
+-- a name is cut at its front, a folder at its end
+local function short(s, width, folder)
+  local function fits(x) return ImGui.CalcTextSize(ctx, x) <= width end
+  if fits(s) then return s end
+  local rest = s:match("^[^=/]*/(.*)$") -- not a "/" in the value of a condition
+  while rest do
+    if fits("…/" .. rest) then return "…/" .. rest end
+    s, rest = rest, rest:match("^[^=/]*/(.*)$")
+  end
+  if folder or s:find("=") then return cut(s, width) end
+  while s ~= "" and not fits("…" .. s) do s = s:sub(utf8.offset(s, 2) or 2) end
+  return "…" .. s
 end
 
 local function small(label, tip, color, width)
@@ -114,18 +131,23 @@ local function above(row)
   return select(2, go(C.rows, nil, nil, ""))
 end
 
--- Somebody is still typing here: "$tr", "Surface =" and an empty box are not finished, so they are no mistake yet
+-- Somebody is still typing here: "$tr", "Surface =", "Shared/" and an empty box are not finished, so they are no mistake yet
 local function unfinished(row)
   if not box or box.id ~= row.id then return false end
-  local w = row.v:match("%$%a*$")
-  return w ~= nil and session.starts(w) or row.v:find("=%s*$") ~= nil or not row.v:find("%S")
+  local v = box.folder and box.q or row.v
+  local w = v:match("%$%a*$")
+  return w ~= nil and session.starts(w) or row.v:find("[=/]%s*$") ~= nil or not row.v:find("%S")
 end
 
 -- Everything the list under this box needs to know, see list.lua
 local function around(row)
   local env, names, sheet, logic, texts = { number = row.t == "position" and not row.place or row.t == "crossfade" }, kind(row).names, above(row)
-  if row.place then names, env.parameter = "parameter", sheet.v end
-  env.gives, env.why = C.gives(row), not unfinished(row) and select(2, C.wrong(row)) or nil
+  if row.place then
+    local folder, name = words.split(sheet)
+    folder = folder or C.home(sheet)
+    names, env.parameter = "parameter", folder ~= "" and folder .. "/" .. name or name
+  end
+  env.gives, env.why = table.move(C.gives(row), 1, #C.gives(row), 1, {}), not unfinished(row) and select(2, C.wrong(row)) or nil
   if row.t == "crossfade" or kind(row).choices then return env end
   if logic then
     env.markers = C.session and C.session.markers or {}
@@ -143,47 +165,42 @@ local function around(row)
   env.wild = table.move(others, 1, #others, #first + 1, first)
   if not names then return env end
 
-  local event, event_name = C.event_of(row)
-  if row.t == "Event" then event = nil end
-  local got = C.choices(names, event)
-  local here = names:find("^%u") and event_name and row.t ~= "Event" -- these names are in the event, all others are in the whole project
-  env.title = words.plural(names == "folder" and "Folder" or names == "parameter" and "Parameter" or kind(row).n) .. " in " .. (here and event_name:match("[^/]*$") or "FMOD")
-  if not got then return env end
-  env.names = {}
-  if names == "folder" then
-    for _, n in ipairs(got.all) do table.insert(env.names, got.selected == n and 1 or #env.names + 1, { n = n, h = got.selected == n and "selected in FMOD" or "" }) end
-    if #env.names > 0 then env.names[#env.names + 1] = { n = TOP, text = "" } end
-    return env
-  end
-  local folder = row.t == "Event" and C.folder.v:gsub("^%s*event:/", ""):gsub("[/%s]+$", "") or ""
-  for i, x in ipairs(got) do
-    local n = { n = x.n, h = x.near == 2 and "selected in FMOD" or x.h, l = x.l }
-    if folder ~= "" then -- an event in the Event Folder has a short name, any other one its whole path
-      if x.n:sub(1, #folder + 1):lower() == folder:lower() .. "/" then n.n = x.n:sub(#folder + 2) else n.text = "event:/" .. x.n end
+  if words.paths[names] then
+    env.home, env.title, env.names = C.home(row), "In FMOD", C.choices(names)
+    if row.t ~= "condition" and not row.place and not (words.split(row) or ""):find("$", 1, true) then -- the folder is in front of the name already
+      for i, g in ipairs(env.gives) do env.gives[i] = { n = words.leaf(g.n), s = g.s, on = g.on } end
     end
-    env.names[i] = n
+  else -- these names are in the event
+    local event, name = C.event_of(row)
+    env.title, env.names = "In " .. (name or "FMOD"), C.choices(names, event)
   end
   return env
 end
 
-local function show(row, q) box = { id = row.id, q = q, at = 0 } add = nil end
+local function done(row) row.v, typed = list_for.done(row, around(row)), nil end -- nobody types in it any more
+
+local function show(row, q, folder) box = { id = row.id, q = q, folder = folder, was = row.v, at = 0 } add = nil end
 U.show = show
-function U.close() box, go_on, focus = nil, nil, nil end
+function U.close() -- for the tests, as when somebody clicks somewhere else
+  plan.each(C.rows, function(row) if row.id == typed then done(row) edited() end end)
+  box, go_on, focus = nil, nil, nil
+end
 function U.focus(row) focus = row.id end
+function U.folder(row) show(row, nil, true) focus = box end
 function U.listed() -- what the open list says, for the tests
   local out = {}
   for _, s in ipairs(box and box.shown or {}) do
     if s.says then out[#out + 1] = { "!", s.says } end
     if s.title then out[#out + 1] = { "#", s.title } end
     for _, g in ipairs(s.gives or {}) do out[#out + 1] = { "=", g.n, g.s } end
-    for _, x in ipairs(s.items or {}) do out[#out + 1] = { ">", x.label, x.hint } end
+    for _, x in ipairs(s.items or {}) do out[#out + 1] = { ">", ("  "):rep(x.deep or 0) .. x.label .. (x.folder and "/" or ""), x.hint .. (x.at or "") } end
   end
   return out
 end
 
 -- The list under the box. Enter takes the marked line, the arrow keys move the mark.
 local function suggestions(row, x0, name_w, enter)
-  local sections, items, lines, h = list_for.list(row, box.q, around(row)), {}, 0, 23
+  local sections, items, lines, h = list_for[box.folder and "folders" or "list"](row, box.q, around(row)), {}, 0, 23
   local inner = ImGui.GetContentRegionAvail(ctx) - name_w - 40
   box.shown = sections
   for _, s in ipairs(sections) do
@@ -191,7 +208,7 @@ local function suggestions(row, x0, name_w, enter)
     lines = lines + (s.title and 1 or 0) + (s.high or 0) + (s.rest and 1 or 0) + #(s.gives or {}) + #(s.items or {})
     for _, x in ipairs(s.items or {}) do items[#items + 1] = x end
   end
-  if box.at == 0 and box.q and box.q ~= "" and sections[1] and sections[1].items then box.at = 1 end -- something was typed: the first line is the one
+  if box.at == 0 and box.q and box.q:find("[^/%s]%s*$") and sections[1] and sections[1].items then box.at = 1 end -- something was typed: the first line is the one
   if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow) then box.at = math.min(#items, box.at + 1) box.moved = true end
   if ImGui.IsKeyPressed(ctx, ImGui.Key_UpArrow) then box.at = math.max(0, box.at - 1) box.moved = true end
   local pick = enter and items[box.at] or nil
@@ -202,11 +219,14 @@ local function suggestions(row, x0, name_w, enter)
   if ImGui.BeginChild(ctx, "list", -4, math.min(12.5, lines) * h + 10) then
     ImGui.SetCursorPosY(ctx, 5)
     local width, d, n = ImGui.GetContentRegionAvail(ctx), ImGui.GetWindowDrawList(ctx), 0
-    local function row_of(s, color, f, right, right_color)
+    local function row_of(s, color, f, right, right_color, left)
       local x, y = ImGui.GetCursorScreenPos(ctx)
       local rw = right and right ~= "" and math.min(ImGui.CalcTextSize(ctx, right), width * .6) or 0
-      ImGui.DrawList_PushClipRect(d, x, y, x + width - (rw > 0 and rw + 20 or 10), y + h, true)
-      ImGui.DrawList_AddTextEx(d, f or font, 14, x + 10, middle(y, h) + (f == mono and 3 or 0), color, s)
+      local room = width - (rw > 0 and rw + 20 or 10)
+      left = left or 10
+      if f == mono then ImGui.PushFont(ctx, mono) s = short(s, room - left) ImGui.PopFont(ctx) end
+      ImGui.DrawList_PushClipRect(d, x, y, x + room, y + h, true)
+      ImGui.DrawList_AddTextEx(d, f or font, 14, x + left, middle(y, h) + (f == mono and 3 or 0), color, s)
       ImGui.DrawList_PopClipRect(d)
       if rw > 0 then ImGui.DrawList_PushClipRect(d, x + width - rw - 10, y, x + width - 8, y + h, true) ImGui.DrawList_AddText(d, x + width - rw - 10, middle(y, h), right_color or K.grey, right) ImGui.DrawList_PopClipRect(d) end
     end
@@ -223,8 +243,10 @@ local function suggestions(row, x0, name_w, enter)
       for _, x in ipairs(s.items or {}) do
         n = n + 1
         local cx, cy = ImGui.GetCursorScreenPos(ctx)
-        if n == box.at then ImGui.DrawList_AddRectFilled(d, cx + 3, cy, cx + width - 3, cy + h, 0x3A4A57FF, 3) if box.moved then ImGui.SetScrollHereY(ctx, .5) box.moved = nil end end
-        row_of(x.label, x.new and K.blue or K.text, x.new and bold or nil, x.hint)
+        if n == box.at or x.on and box.at == 0 then ImGui.DrawList_AddRectFilled(d, cx + 3, cy, cx + width - 3, cy + h, 0x3A4A57FF, 3) if box.moved then ImGui.SetScrollHereY(ctx, .5) box.moved = nil end end
+        local left = 10 + (x.deep or 0) * 16
+        if x.folder then icon("folder", cx + left, cy + 2) end
+        row_of(x.label, x.new and K.blue or K.text, x.new and bold or nil, x.hint .. (x.at and short(x.at, width * .55 - ImGui.CalcTextSize(ctx, x.hint)) or ""), nil, x.folder and left + 25 or left)
         if choice(x.label .. "##" .. n, width, h) then pick = x end
       end
       if s.rest then row_of(s.rest, K.grey) ImGui.Dummy(ctx, 1, h) end
@@ -236,7 +258,14 @@ local function suggestions(row, x0, name_w, enter)
   box.bottom = bottom
   if pick then
     row.v = pick.text
-    if pick.more then show(row, pick.text) focus, go_on = row.id, row.id else box = nil end
+    if pick.more then
+      local _, name = words.split(row)
+      show(row, not box.folder and name or nil)
+      focus, go_on = row.id, row.id
+    else
+      if not box.folder then done(row) end
+      box = nil
+    end
     edited()
   elseif enter then box = nil end
 end
@@ -244,14 +273,17 @@ end
 -- m: { t = what it is, n = its name in the list, v = the text for its box when it was found in FMOD, more = the text goes on }
 local function add_row(parent, m)
   local row, list = C.row(m.t, m.v or words.rows[m.t].v), parent and parent.rows or C.rows
+  local last = list[#list]
   list[#list + 1] = row
+  if m.t == "Event" and not m.v and last then row.v = words.join(row, (words.split(last)), row.v) -- next to the last event
+  elseif not m.v then done(row) end
   add = nil
   local sheet = above(row)
   if sheet and sheet.t == "sheet" and (kind(row).inst or m.t == "position") then -- on a parameter sheet it needs a place, and only you know which one
     if kind(row).inst then row.rows[1] = C.row("position") row = row.rows[1] else row.v = "" end
   end
   if kind(row).plain or kind(row).inst then -- nothing you have to type
-  elseif not m.v or m.more then show(row, m.v) focus, go_on = row.id, m.more and row.id or nil end -- found in FMOD: the row is done
+  elseif not m.v or m.more then show(row, m.v and select(2, words.split(row))) focus, go_on = row.id, m.more and row.id or nil end -- found in FMOD: the row is done
   edited()
 end
 
@@ -262,9 +294,9 @@ local function existing(list, q, target)
     local names, n = words.rows[m.t].names, 0
     local parameter = m.t == "condition"
     if parameter or m.t == "sheet" or names == "bus" or names == "bank" or names == "Event" then
-      for _, x in ipairs(C.choices(names, target and C.event_of(target)) or {}) do if n < 5 and x.n:lower():find(q, 1, true) then
+      for _, x in ipairs(C.choices(names) or {}) do if n < 5 and not x.folder and x.n:lower():find(q, 1, true) then
         n = n + 1
-        out[#out + 1] = { t = m.t, n = m.n, name = x.n, v = parameter and x.n .. " = " or m.t == "Event" and "event:/" .. x.n or x.n, more = parameter }
+        out[#out + 1] = { t = m.t, n = m.n, name = x.n, v = words.join(words.rows[m.t], words.dir(x.n), words.leaf(x.n) .. (parameter and " = " or "")), more = parameter }
       end end
     end
   end
@@ -315,8 +347,9 @@ local function add_panel(parent)
         local x, y = ImGui.GetCursorScreenPos(ctx)
         if choice(m.name .. "##there" .. i, width - 16, 24) then pick = m end
         icon(words.rows[m.t].icon, x + 6, y + 3)
-        ImGui.DrawList_AddTextEx(d, bold, 14, x + 32, middle(y, 24), K.text, m.name)
-        local w = ImGui.CalcTextSize(ctx, m.n) ImGui.DrawList_AddText(d, x + width - 26 - w, middle(y, 24), K.grey, m.n)
+        local w = ImGui.CalcTextSize(ctx, m.n)
+        ImGui.DrawList_AddTextEx(d, bold, 14, x + 32, middle(y, 24), K.text, short(m.name, (width - 70 - w) * .92)) -- bold is wider
+        ImGui.DrawList_AddText(d, x + width - 26 - w, middle(y, 24), K.grey, m.n)
       end
     end
     if #shown == 0 and #there == 0 then ImGui.SetCursorPos(ctx, 10, 48) text("Nothing found", K.dim) end
@@ -331,10 +364,10 @@ end
 local function mark(row)
   local short, why = C.wrong(row)
   if short then return short, K.red, why end
-  if row.t == "folder" or kind(row).plain or not C.session or #C.session.files == 0 and not select(2, above(row)) then return end
+  if kind(row).plain or not C.session or #C.session.files == 0 and not select(2, above(row)) then return end
   if row.t == "only" then return count(row.count or 0, "file"), (row.count or 0) == 0 and K.yellow or K.dim end
   local noun = row.t == "volume" and "curve" or kind(row).n:match("%S+$"):lower()
-  if row.whole then return "whole range", K.dim, ("Every sound covers all of %s, so they play together. A Position gives each one its place."):format(row.v) end
+  if row.whole then return "whole range", K.dim, ("Every sound covers all of %s, so they play together. A Position gives each one its place."):format(words.leaf(row.v)) end
   if row.count == 0 then return "0 " .. words.plural(noun), K.yellow end
   if not kind(row).names and not row.place then return end
   local gives, new = C.gives(row), {}
@@ -347,6 +380,45 @@ local function mark(row)
   if #new == #gives then return #new > 1 and #new .. " new" or "New", K.blue, #new > 1 and table.concat(new, ", ", 1, math.min(20, #new)) or nil end
   if row.t == "condition" or row.place then return "+ " .. table.concat(new, ", "), K.blue end
   return #new .. " new", K.blue, table.concat(new, ", ", 1, math.min(20, #new))
+end
+
+-- The folder in front of a name. A click opens the list of folders, and there it can be typed too. Grey: nobody has to choose it, a parameter goes
+-- where its event is and a bus into the master bus. Returns its width
+local function front(row, x, y, width, tall)
+  local folder, name = words.split(row)
+  local home, bus, open_here = C.home(row), row.t == "output", box and box.id == row.id and box.folder
+  local follows = kind(row).names == "parameter" and (folder or home) == home
+  folder = folder or home
+  local says = folder == "" and bus and words.master or folder
+  local shown = short(says, width * .5 - 34, true)
+  local w = open_here and width * .65 or 30 + (shown ~= "" and ImGui.CalcTextSize(ctx, shown) + 4 or 0)
+  local d = ImGui.GetWindowDrawList(ctx)
+  ImGui.DrawList_AddRectFilled(d, x, y, x + w, y + tall, open_here and K.hover or K.front, 4, ImGui.DrawFlags_RoundCornersLeft)
+  icon(bus and "dial" or "folder", x + 6, y + (tall - 18) / 2)
+  if open_here then
+    ImGui.SetCursorScreenPos(ctx, x + 26, y)
+    ImGui.SetNextItemWidth(ctx, w - 26)
+    if focus == box then ImGui.SetKeyboardFocusHere(ctx) focus = nil end
+    ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 2, (tall - ImGui.GetTextLineHeight(ctx)) / 2) ImGui.PushStyleColor(ctx, ImGui.Col_TextSelectedBg, 0xFFFFFF50)
+    local changed, v = ImGui.InputTextWithHint(ctx, "##folder", bus and "Bus" or "Folder", box.q or folder, ImGui.InputTextFlags_AutoSelectAll)
+    ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx)
+    if changed then
+      box.q, box.at, row.v = v, 0, words.join(row, words.tidy(v):gsub("/$", ""), name)
+      edited()
+    end
+    if ImGui.IsItemDeactivated(ctx) then
+      if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then row.v, box = box.was, nil edited()
+      elseif ImGui.IsKeyPressed(ctx, ImGui.Key_Tab) then box = nil
+      else box.enter = ImGui.IsKeyPressed(ctx, ImGui.Key_Enter) end
+    end
+  else
+    ImGui.PushStyleColor(ctx, ImGui.Col_Text, 0) ImGui.PushStyleColor(ctx, ImGui.Col_Button, 0) ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered, 0xFFFFFF22)
+    if ImGui.Button(ctx, bus and "Bus##front" or "Folder##front", w, tall) then U.folder(row) end
+    ImGui.PopStyleColor(ctx, 3)
+    if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, says == "" and words.none or follows and says .. ", same as the event" or says) end
+    ImGui.DrawList_AddText(d, x + 28, middle(y, tall), (follows or folder == "") and K.grey or K.text, shown)
+  end
+  return w
 end
 
 -- Icon, name, box, and what it gives. Every line above "+ Add" is one of these. While somebody types, the list is under it.
@@ -364,25 +436,48 @@ local function line(row, level)
   if kind(row).plain then return at end
   ImGui.SameLine(ctx, x0 + name_w)
   local bx, by = ImGui.GetCursorScreenPos(ctx)
-  local bw = full - name_w - right
+  local bw, fw = full - name_w - right, 0
+  ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), bx, by, bx + bw, by + tall, K.field, 4)
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, 0)
+  if words.paths[kind(row).names] then fw = front(row, bx, by, bw, tall) ImGui.SameLine(ctx) end
+  local folder, name = words.split(row)
+  ImGui.SetCursorScreenPos(ctx, bx + fw, by + 4) -- this font sits higher than the other one, so its text goes 2 lower
   ImGui.PushFont(ctx, mono)
-  local pad = (tall - ImGui.GetTextLineHeight(ctx)) / 2
+  local pad = (tall - ImGui.GetTextLineHeight(ctx)) / 2 - 2
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 8, pad)
-  ImGui.SetNextItemWidth(ctx, bw)
+  ImGui.SetNextItemWidth(ctx, bw - fw)
   if focus == row.id then ImGui.SetKeyboardFocusHere(ctx) focus = nil end
-  local hint = row.t == "folder" and TOP or kind(row).inst and "Name (optional)" or kind(row).names and "Type or choose" or row.t == "crossfade" and "How far into the next sound" or row.place and "Where on this sheet" or "Type a value"
-  local flags = go_on == row.id and ImGui.InputTextFlags_CallbackAlways or 0
-  local changed, v = ImGui.InputTextWithHint(ctx, row.t == "folder" and "##folder" or "##v", hint, row.v, flags, flags ~= 0 and to_end or nil)
-  ImGui.PopStyleVar(ctx) ImGui.PopFont(ctx)
-  local active, left = ImGui.IsItemActive(ctx), ImGui.IsItemDeactivated(ctx)
-  if active and go_on == row.id then go_on = nil end
-  if ImGui.IsItemActivated(ctx) and not (box and box.id == row.id) then show(row) end
+  local hint = kind(row).inst and "Name (optional)" or kind(row).names and "Type or choose" or row.t == "crossfade" and "How far into the next sound" or row.place and "Where on this sheet" or "Type a value"
+  local fn = moved == row.id and to_name or go_on == row.id and to_end or nil
+  local seen = editing == row.id and name or short(name, bw - fw - 16)
+  if seen ~= name then ImGui.PushStyleColor(ctx, ImGui.Col_Text, 0) end
+  local changed, v = ImGui.InputTextWithHint(ctx, "##v", hint, name, fn and ImGui.InputTextFlags_CallbackAlways or 0, fn)
+  local active, left, entered = ImGui.IsItemActive(ctx), ImGui.IsItemDeactivated(ctx), ImGui.IsItemActivated(ctx)
+  editing, moved = active and row.id or editing ~= row.id and editing or nil, moved ~= row.id and moved or nil
+  if seen ~= name then
+    ImGui.PopStyleColor(ctx)
+    if entered then go_on = row.id end -- to the end, where it says the most
+    if not active then ImGui.DrawList_AddText(ImGui.GetWindowDrawList(ctx), bx + fw + 8, by + 4 + pad, K.text, seen) end
+  end
+  ImGui.PopStyleVar(ctx) ImGui.PopFont(ctx) ImGui.PopStyleColor(ctx)
+  if seen ~= name and not active and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, name) end
+  if active and go_on == row.id and not entered and not ImGui.IsMouseDown(ctx, 0) then go_on = nil end
+  if entered and not (box and box.id == row.id and not box.folder) then show(row) end
   if changed then
-    row.v = v edited()
-    if box and box.id == row.id then box.q, box.at = v, 0 end
+    local into, rest = words.typed(row, v, C.home(row), box and box.own)
+    if rest ~= v then -- a folder was typed, and goes to the front
+      if active then moved = row.id ImGui.Function_SetValue(to_name, "folder", #v - #rest) end
+      if box then box.own = true end
+    end
+    row.v, typed = words.join(row, into, rest), row.id edited()
+    if box and box.id == row.id then box.q, box.at = rest, 0 end
+  end
+  if left and typed == row.id then
+    if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then row.v, typed = box and box.was or row.v, nil else done(row) end
+    edited()
   end
   local open_here = box and box.id == row.id
-  local enter = open_here and left and ImGui.IsKeyPressed(ctx, ImGui.Key_Enter)
+  local enter = open_here and (box.enter or not box.folder and left and ImGui.IsKeyPressed(ctx, ImGui.Key_Enter))
   if open_here and left and (ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) or ImGui.IsKeyPressed(ctx, ImGui.Key_Tab)) then box, open_here = nil, false end
   local typing = unfinished(row)
   local label, color, more = mark(row)
@@ -430,6 +525,8 @@ end
 
 -- ---------- preview ----------
 
+local function bare(s) return (s:gsub("^[^=]*/", "")) end -- "Player/Surface = grass" without the folder
+
 local function get(n, k) for _, s in ipairs(n.set) do if s.k == k then return s.v end end return 0 end
 local function seconds(v) return (("%.3f"):format(v):gsub("0+$", ""):gsub("%.$", "")) end
 
@@ -460,7 +557,7 @@ end
 -- A parameter in words: its labels with the new ones in blue, or its range
 local function parameter_words(e, n)
   local _, l = C.state(n)
-  local fresh, out = l and l.made and K.blue or K.text, { { n.n .. ": ", K.dim } }
+  local fresh, out = l and l.made and K.blue or K.text, { { words.leaf(n.n) .. ": ", K.dim } }
   local new = {} for _, x in ipairs(l and l.add or {}) do new[x] = true end
   local labels, lo, hi = C.scale(e, n.n)
   for i, x in ipairs(labels or {}) do
@@ -472,7 +569,7 @@ local function parameter_words(e, n)
     local range = l and l.set and l.set.range
     if range then out[2] = { range.from .. " → " .. range.to, K.orange }
     elseif (n.needs.from or n.needs.lo) and (not l or l.made) then out[2] = { seconds(lo) .. " to " .. seconds(hi), fresh }
-    else out[1] = { "Parameter: ", K.dim } out[2] = { n.n, fresh } end
+    else out[1] = { "Parameter: ", K.dim } out[2] = { words.leaf(n.n), fresh } end
   end
   for _, r in ipairs(remarks(n)) do if not r:find("^Range") then out[#out + 1] = { "  " .. r, r:find("^keeps") and K.dim or K.orange } end end
   return out
@@ -568,7 +665,7 @@ local function timeline(e)
         ImGui.DrawList_AddTextEx(d, bold, 14, x0 + 8, middle(y, h), K.text, name)
         ImGui.DrawList_PopClipRect(d)
       end
-      line(sheet == "" and "Timeline" or listed and "Action Sheet" or sheet, 24, true)
+      line(sheet == "" and "Timeline" or listed and "Action Sheet" or words.leaf(sheet), 24, true)
       if listed then
         local how = sheet.row and sheet.row.v or ""
         ImGui.DrawList_AddText(d, lane_x + 3, middle(y, 24), K.dim, how) tell({ sheet }, 24)
@@ -587,7 +684,7 @@ local function timeline(e)
           local a, b = X(get(m, "position")), X(get(m, "position") + get(m, "length"))
           ImGui.DrawList_AddRectFilled(d, a, y + 3, math.max(a + 2, b - 1), y + 21, K.loop, 2)
           local label = m.n or ""
-          for _, c in ipairs(m["in"]) do if c.t == "condition" then label = label .. " · " .. c.n end end
+          for _, c in ipairs(m["in"]) do if c.t == "condition" then label = label .. " · " .. bare(c.n) end end
           ImGui.DrawList_PushClipRect(d, a, y, math.max(a + 2, b - 3), y + 24, true) ImGui.DrawList_AddTextEx(d, bold, 13, a + 4, middle(y, 25), K.black, label) ImGui.DrawList_PopClipRect(d)
         end
         y = y + 24
@@ -609,7 +706,7 @@ local function timeline(e)
         local tags = {}
         for _, m in ipairs(t["in"]) do if m.t == "volume" then
           ImGui.DrawList_AddBezierCubic(d, lane_x, y + 36, lane_x + lane_w * .5, y + 34, lane_x + lane_w * .6, y + 21, x0 + full, y + 20, K.curve, 2)
-          tags[#tags + 1] = m.n
+          tags[#tags + 1] = bare(m.n)
         end end
         for _, m in ipairs(lane[2]) do
           local a, b, col = X(m.x), X(m.x + m.w), COLOR[m.t]
@@ -622,7 +719,7 @@ local function timeline(e)
           ImGui.DrawList_AddTextEx(d, bold, 13, tx, middle(y + 3, 17), K.black, (m.n or "") ~= "" and m.n or m.files and #m.files == 1 and m.files[1].f:match("([^/]*)%.%w+$") or words.rows[m.t].n) -- as FMOD calls it
           ImGui.DrawList_AddTextEx(d, font, 13, tx, middle(y + 19, 20), K.text, not m.files and "Placeholder" or #m.files == 1 and "1 sound" or #m.files .. " in playlist")
           ImGui.DrawList_PopClipRect(d)
-          for _, c in ipairs(m["in"]) do tags[#tags + 1] = c.n end
+          for _, c in ipairs(m["in"]) do tags[#tags + 1] = bare(c.n) end
         end
         for _, m in ipairs(lane[2]) do for i, f in ipairs(m.on and m.fades or {}) do if f > 0 then -- crossfades, on top of both sounds
           local from, to = i == 1 and X(m.x) or X(m.x + m.w - f), i == 1 and X(m.x + f) or X(m.x + m.w)
@@ -683,7 +780,7 @@ local function events()
       local x, y = ImGui.GetCursorScreenPos(ctx)
       local d, full = ImGui.GetWindowDrawList(ctx), ImGui.GetContentRegionAvail(ctx)
       icon("folder", x + 6, y + 4)
-      ImGui.DrawList_AddTextEx(d, bold, 14, x + 31, middle(y, 26), K.text, f.path == "" and TOP or f.path)
+      ImGui.DrawList_AddTextEx(d, bold, 14, x + 31, middle(y, 26), K.text, f.path == "" and words.none or f.path)
       if f.new then ImGui.DrawList_AddTextEx(d, bold, 14, x + full - ImGui.CalcTextSize(ctx, "New") - 14, middle(y, 26), K.blue, "New") end
       ImGui.Dummy(ctx, full, 24)
       ImGui.Indent(ctx, deep)
@@ -739,7 +836,7 @@ local function notes()
       local _, l = C.state(n)
       if l and l.used and #l.used > 0 then
         local w = l.add and (#l.add == 1 and "a new label" or "new labels") or "a change"
-        note(("%s gets %s. It is also used by %s."):format(n.n, w, #l.used > 3 and ("%s, %s and %d more events"):format(l.used[1], l.used[2], #l.used - 2) or table.concat(l.used, ", ")), K.yellow)
+        note(("%s gets %s. It is also used by %s."):format(words.leaf(n.n), w, #l.used > 3 and ("%s, %s and %d more events"):format(l.used[1], l.used[2], #l.used - 2) or table.concat(l.used, ", ")), K.yellow)
       end
     end end
     local by, order = {}, {}
@@ -785,7 +882,6 @@ local function body()
   if ImGui.BeginChild(ctx, "scroll", 0, room - foot) then
     ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.row) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 6, 5)
     if ImGui.BeginChild(ctx, "rows", 0, 0, ImGui.ChildFlags_AutoResizeY and (ImGui.ChildFlags_Border | ImGui.ChildFlags_AutoResizeY) or 0) then
-      ImGui.PushID(ctx, "folder") list_under(C.folder, line(C.folder, 0)) ImGui.PopID(ctx)
       rows(C.rows, 0)
       if add and add.id == 0 then add_panel(nil) into_view(add)
       elseif ImGui.Button(ctx, "+ Add", -1, 30) then add, box = { id = 0, fresh = true }, nil end
@@ -841,7 +937,7 @@ function U.frame()
   if visible then body() ImGui.End(ctx) end
   ImGui.PopFont(ctx)
   ImGui.PopStyleVar(ctx, #vars) ImGui.PopStyleColor(ctx, #colors)
-  if C.unsaved and r.time_precise() - dirty_at > .6 then C.save() end
+  if C.unsaved and (not is_open or r.time_precise() - dirty_at > .6) then C.save() end
   return is_open
 end
 

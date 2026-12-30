@@ -2,14 +2,15 @@
 //
 // REAPER sends a tree of nodes, see P.pack in plan.lua:
 //   {k: key, t: type, n: name, r: row, auto: made by us without a row,
-//    files: [{k, f: path in Assets, new: written just now, length}],
+//    files: [{k, f: path in Assets, or only a name to look() at, new: written just now, length}],
 //    set: [{k: setting, v: value, l: label, auto, guess: known better after the render, names: words for the values 0, 1, …}],
 //    c: {p: parameter, min, max, whole, names} of a condition, on: the same for an instrument on a parameter sheet, see place(),
 //    needs: what the event needs from a parameter, see parameter(), in: [nodes]}
-// and a memory {key: {id, set: {setting: value we wrote last}, name: the name we gave it}}.
+// and a memory {key: {id, set: {setting: value we wrote last}, name: the name we gave it}}. "parameter:Vehicles/RPM", and the same for
+// a bus and a bank, is what this path in a box meant the last time.
 //
 // Rules for changing an existing project:
-//   1. An object we made is found again by its id, so renaming or moving it in FMOD is fine.
+//   1. What we made or used is found again by its id, so renaming or moving it in FMOD is fine.
 //   2. A setting is only written if it still has the value we wrote last. Changed by hand = kept. The same goes for a name.
 //   3. Something of ours that was deleted inside an event stays deleted.
 //   4. Rows that put sounds somewhere else move them, with everything somebody set on them. Only what ReaFMOD put there moves.
@@ -46,40 +47,45 @@
   }
   function eventOf(sound) { while (up(sound)) sound = up(sound); return sound.event || null; }
 
-  // Things of the whole project. An event is found by its whole path, the rest in any folder: "Steps" is also the bus SFX/Steps
-  var KINDS = { Event: ['Event'], parameter: ['ParameterPreset'], bus: ['MixerGroup', 'MixerPort', 'MixerMaster'], bank: ['Bank'] };
-  function every(kind) { return KINDS[kind].reduce(function (list, t) { return list.concat(M[t].findInstances().filter(function (x) { return x.isValid && x.entity === t; })); }, []); }
+  // Things of the whole project, found by their whole path
+  var KINDS = { Event: ['Event'], parameter: ['ParameterPreset'], bus: ['MixerGroup', 'MixerPort', 'MixerMaster'], bank: ['Bank'], file: ['AudioFile'] };
+  var FOLDERS = { Event: 'EventFolder', parameter: 'ParameterPresetFolder', bank: 'BankFolder' };
+  function all(t) { return M[t].findInstances().filter(function (x) { return x.isValid && x.entity === t; }); }
+  function every(kind) { return KINDS[kind].reduce(function (list, t) { return list.concat(all(t)); }, []); }
   var index = {}; // {kind: {name: [objects]}}, read once for every job, because a big project has thousands
-  function note(kind, o) { if (index[kind]) (index[kind][o.name] = index[kind][o.name] || []).push(o); return o; }
-  function find(kind, name) {
+  function note(kind, o) { var n = kind === 'file' ? split(o.assetPath).name : o.name; if (index[kind]) (index[kind][n] = index[kind][n] || []).push(o); return o; }
+  function called(kind, name) { // in any folder
     if (!index[kind]) { index[kind] = Object.create(null); every(kind).forEach(function (x) { note(kind, x); }); }
-    var s = split(name), full = s.path.concat(s.name).join('/'), all = index[kind][s.name] || [];
-    var exact = all.filter(function (x) { return pathOf(x) === full; });
-    return exact.length || kind === 'Event' ? exact : all.filter(function (x) { return ('/' + pathOf(x)).slice(-full.length - 1) === '/' + full; });
+    return index[kind][name] || [];
+  }
+  function find(kind, name) { var s = split(name), full = s.path.concat(s.name).join('/'); return called(kind, s.name).filter(function (x) { return pathOf(x) === full; }); }
+  // The parameter, bus or bank that a box says. When nothing is there any more, it is the one we found there before: somebody renamed or moved it
+  function linked(ctx, kind, name, o) {
+    var k = kind + ':' + name;
+    o = o || find(kind, name)[0] || ctx.mem[k] && alive(ctx.mem[k].id);
+    if (o) ctx.out[k] = { id: o.id, set: {} };
+    return o || null;
   }
   function folderAt(path) { // the event folder with this path, if the project has it
     return path.reduce(function (f, name) { return f && dests(f, 'items').filter(function (x) { return x.entity === 'EventFolder' && x.name === name; })[0]; }, P.workspace.masterEventFolder) || null;
   }
-  function folderPath(f) { var out = []; while (f && f.entity === 'EventFolder') { out.unshift(f.name); f = f.folder; } return out.join('/'); }
+  function folderPath(f) { var out = ''; while (f && /^(?!Master).*Folder$/.test(f.entity)) { out = f.name + '/' + out; f = f.folder; } return out; } // "Player/Steps/"
 
-  function hint(o) {
-    if (o.entity === 'Event') { var n = o.groupTracks.length; return n + (n === 1 ? ' track' : ' tracks'); }
-    if (o.entity === 'ParameterPreset') return labeled(o.parameter) ? o.parameter.enumerationLabels.join(', ') : range(o.parameter, o.parameter.minimum, o.parameter.maximum);
-    return '';
-  }
-  // What a box can name: n: name, h: a few words about it, near: 2 selected in FMOD, 1 this event uses it, l: labels. The nearest come first.
+  // What a box can name, in the order of FMOD's browsers: n: name, or the whole path, folder: it is one, now: selected in FMOD, l: labels.
   // kind: one of KINDS, or the type of something that is in the event
   function choices(kind, id) {
-    var out = [], seen = {}, e = id ? alive(id) : null, uses = {}, now = {};
-    if (e) dests(e, 'banks').concat(e.mixerInput.output, dests(e, 'parameters').map(function (p) { return p.preset && p.preset.presetOwner; })).forEach(function (x) { if (x) uses[x.id] = 1; });
-    ['Events', 'Banks', ''].forEach(function (b) { try { var x = b ? studio.window.browserCurrent(b) : studio.window.browserCurrent(); if (x) now[x.id] = 1; } catch (err) { } });
-    (KINDS[kind] ? every(kind) : e ? M[kind].findInstances({ searchContext: e }) : []).forEach(function (o) {
-      var name = o.isValid && (KINDS[kind] ? pathOf(o) : nameOf(o));
+    var out = [], seen = {}, e = id ? alive(id) : null, now = {};
+    ['Events', 'Banks', ''].forEach(function (b) { try { var x = b ? studio.window.browserCurrent(b) : studio.window.browserCurrent(); if (x) now[x.id] = true; } catch (err) { } });
+    function add(name, o, folder) {
       if (!name || seen[name] || e && o.id === e.id) return;
       seen[name] = 1;
-      out.push({ n: name, h: hint(o), near: now[o.id] ? 2 : uses[o.id] ? 1 : 0, l: o.entity === 'ParameterPreset' && labeled(o.parameter) ? o.parameter.enumerationLabels : undefined });
-    });
-    return out.sort(function (a, b) { return b.near - a.near || (a.n.toLowerCase() < b.n.toLowerCase() ? -1 : 1); });
+      var parts = name.toLowerCase().split('/'), last = folder ? parts.splice(-2)[0] : parts.pop(), before = FOLDERS[kind] ? '0' : '1'; // folders come first
+      var at = parts.map(function (x) { return before + x + '\u0001'; }).join('') + (folder ? '0' : '1') + last + '\u0001';
+      out.push([at, { n: name, folder: folder, now: now[o.id], l: o.entity === 'ParameterPreset' && labeled(o.parameter) ? o.parameter.enumerationLabels : undefined }]);
+    }
+    if (FOLDERS[kind]) all(FOLDERS[kind]).forEach(function (f) { add(folderPath(f), f, true); });
+    (KINDS[kind] ? every(kind) : e ? M[kind].findInstances({ searchContext: e }) : []).forEach(function (o) { if (o.isValid) add(KINDS[kind] ? pathOf(o) : nameOf(o), o); });
+    return out.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).map(function (x) { return x[1]; });
   }
 
   // ---------- making ----------
@@ -91,7 +97,7 @@
     });
     return o;
   }
-  function makeBank(name) { var s = split(name), b = P.create('Bank'); b.name = s.name; return note('bank', intoFolder(b, s.path)); }
+  function makeBank(name) { var s = split(name), b = intoFolder(P.create('Bank'), s.path); b.name = s.name; return note('bank', b); }
   function makeBus(name) { // buses have no folders: "SFX/Steps" is a bus that goes into another one
     var s = split(name);
     return s.path.concat(s.name).reduce(function (into, name) {
@@ -151,6 +157,11 @@
     if (!a) a = P.importAudioFile(assetsDir().replace(/\\/g, '/').replace(/\/$/, '') + '/' + f.f);
     if (!a || !(a.length > 0)) throw Error('FMOD could not read ' + f.f);
     return a;
+  }
+  // Where a rendered file goes in Assets: into the folder of its event. A file with this name that the event plays already stays where it is
+  function home(event, name, file) {
+    var mine = event && called('file', file).filter(function (a) { return inEvent(event, a.assetPath); })[0];
+    return mine ? mine.assetPath : split(event ? pathOf(event) : name).path.map(function (x) { return x.replace(/[<>:"|?*\\]|[. ]+$/g, '_') + '/'; }).join('') + file;
   }
   function users(rel) { var a = asset(rel); return a ? dests(a, 'sounds') : []; } // the instruments that play a file
   function inside(o, rel) { return users(rel).some(function (s) { while (s && s.id !== o.id) s = up(s); return !!s; }); } // is it somewhere in this track or instrument?
@@ -231,13 +242,13 @@
     mem.set[s.k] = o[s.k];
   }
   function connect(ctx, r, o, mem, s) { // the bus or the bank of an event. It is made when it is not there yet
-    var bus = s.k === 'output', last = mem.set[s.k], d = find(bus ? 'bus' : 'bank', s.v)[0] || null, now = !o ? [] : bus ? [o.mixerInput.output] : dests(o, 'banks');
+    var bus = s.k === 'output', kind = bus ? 'bus' : 'bank', last = mem.set[s.k], d = linked(ctx, kind, s.v), now = !o ? [] : bus ? [o.mixerInput.output] : dests(o, 'banks');
     function has(id) { return now.some(function (x) { return x.id === id; }); }
     if (r.s !== 'new' && last !== undefined && !has(last)) { if (!d || !has(d.id)) keep(ctx, r, s.l); return; }
     if (!d || !has(d.id)) {
       if (!d || r.s !== 'new') change(r, s.k, s.l, now[0] && (bus || last !== undefined) ? pathOf(bus ? now[0] : alive(last)) : '', s.v).isNew = !d;
       if (ctx.look) return;
-      if (!d) d = bus ? makeBus(s.v) : makeBank(s.v);
+      if (!d) d = linked(ctx, kind, s.v, bus ? makeBus(s.v) : makeBank(s.v));
       if (bus) o.mixerInput.output = d;
       else { if (last !== undefined) o.relationships.banks.remove(alive(last)); o.relationships.banks.add(d); }
     }
@@ -249,10 +260,11 @@
   function step(g) { return g && g.parameterType === P.parameterType.UserDiscrete ? 1 : 0; } // FMOD keeps the maximum of a stepped parameter one above its last value
   function range(g, lo, hi) { return shown(lo) + ' to ' + shown(hi - step(g)); }
   function num(v) { return /^\s*[-+]?[\d.,]+\s*$/.test(v) ? Number(v.replace(',', '.')) : NaN; }
-  function param(name) { var p = find('parameter', name)[0]; return p ? p.parameter : null; }
+  function param(ctx, name) { var p = linked(ctx, 'parameter', name); return p ? p.parameter : null; }
   function makeParameter(ctx, name) {
-    var s = split(name), g = P.workspace.addGameParameter({ name: s.name, type: P.parameterType.User, min: 0, max: 1 });
-    note('parameter', intoFolder(g.presetOwner, s.path)); ctx.job.made[g.id] = 1;
+    var s = split(name), g = P.workspace.addGameParameter({ name: s.name, type: P.parameterType.User, min: 0, max: 1 }), o = intoFolder(g.presetOwner, s.path);
+    if (o.name !== s.name) o.name = s.name; // it was at the top level first, where this name can be taken
+    linked(ctx, 'parameter', name, note('parameter', o)); ctx.job.made[g.id] = 1;
     return g;
   }
   function proxy(event, g) { return dests(event, 'parameters').filter(function (x) { return x.preset && x.preset.id === g.id; })[0] || null; }
@@ -266,7 +278,7 @@
   // Other events and the game know a label by its number, so the ones that are there keep their place and new ones go to the end.
   // A label that was removed or renamed in FMOD does not come back.
   function parameter(ctx, n, r) {
-    var g = param(n.n), fresh = !g, q = n.needs, e = ctx.event, on = null, added = [], list = null, lo = 0, hi = 1;
+    var g = param(ctx, n.n), fresh = !g, name = split(n.n).name, q = n.needs, e = ctx.event, on = null, added = [], list = null, lo = 0, hi = 1;
     if (fresh) { r.made = 1; if (!ctx.look) g = makeParameter(ctx, n.n); }
     if (g && e) on = proxy(e, g);
     if (!on) { r.s = 'new'; if (!ctx.look) on = e.addGameParameter(g); }
@@ -279,7 +291,7 @@
     if (q.labels && !list) { // a parameter with a range only becomes one with labels when nobody can miss the range
       var plain = fresh || g.parameterType === P.parameterType.User && lo === 0 && hi === 1;
       if (plain && (fresh || ctx.job.made[g.id]) || (plain || mine) && !others(g, e).length) list = [];
-      else bad(ctx, q.r, 'has a range', n.n + ' has the range ' + range(g, lo, hi) + ' in FMOD, so it cannot have labels.');
+      else bad(ctx, q.r, 'has a range', name + ' has the range ' + range(g, lo, hi) + ' in FMOD, so it cannot have labels.');
     }
     if (q.labels && list) {
       q.labels.forEach(function (x) { if (list.indexOf(x) >= 0) return; if (last.indexOf(x) >= 0) keep(ctx, r, 'Labels'); else { list.push(x); added.push(x); } });
@@ -289,7 +301,7 @@
         if (!labeled(g)) g.parameterType = P.parameterType.UserEnumeration;
         if (g.maximum !== list.length) g.maximum = list.length;
         if (!same(g.enumerationLabels, list)) g.enumerationLabels = list;
-        if (!same(g.enumerationLabels, list)) bad(ctx, null, '', 'FMOD did not accept the labels ' + added.join(', ') + ' for ' + n.n + '.');
+        if (!same(g.enumerationLabels, list)) bad(ctx, null, '', 'FMOD did not accept the labels ' + added.join(', ') + ' for ' + name + '.');
       }
     }
     if (!list) {
@@ -316,15 +328,15 @@
     out.missing = out.filter(function (x) { return typeof x === 'string'; })[0];
     return out;
   }
-  function noLabel(ctx, row, name, label) { if (label.trim()) bad(ctx, row, 'no label ' + label, name + ' has no label "' + label + '" in FMOD.'); }
+  function noLabel(ctx, row, name, label) { if (label.trim()) bad(ctx, row, 'no label ' + label, split(name).name + ' has no label "' + label + '" in FMOD.'); }
 
   function automator(track) { return dests(track.mixerGroup, 'automators').filter(function (x) { return x.nameOfPropertyBeingAutomated === 'volume'; })[0] || null; }
-  function curve(n, track) { // the volume curve of a track for this parameter
-    var g = param(n.n), a = g && automator(track);
+  function curve(ctx, n, track) { // the volume curve of a track for this parameter
+    var g = param(ctx, n.n), a = g && automator(track);
     return a && dests(a, 'automationCurves').filter(function (x) { return x.parameter && x.parameter.id === g.id; })[0] || null;
   }
   function makeCurve(ctx, n, track) {
-    var had = param(n.n), g = had || makeParameter(ctx, n.n);
+    var had = param(ctx, n.n), g = had || makeParameter(ctx, n.n);
     if (!proxy(ctx.event, g)) ctx.event.addGameParameter(g);
     var c = (automator(track) || track.mixerGroup.addAutomator('volume')).addAutomationCurve(g);
     c.addAutomationPoint(g.minimum, -80); c.addAutomationPoint(g.maximum, 0);
@@ -348,7 +360,7 @@
     }
     if (!isNew) {
       var was = o.owner ? 'Action Sheet' : o.parameter.preset ? o.parameter.preset.presetOwner.name : 'Timeline', track = o.audioTrack ? nameOf(o.audioTrack) : '';
-      if (now !== want) change(r, 'sheet', 'Sheet', was, want === 'actions' ? 'Action Sheet' : n.on ? n.on.p : 'Timeline');
+      if (now !== want) change(r, 'sheet', 'Sheet', was, want === 'actions' ? 'Action Sheet' : n.on ? split(n.on.p).name : 'Timeline');
       if (from && track && parent.n && track !== parent.n) change(r, 'track', 'Audio Track', track, parent.n);
     }
     if (ctx.look) return isNew || now !== want;
@@ -436,7 +448,7 @@
   }
   function adopt(ctx, n, parent) { // something like this is already there, made by hand or by an earlier row
     function free(x) { return !ctx.used[x.id]; }
-    if (n.t === 'volume') return curve(n, parent);
+    if (n.t === 'volume') return curve(ctx, n, parent);
     if (n.t === 'condition') { // two for one parameter would never both be true
       var g = ctx.params[n.c.p].g;
       return g && dests(parent, 'triggerConditions').filter(function (x) { return x.entity === 'ParameterCondition' && x.parameter && x.parameter.id === g.id && free(x); })[0] || null;
@@ -458,7 +470,7 @@
     return !!ctx.ids[o.id];
   }
   function node(ctx, o) { // the node this belongs to now, if the rows still ask for it
-    var k = ctx.used[o.id] || own(ctx).filter(function (k) { return ctx.keys[k] && ctx.mem[k].id === o.id; })[0];
+    var all = own(ctx), k = ctx.used[o.id] || all.filter(function (k) { return ctx.keys[k] && ctx.mem[k].id === o.id; })[0];
     return k ? ctx.keys[k] : null;
   }
   function others_in(o, files) { // does a track or an instrument have sounds that are not in this list?
@@ -515,6 +527,7 @@
       if (!ctx.look) { o = P.create('Event'); o.name = s.name; note('Event', intoFolder(o, s.path)); }
     }
     ctx.event = o; ctx.fresh = r.s === 'new'; r.id = o ? o.id : undefined;
+    if (ctx.look) filesOf(n).forEach(function (f) { if (f.f.indexOf('/') < 0) f.f = ctx.job.files[f.f] = ctx.job.files[f.f] || home(o, n.n, f.f); }); // the first event that plays a file decides
     var sheet = o && !ctx.fresh ? actions(o) : null;
     if (sheet && (filesOf(n).some(function (f) { return inside(sheet, f.f); }) || dests(sheet, 'sounds').length && !o.groupTracks.some(function (t) { return t.modules.length; }))) r.at = 'ActionSheet';
     var mem = remember(ctx, n, o);
@@ -582,9 +595,9 @@
   function walk(job, look) {
     if (job.project !== P.filePath) throw Error('FMOD has another project open now');
     index = {};
-    var shared = { made: {}, was: {} }; // the parameters made in this job, and the ranges before it
+    var common = { made: {}, was: {}, files: job.files = {} }; // the parameters made in this job, the ranges before it, and where new files go
     return job.nodes.map(function (n) {
-      var ctx = { look: look, job: shared, root: n, mem: job.mem, nodes: {}, out: {}, drop: [], used: {}, taken: {}, left: {}, params: {}, byHand: [], gone: [], problems: [], bad: {}, event: null, fresh: false };
+      var ctx = { look: look, job: common, root: n, mem: job.mem, nodes: {}, out: {}, drop: [], used: {}, taken: {}, left: {}, params: {}, byHand: [], gone: [], problems: [], bad: {}, event: null, fresh: false };
       try { event(ctx, n); } catch (e) { ctx.problems.push(n.n + ': ' + (e.message || e)); }
       return ctx;
     });
@@ -598,15 +611,8 @@
 
     hello: function () { return { project: P.filePath, id: P.workspace.id, assets: P.filePath ? assetsDir() : '' }; },
     choices: function (job) { return choices(job.type, job.event); },
-    folders: function () { // all event folders, and the one that is selected in FMOD's Events browser
-      var all = M.EventFolder.findInstances().filter(function (f) { return f.isValid; }).map(folderPath).sort(), now = null, out = { all: all };
-      try { now = studio.window.browserCurrent('Events'); } catch (e) { }
-      if (now && now.entity === 'Event') now = now.folder;
-      if (now && /EventFolder$/.test(now.entity)) out.selected = folderPath(now);
-      return out;
-    },
 
-    look: function (job) { // what a render would do. bad: {row: [a few words, a sentence]}, shared: [[file, other event that plays it]]
+    look: function (job) { // what a render would do. bad: {row: [a few words, a sentence]}, shared: [[file, other event that plays it]], files: {file: its path in Assets}
       var res = { nodes: {}, problems: [], bad: {}, shared: [] };
       walk(job, true).forEach(function (ctx) {
         for (var k in ctx.nodes) res.nodes[k] = ctx.nodes[k];
@@ -614,6 +620,7 @@
         ctx.problems.forEach(function (x) { if (res.problems.indexOf(x) < 0) res.problems.push(x); });
         filesOf(ctx.root).forEach(function (f) { elsewhere(ctx.event, f.f).forEach(function (e) { if (res.shared.length < 50) res.shared.push([f.f, pathOf(e)]); }); });
       });
+      res.files = job.files;
       return res;
     },
     build: function (job) { // does it. mem, drop: what to remember and what to forget, made: {event: is it new?}

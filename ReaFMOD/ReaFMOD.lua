@@ -1,14 +1,14 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.4.0
+-- @version 0.5.0
 -- @changelog
---   Rows have the same order as in FMOD: an event has sheets, a sheet has tracks, a track has instruments. Every + offers only what comes next
---   Timeline, Parameter Sheet and Action Sheet are rows, and an event can have all of them
---   On a parameter sheet, Position gives every sound its place: $region by its number, $track by its label. Crossfade lets them go on into each other
---   Rows that are added after a render move the sounds to their new sheet, track or instrument, with everything you set on them in FMOD
---   + Add shows only what helps to get the sounds into FMOD. Mixing, effects and modulation are done in FMOD and stay when you render again
---   Tempo Marker also brings the tempo an event starts in
---   FMOD reads only the audio files again that changed, which keeps Perforce and Git quiet
+--   Events, parameters, buses and banks show their folder in FMOD in front of the name. Click it to choose another one, or type it: Player/Grass
+--   Folders have a list of their own, so the list under a name has only names and wildcards
+--   The Event Folder line is gone: the folder is in the Event row now
+--   A new parameter goes into the same folder as its event. Click the folder in front of its name for another one
+--   Parameters, buses and banks that are in FMOD already are used where they are, also after you renamed or moved them there
+--   New audio files go into a folder in Assets with the same name as the folder of their event
+--   Fixed: going to another project tab during a render could replace the rows of that project
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

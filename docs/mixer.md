@@ -8,9 +8,9 @@ You take the jump from tutorial 2, send it to a bus, and put it into a bank, so 
 
 ## Steps
 
-1. Set up the rows from [tutorial 2](layers.md): **Event Folder** `Player`, **Event** `$region`, **Timeline**, **Audio Track** `$track`.
+1. Set up the rows from [tutorial 2](layers.md): **Event** `Player/$region`, **Timeline**, **Audio Track** `$track`.
 
-2. Press **+ Add**, choose **Output Bus**, and type `SFX/Player`. This is the bus `Player` in the bus `SFX`. The list shows the buses you have. A bus that is not there yet says **New**, and ReaFMOD makes it.
+2. Press **+ Add**, choose **Output Bus**, and type `SFX/Player`. This is the bus `Player` in the bus `SFX`, so `SFX` goes in front of the name, like a folder. The list shows the buses you have. A bus that is not there yet says **New**, and ReaFMOD makes it.
 
 3. Press **+ Add**, choose **Bank**, and type `Player`. This works the same way.
 
@@ -23,8 +23,7 @@ You take the jump from tutorial 2, send it to a bus, and put it into a bank, so 
 ## Your rows
 
 ```text
-Event Folder                Player
-Event                       $region
+Event                       Player/$region
   Timeline
     Audio Track             $track
   Output Bus                SFX/Player

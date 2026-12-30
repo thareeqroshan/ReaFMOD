@@ -18,11 +18,9 @@ There is one region per footstep. The regions are called `grass`, `stone` and `w
 
    ![ReaFMOD with one Event row and twelve events](images/tutorials/variations-1.png)
 
-2. Type `Footsteps` into the box of **Event Folder**. This is where your events go: a folder in FMOD's Events browser.
+2. Change the box of the **Event** row to `Footsteps/$region`. `Footsteps` is a folder in FMOD's Events browser, and `$region` is what your events are called.
 
-   ReaFMOD makes the folder if your project does not have it. While you type, a list shows the folders you already have. Press Enter or click to choose one.
-
-3. Change the box of the **Event** row to `$region`. This is what your events are called.
+   When you type the `/`, the folder goes in front of the name, next to the folder icon. ReaFMOD makes it if your project does not have it. To choose a folder you already have, click the icon.
 
    `$region` is REAPER's wildcard for the region name. Type `$` and the list shows all wildcards, each with what it gives for your files.
 
@@ -30,21 +28,21 @@ There is one region per footstep. The regions are called `grass`, `stone` and `w
 
    ![Three events called grass, stone and wood, each with a Multi Instrument of four sounds](images/tutorials/variations-2.png)
 
-4. Look at **Preview**. It shows what you will get. Everything says **New**, because nothing of it is in FMOD yet. Press **Render to FMOD**.
+3. Look at **Preview**. It shows what you will get. Everything says **New**, because nothing of it is in FMOD yet. Press **Render to FMOD**.
 
-5. Look at the result in FMOD Studio, press play a few times, and save the project there.
+4. Look at the result in FMOD Studio, press play a few times, and save the project there.
 
    ![The event grass in FMOD Studio, with four sounds in its playlist](images/tutorials/variations-3.png)
 
 ## Your rows
 
 ```text
-Event Folder                Footsteps
-Event                       $region
+Event                       Footsteps/$region
 ```
 
 ## Good to know
 
-- **A wildcard splits, the same name joins.** That is all there is to it. The name `all` in the **Event** row would put all twelve files into one event.
+- **A wildcard splits, the same name joins.** That is all there is to it. The name `Footsteps/all` in the **Event** row would put all twelve files into one event.
 - `$region/$regionnumber` would make a folder per surface with one event per file.
+- The audio files go into a folder with the same name, inside FMOD's **Assets**.
 - ReaFMOD never deletes events. If you render the 12 single events first and then change the row, the first 12 stay in FMOD until you delete them there.

@@ -8,7 +8,7 @@ You make one event that plays the right footstep for the surface the game report
 
 ## Steps
 
-1. Run **ReaFMOD** and type `Player` into **Event Folder**, and change the **Event** row to `Footsteps`. There is no wildcard in it, so all twelve files go into this one event.
+1. Run **ReaFMOD** and change the **Event** row to `Player/Footsteps`. There is no wildcard in it, so all twelve files go into this one event.
 
 2. Press **+ Add** and choose **Timeline**. With the small **+** in the **Timeline** row, add an **Audio Track**, and change its box to `$region`. Now every surface has its own track.
 
@@ -16,7 +16,7 @@ You make one event that plays the right footstep for the surface the game report
 
 3. With the small **+** in the **Audio Track** row, add a **Multi Instrument**. It needs no name.
 
-4. With the small **+** in the **Multi Instrument** row, add a **Parameter Condition**, and type `Surface = $region`. `Surface` is the name of the parameter. If your project does not have it, ReaFMOD makes it.
+4. With the small **+** in the **Multi Instrument** row, add a **Parameter Condition**, and type `Surface = $region`. `Surface` is the name of the parameter. If your project does not have it, ReaFMOD makes it in the folder of your event, which you see in grey in front of the name. Click it for another folder.
 
    ![The list under the box shows that $region gives grass, stone and wood](images/tutorials/surfaces-list.png)
 
@@ -33,8 +33,7 @@ You make one event that plays the right footstep for the surface the game report
 ## Your rows
 
 ```text
-Event Folder                Player
-Event                       Footsteps
+Event                       Player/Footsteps
   Timeline
     Audio Track             $region
       Multi Instrument
