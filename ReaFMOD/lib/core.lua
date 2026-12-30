@@ -4,7 +4,8 @@
 local r, json = reaper, require "json"
 local bridge, session, plan, wav, words = require "bridge", require "session", require "plan", require "wav", require "words"
 -- rows: what is in the window, nodes and problems: what they give, see plan.lua, look: what FMOD said about it, see fmod.js
-local C = { rows = {}, nodes = {}, problems = {}, session = nil, fmod = nil, look = nil, status = nil, busy = false, at = {} }
+-- news: counts up when there is something new to show
+local C = { rows = {}, nodes = {}, problems = {}, session = nil, fmod = nil, look = nil, status = nil, busy = false, at = {}, news = 0 }
 
 local SEC = "ReaFMOD"
 local thread, fingerprint, last_read, changed_at = nil, nil, 0, 0
@@ -80,13 +81,14 @@ end
 
 -- What ReaFMOD made in this FMOD project earlier, so it can be found and updated without undoing your changes
 local function memory() return (load_json("links") or {})[C.fmod.id] or {} end
-local function remember(mem, res)
-  for _, k in ipairs(res.drop or {}) do mem[k] = nil end
-  for k, v in pairs(res.mem) do mem[k] = v end
-  if not there() then return end
-  local all = load_json("links") or {}
-  all[C.fmod.id] = mem
-  store("links", json.encode(all))
+local learned -- what a render that is still going on adds to it: { the id of the FMOD project, all of it }
+local function remember()
+  if learned and there() then
+    local all = load_json("links") or {}
+    all[learned[1]] = learned[2]
+    store("links", json.encode(all))
+  end
+  learned = nil
 end
 
 -- ---------- presets: rows, and the render settings they were made for ----------
@@ -185,14 +187,15 @@ local function hello()
   C.fmod = f
 end
 
--- The names for the list under a box. They are asked for in the background, at most once a second, and the last answer stays until then.
+-- The names for the list under a box. C.update() asks for them, and the last answer stays until the new one is there.
 -- kind: names in words.lua. event: the id of an event in FMOD, for the names in it
-local names, asked = {}, {}
+local names, asked, ask_for = {}, {}, {}
 function C.choices(kind, event)
   local key = kind .. "|" .. (event or "")
-  if not C.busy and C.fmod and r.time_precise() - (asked[key] or -9) >= 1 and C.run(function() names[key] = bridge.call("choices", { type = kind, event = event }) end, true) then asked[key] = r.time_precise() end
+  if not asked[key] then asked[key] = true ask_for[#ask_for + 1] = { key, { type = kind, event = event } } end
   return names[key]
 end
+function C.ask_names() asked, ask_for, C.news = {}, {}, C.news + 1 end -- a list opens, or somebody comes back from FMOD: there can be others now
 
 -- ---------- one job at a time ----------
 
@@ -216,43 +219,41 @@ function C.run(fn, quiet)
   if thread then return false end
   thread = coroutine.create(function()
     local ok, err = pcall(fn)
+    remember() -- also what was made before an error
     if not ok and not quiet then C.status = { bad = true, text = message(err) } end
     if not quiet then C.busy = false end
+    C.news = C.news + 1
   end)
   if not quiet then C.busy = true C.status = nil end
   return true
 end
 
--- A list is open: it shows what the wildcards give. With many files REAPER needs a moment for that, so it is only asked then.
-function C.help(on)
-  if on == (C.helping or false) then return end
-  C.helping = on
-  if on and C.session and #C.session.files > 300 then C.changed() end
-end
-
-function C.changed() changed_at = r.time_precise() fingerprint = nil looked = false end
+function C.changed() changed_at, fingerprint, looked, C.news = r.time_precise(), nil, false, C.news + 1 end
 
 local given = {}
+local job, answered = "[]" -- what FMOD is asked about the plan, and the last question it answered
+local function question() return job .. stored("links") end -- Undo can bring back older links with the same rows
 local function build_plan() return plan.build(C.rows, C.session, function(k) return C.at[k] end) end
 local function replan()
   local texts, has = plan.texts(C.rows), {}
   for _, x in ipairs(texts) do has[x] = true end
-  if C.helping or not C.session or #C.session.files <= 300 then for _, x in ipairs(session.wildcards) do if not has[x] then texts[#texts + 1] = x end end end -- for the lists: what they give
+  for _, x in ipairs(session.wildcards) do if not has[x] then texts[#texts + 1] = x end end -- for the lists: what they give
   C.session = session.read(texts)
   C.nodes, C.problems = build_plan()
-  given = {}
+  given, C.news, job = {}, C.news + 1, #C.nodes > 0 and json.encode(plan.pack(C.nodes)) or "[]"
 end
 
 -- Asks FMOD what is there already and what the rows would change
 local function look()
   local typed = {}
   plan.each(C.rows, function(row) typed[row.id] = row.v end)
-  local res = bridge.call("look", { project = C.fmod.project, nodes = #C.nodes > 0 and plan.pack(C.nodes) or json.empty_array, mem = memory() })
+  answered = question()
+  local res = bridge.call("look", ('{"project":%s,"nodes":%s,"mem":%s}'):format(json.quote(C.fmod.project), job, json.encode(memory())))
   local at, moved = {}, false
   for k, n in pairs(res.nodes) do at[k] = n.at end
   for k, v in pairs(at) do moved = moved or C.at[k] ~= v end
   for k in pairs(C.at) do moved = moved or at[k] == nil end
-  C.at, res.typed, C.look, given = at, typed, res, {}
+  C.at, res.typed, C.look, given, C.news = at, typed, res, {}, C.news + 1
   return moved -- the plan depends on it: an instrument that somebody placed in FMOD stays there
 end
 
@@ -366,8 +367,12 @@ end
 function C.home(row) return words.rows[row.t].names == "parameter" and words.home(top(row)) or "" end
 
 -- Somebody comes back to the window, maybe from FMOD Studio. In a big project FMOD needs a while for the answer, so it is not asked too often
-function C.again() if looked and r.time_precise() - looked_at > math.max(2, 10 * look_took) then looked = false end end
+function C.again()
+  C.ask_names()
+  if looked and r.time_precise() - looked_at > math.max(2, 10 * look_took) then looked = false end
+end
 
+local read_took = 0
 function C.update()
   bridge.update()
   if thread then
@@ -378,16 +383,16 @@ function C.update()
     if C.after then local go = C.after C.after = nil go() return end
   end
   local now = r.time_precise()
-  if now - last_read > 0.4 and now - changed_at > 0.12 then
-    last_read = now
+  if now - last_read > math.max(.4, fingerprint and 40 * read_took or 0) and now - changed_at > 0.12 then
     if other_project() then C.load() end
-    local f = session.fingerprint()
+    local f, files = session.fingerprint()
+    last_read, read_took = now, r.time_precise() - now
     if f ~= fingerprint then
       if fingerprint and not C.busy then C.status = nil end -- something changed in REAPER, so the last message is old
-      fingerprint, looked = f, false
       local ok, err = pcall(replan)
       if not ok then C.status = { bad = true, text = message(err), plan = true } elseif C.status and C.status.plan then C.status = nil end
-      fingerprint = session.fingerprint()
+      if question() ~= answered then looked = false end -- a fader moves, and FMOD would give the same answer
+      fingerprint = session.fingerprint(files)
       C.printed = fingerprint
     end
   end
@@ -398,9 +403,12 @@ function C.update()
       local was = C.fmod and C.fmod.project
       local ok, err = pcall(hello)
       if not ok then C.fmod, C.look, looked = nil, nil, false error(err, 0) end -- do not go on showing what is no longer true
-      if was ~= C.fmod.project then C.look, C.at, names, asked, looked = nil, {}, {}, {}, false end
+      if was ~= C.fmod.project then C.look, C.at, names, looked = nil, {}, {}, false C.ask_names() end
     end, true)
   elseif not C.fmod then return
+  elseif #ask_for > 0 then
+    local q = table.remove(ask_for, 1)
+    C.run(function() names[q[1]] = bridge.call("choices", q[2]) end, true)
   elseif not looked and fingerprint and not C.fmod.unsaved and now > look_again then
     looked, look_again = true, now + 2
     C.run(function()
@@ -429,7 +437,17 @@ end
 local shown_at = 0
 local function progress(what, i, n)
   C.progress = ("%s %d of %d"):format(what, i, n)
-  if r.time_precise() - shown_at > .05 then coroutine.yield() shown_at = r.time_precise() end
+  if r.time_precise() - shown_at > .1 then coroutine.yield() shown_at = r.time_precise() end
+end
+-- FMOD's window does not react while it works, so it gets a few things at a time: as many as it can do in a quarter of a second
+local function in_parts(what, list, fn)
+  local i, size = 1, 5
+  while i <= #list do
+    local part, started = { table.unpack(list, i, math.min(i + size - 1, #list)) }, r.time_precise()
+    C.progress = ("%s %d of %d"):format(what, i, #list)
+    fn(part, i > 1)
+    i, size = i + #part, math.max(1, math.min(100, #part * .25 // (r.time_precise() - started)))
+  end
 end
 
 -- used: the files that the rows put somewhere. REAPER renders all of them, but the others do not go to FMOD
@@ -496,7 +514,7 @@ end
 local unread = {} -- files that were written, but FMOD did not get to read them because something went wrong after that
 -- Files that sound the same stay untouched on disk, which keeps Perforce and Git quiet. Returns how many are new and how many changed
 local function place_files(s)
-  local root, todo, new = C.fmod.assets:gsub("\\", "/"):gsub("/$", ""), {}, 0
+  local root, todo, new, made = C.fmod.assets:gsub("\\", "/"):gsub("/$", ""), {}, 0, {}
   for i, f in ipairs(s.files) do
     progress("Checking file", i, #s.files)
     local path = root .. "/" .. f.to
@@ -515,7 +533,8 @@ local function place_files(s)
   local ok, err = pcall(function()
     for i, x in ipairs(todo) do -- all of them are complete before the first one takes its place
       progress("Copying file", i, #todo)
-      r.RecursiveCreateDirectory(x.path:match("^(.*)/"), 0)
+      local folder = x.path:match("^(.*)/")
+      if not made[folder] then made[folder] = true r.RecursiveCreateDirectory(folder, 0) end
       local fine, why = write_new(x.path, wav.pieces(x.f.path))
       if not fine then error(("Could not write %s: %s. Nothing was changed."):format(x.path, why), 0) end
     end
@@ -553,7 +572,7 @@ end
 function C.render(done)
   local ok, why = C.can_render()
   if not ok then C.status = { bad = true, text = why } return false end
-  if thread then C.after = function() C.render(done) end return true end -- a quick background question to FMOD comes first
+  if thread then C.status, C.after = nil, function() C.render(done) end return true end -- a quick background question to FMOD comes first
   return C.run(function()
     C.progress = "Rendering" coroutine.yield() coroutine.yield()
     hello() -- the project may have changed since the last look
@@ -582,14 +601,24 @@ function C.render(done)
     local total = { byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = C.linked(), inside = C.inside(), new_files = new_files, changed_files = changed_files }
     local before, changed = C.look.nodes, {} -- to say which events are different now
     each_node(nodes, function(n, root) for _, f in ipairs(n.files or {}) do if f.src.written then changed[root.k] = true end end end)
-    local pack, mem = plan.pack(nodes), memory()
-    for i = 1, #pack, 5 do -- a few events at a time, so FMOD's window does not freeze
-      C.progress = ("Event %d of %d"):format(i, #pack)
-      local part = { table.unpack(pack, i, math.min(i + 4, #pack)) }
-      local own = {}
-      for k, v in pairs(mem) do for _, n in ipairs(part) do if k == n.k or k:sub(1, #n.k + 1) == n.k .. "/" or k:find("^%a+:") then own[k] = v end end end
-      local res = bridge.call("build", { project = C.fmod.project, nodes = part, mem = own, more = i > 1 }, 120)
-      remember(mem, res)
+    local fresh = {}
+    for _, f in ipairs(s.files) do if f.written or f.unread then fresh[#fresh + 1] = { f = f.to, new = true } end end
+    in_parts("FMOD reads file", fresh, function(part) bridge.call("read", { project = C.fmod.project, files = part }, 120) end)
+    unread = {}
+    local pack, mem, own, whole = plan.pack(nodes), memory(), {}, {} -- own: what we know about each event, whole: about things of the whole project
+    learned = { C.fmod.id, mem }
+    for _, n in ipairs(pack) do own[n.k] = {} end
+    for k, v in pairs(mem) do
+      if k:find("^%a+:") then whole[k] = v end
+      for to in (k .. "/"):gmatch("()/") do local mine = own[k:sub(1, to - 1)] if mine then mine[k] = v end end
+    end
+    in_parts("Event", pack, function(part, more)
+      local known = {}
+      for k, v in pairs(whole) do known[k] = v end
+      for _, n in ipairs(part) do for k, v in pairs(own[n.k]) do known[k] = v end end
+      local res = bridge.call("build", { project = C.fmod.project, nodes = part, mem = known, more = more }, 120)
+      for _, k in ipairs(res.drop) do mem[k] = nil end
+      for k, v in pairs(res.mem) do mem[k] = v if k:find("^%a+:") then whole[k] = v end end
       for _, n in ipairs(part) do
         if res.made[n.k] then total.new = total.new + 1
         elseif res.made[n.k] == false and (changed[n.k] or before[n.k] and before[n.k].s == "up") then total.updated = total.updated + 1 end
@@ -597,12 +626,13 @@ function C.render(done)
       for k, v in pairs(res.byHand) do total.byHand[k] = v end
       for k, v in pairs(res.gone) do total.gone[k] = v end
       for _, v in ipairs(res.problems) do total.problems[#total.problems + 1] = v end
-    end
-    unread = {}
+    end)
+    remember()
     C.save()
     C.result = total
     C.status = { text = C.describe(total), bad = #total.problems > 0 }
     C.progress, names, looked = "Checking", {}, false -- the window says at once how it is now
+    C.ask_names()
     if not other_project() then
       replan()
       fingerprint = session.fingerprint()
@@ -678,5 +708,5 @@ function C.describe(t)
 end
 
 function C.start() bridge.start() C.load() end
-function C.stop() bridge.stop() end
+function C.stop() remember() bridge.stop() end
 return C

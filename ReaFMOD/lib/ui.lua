@@ -30,6 +30,13 @@ local function shade(color) local function c(s) return math.floor((color >> s & 
 -- Text in the middle of a line that is h high
 local function middle(y, h) return y + (h - ImGui.GetTextLineHeight(ctx)) / 2 end
 local count = words.count
+-- What fn gives, remembered until there is something new: the window is drawn 30 times a second, and in a big project some things take a while
+local kept, news = {}, nil
+local function once(key, fn)
+  if news ~= C.news then kept, news = {}, C.news end
+  if not kept[key] then kept[key] = { fn() } end
+  return table.unpack(kept[key])
+end
 -- A line to choose. Its text is drawn separately, with more next to it
 local function choice(label, width, h)
   ImGui.PushStyleColor(ctx, ImGui.Col_Text, 0)
@@ -182,7 +189,7 @@ end
 
 local function done(row) row.v, typed = list_for.done(row, around(row)), nil end -- nobody types in it any more
 
-local function show(row, q, folder) box = { id = row.id, q = q, folder = folder, was = row.v, at = 0, open = {}, moved = folder } add = nil end
+local function show(row, q, folder) box = { id = row.id, q = q, folder = folder, was = row.v, at = 0, open = {}, moved = folder } add = nil C.ask_names() end
 U.show = show
 function U.close() -- for the tests, as when somebody clicks somewhere else
   plan.each(C.rows, function(row) if row.id == typed then done(row) edited() end end)
@@ -203,9 +210,12 @@ end
 
 -- The list under the box. Enter takes the marked line, the arrow keys move the mark.
 local function suggestions(row, x0, name_w, enter)
-  local env, items, lines, h = around(row), {}, 0, 23
-  env.open = box.open
-  local sections = list_for[box.folder and "folders" or "list"](row, box.q, env)
+  local items, lines, h = {}, 0, 23
+  local sections = once(table.concat({ row.id, row.v, box.q or "\0", box.folder and "folders" or "list" }, "\1"), function()
+    local env = around(row)
+    env.open = box.open
+    return list_for[box.folder and "folders" or "list"](row, box.q, env)
+  end)
   local inner = ImGui.GetContentRegionAvail(ctx) - name_w - 40
   box.shown = sections
   for _, s in ipairs(sections) do
@@ -219,7 +229,7 @@ local function suggestions(row, x0, name_w, enter)
   if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow) then at = math.min(#items, at + 1) box.at, box.moved = at, true end
   if ImGui.IsKeyPressed(ctx, ImGui.Key_UpArrow) then at = math.max(first, at - 1) box.at, box.moved = at, true end
   local pick, marked = enter and items[box.at] or nil, items[at]
-  if marked and marked.path and ImGui.IsKeyPressed(ctx, marked.open and ImGui.Key_LeftArrow or ImGui.Key_RightArrow) then box.open[marked.path] = not marked.open end
+  if marked and marked.path and ImGui.IsKeyPressed(ctx, marked.open and ImGui.Key_LeftArrow or ImGui.Key_RightArrow) then box.open[marked.path], news = not marked.open, nil end
   if lines == 0 then if enter then box = nil end return end
   ImGui.SetCursorPosX(ctx, x0 + name_w)
   ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.deep) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 0, 0)
@@ -253,7 +263,7 @@ local function suggestions(row, x0, name_w, enter)
         if n == box.at or x.on and box.at == 0 then ImGui.DrawList_AddRectFilled(d, cx + 3, cy, cx + width - 3, cy + h, K.mark, 3) if box.moved then ImGui.SetScrollHereY(ctx, .5) box.moved = nil end end
         local left = 10 + (x.deep or 0) * 16 + (s.tree and 16 or 0)
         if x.path then -- the arrow opens it, the name takes it
-          if ImGui.InvisibleButton(ctx, "Open " .. x.label .. "##" .. n, left - 2, h) then box.open[x.path], box.at, focus = not x.open, 0, box end
+          if ImGui.InvisibleButton(ctx, "Open " .. x.label .. "##" .. n, left - 2, h) then box.open[x.path], box.at, focus, news = not x.open, 0, box, nil end
           arrow(d, cx + left - 17, cy + 4, x.open, ImGui.IsItemHovered(ctx) and K.text or K.dim)
           ImGui.SameLine(ctx, 0, 0)
         end
@@ -560,7 +570,7 @@ local function rows(list, level)
     local at = line(row, level)
     if kind(row).add then
       ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, at.x0 + at.full - 52, at.y0)
-      if small("+", "Add to this " .. kind(row).n, at.quiet) then add = not (add and add.id == row.id) and { id = row.id, fresh = true } or nil box = nil end
+      if small("+", "Add to this " .. kind(row).n, at.quiet) then add = not (add and add.id == row.id) and { id = row.id, fresh = true } or nil box = nil C.ask_names() end
     end
     ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, at.x0 + at.full - 27, at.y0)
     if small("×", "Remove", at.quiet) then remove = i end
@@ -801,6 +811,7 @@ local function event(e, name, first)
   local x, y = ImGui.GetCursorScreenPos(ctx)
   local full, h = ImGui.GetContentRegionAvail(ctx), 32
   local is_open = open[e.k] if is_open == nil then is_open = first end
+  if not is_open and not ImGui.IsRectVisible(ctx, full, h) then ImGui.Dummy(ctx, full, h) ImGui.PopID(ctx) return end -- scrolled away
   if ImGui.InvisibleButton(ctx, "##open", full, h) then open[e.k] = not is_open end
   local d = ImGui.GetWindowDrawList(ctx)
   ImGui.DrawList_AddRectFilled(d, x, y, x + full, y + h - 1, ImGui.IsItemHovered(ctx) and K.over or K.row)
@@ -820,7 +831,7 @@ local function event(e, name, first)
 end
 
 -- What you will get, in the folders where it will be, like FMOD's Events browser
-local function events()
+local function folders_of()
   local folders, by = {}, {}
   for _, e in ipairs(C.nodes) do
     local _, l = C.state(e)
@@ -830,7 +841,10 @@ local function events()
     f.new = f.new or l and l.folder
     f[#f + 1] = { e, name }
   end
-  local n, most = 0, 300
+  return folders
+end
+local function events()
+  local folders, n, most = once("events", folders_of), 0, 1000
   for _, f in ipairs(folders) do
     if n == most then break end
     local deep = (f.path ~= "" or #folders > 1) and 22 or 0 -- events at the top level need no heading
@@ -1024,7 +1038,7 @@ local function summary()
     plan.each(C.rows, function(row) typing = typing or unfinished(row) end)
     return (said or typing) and "" or why, K.dim
   end
-  return C.expect(), K.text
+  return once("expect", C.expect), K.text
 end
 
 local function body()
@@ -1049,7 +1063,7 @@ local function body()
   ImGui.Unindent(ctx, 10) ImGui.Dummy(ctx, 1, 4)
 
   local room = select(2, ImGui.GetContentRegionAvail(ctx))
-  local list = notes()
+  local list = box and notes() or once("notes", notes) -- somebody is typing: a row that is not finished says nothing yet
   local line, color = summary()
   local foot = math.max(52, 16 + select(2, ImGui.CalcTextSize(ctx, line, nil, nil, false, full - 190))) + math.min(4, #list) * ImGui.GetTextLineHeightWithSpacing(ctx)
   if ImGui.BeginChild(ctx, "scroll", 0, room - foot) then
@@ -1058,7 +1072,7 @@ local function body()
       ImGui.BeginDisabled(ctx, C.busy)
       rows(C.rows, 0)
       if add and add.id == 0 then add_panel(nil) into_view(add)
-      elseif ImGui.Button(ctx, "+ Add", -1, 30) then add, box = { id = 0, fresh = true }, nil end
+      elseif ImGui.Button(ctx, "+ Add", -1, 30) then add, box = { id = 0, fresh = true }, nil C.ask_names() end
       ImGui.EndDisabled(ctx)
       ImGui.EndChild(ctx)
     end
@@ -1110,7 +1124,6 @@ end
 local shown_rows, was_over, was_front -- the rows in the last picture, and if the mouse and the keyboard were in the window then
 function U.frame()
   if shown_rows ~= C.rows then shown_rows, box, add, naming, focus, go_on, moved, editing, typed = C.rows, nil end -- another project or preset: nothing goes on from the old rows
-  C.help(box ~= nil)
   ImGui.SetNextWindowSize(ctx, WIDTH, HEIGHT, ImGui.Cond_FirstUseEver)
   go_there()
   ImGui.SetNextWindowSizeConstraints(ctx, 480, 320, 4000, 4000)

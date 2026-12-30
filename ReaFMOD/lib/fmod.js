@@ -2,7 +2,7 @@
 //
 // REAPER sends a tree of nodes, see P.pack in plan.lua:
 //   {k: key, t: type, n: name, r: row, auto: made by us without a row,
-//    files: [{k, n: its name in REAPER, f: its path in Assets, look() finds it, new: written just now, length}],
+//    files: [{k, n: its name in REAPER, f: its path in Assets, look() finds it, length}],
 //    set: [{k: setting, v: value, l: label, auto, guess: known better after the render, names: words for the values 0, 1, …}],
 //    c: {p: parameter, min, max, whole, names} of a condition, on: the same for an instrument on a parameter sheet, see place(),
 //    needs: what the event needs from a parameter, see parameter(), free: nobody chose a folder for this parameter, in: [nodes]}
@@ -52,13 +52,16 @@
   var KINDS = { Event: ['Event'], parameter: ['ParameterPreset'], bus: ['MixerGroup', 'MixerPort', 'MixerMaster'], bank: ['Bank'], file: ['AudioFile'] };
   var FOLDERS = { Event: 'EventFolder', parameter: 'ParameterPresetFolder', bank: 'BankFolder' };
   function all(t) { return M[t].findInstances().filter(function (x) { return x.isValid && x.entity === t; }); }
-  function every(kind) { return KINDS[kind].reduce(function (list, t) { return list.concat(all(t)); }, []); }
+  // Events come out of their folders. To list them by their type, FMOD loads all of them first, which is seconds in a big project.
+  // One that is not loaded yet has a name and a path, but says that it is not valid
+  function events() { var out = []; (function go(f) { dests(f, 'items').forEach(function (x) { if (x.entity === 'EventFolder') go(x); else if (x.entity === 'Event') out.push(x); }); })(P.workspace.masterEventFolder); return out; }
+  function every(kind) { return kind === 'Event' ? events() : KINDS[kind].reduce(function (list, t) { return list.concat(all(t)); }, []); }
   var index = {}; // {kind: {name: [objects]}}, read once for every render, because a big project has thousands
   var common; // of all events in a render: the parameters it made, the ranges before it, the events, and the parameters whose other events are told
   function note(kind, o) { var n = kind === 'file' ? split(o.assetPath).name : o.name; if (index[kind]) (index[kind][n] = index[kind][n] || []).push(o); return o; }
   function called(kind, name) { // in any folder
     if (!index[kind]) { index[kind] = Object.create(null); every(kind).forEach(function (x) { note(kind, x); }); }
-    return (index[kind][name] || []).filter(function (x) { return x.isValid; });
+    return (index[kind][name] || []).filter(function (x) { return kind === 'Event' || x.isValid; });
   }
   function find(kind, name) { var s = split(name), full = s.path.concat(s.name).join('/'); return called(kind, s.name).filter(function (x) { return pathOf(x) === full; }); }
   // The parameter, bus or bank that a box says. When nothing is there any more, it is the one we found there before: somebody renamed or moved it.
@@ -87,7 +90,8 @@
       out.push([at, { n: name, folder: folder, now: now[o.id], l: o.entity === 'ParameterPreset' && labeled(o.parameter) ? o.parameter.enumerationLabels : undefined }]);
     }
     if (FOLDERS[kind]) all(FOLDERS[kind]).forEach(function (f) { add(folderPath(f), f, true); });
-    (KINDS[kind] ? every(kind) : e ? M[kind].findInstances({ searchContext: e }) : []).forEach(function (o) { if (o.isValid) add(KINDS[kind] ? pathOf(o) : nameOf(o), o); });
+    if (KINDS[kind]) every(kind).forEach(function (o) { add(pathOf(o), o); });
+    else if (e) M[kind].findInstances({ searchContext: e }).forEach(function (o) { if (o.isValid) add(nameOf(o), o); });
     return out.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).map(function (x) { return x[1]; });
   }
 
@@ -140,8 +144,8 @@
     if (n.t === 'LoopRegion') return lane(ctx, n, v.position, v.position + v.length).addRegion(v.position, v.length, n.n, P.regionLoopMode.Looping);
     if (n.t === 'TempoMarker') { o = P.create('TempoMarker'); o.markerTrack = lane(ctx, n, v.position, v.position); o.timeline = e.timeline; return o; }
     if (n.t === 'ActionSheet') { o = P.create('ActionSheet'); o.event = e; return e.masterTrack.addSound(o, 'MultiSound', 0, 1); }
-    if (n.t === 'SingleSound' && from.length) take(ctx, o = from[0], parent, e.timeline);
-    else if (parent.entity === 'GroupTrack') o = parent.addSound(e.timeline, n.t, 0, 1);
+    if (n.t === 'SingleSound' && from.length) take(ctx, o = from[0], parent, sheetOf(ctx, n));
+    else if (parent.entity === 'GroupTrack') o = parent.addSound(sheetOf(ctx, n), n.t, 0, 1);
     else { o = P.create(n.t); o.owner = parent; }
     if (n.n && !o.name) o.name = n.n;
     return o;
@@ -154,7 +158,7 @@
     return /^([a-z]:|[\/\\])/i.test(d) ? d : root + d;
   }
   function asset(rel) { return P.workspace.masterAssetFolder.getAsset(rel) || null; }
-  function importAsset(f) { // FMOD writes to the project when it reads a file again, so only when there is something new in it
+  function importAsset(f) { // FMOD writes to the project when it reads a file again, so only when there is something new in it. f.new: written just now
     var a = asset(f.f);
     if (a && (f.new || f.length && Math.abs(a.length - f.length) > .002)) a.refreshAudio();
     if (!a) a = P.importAudioFile(assetsDir().replace(/\\/g, '/').replace(/\/$/, '') + '/' + f.f);
@@ -201,13 +205,19 @@
       else if (cur.id !== a.id) ctx.byHand.push('Audio');
       return o;
     }
+    function byFile(l) { var by = {}; l.forEach(function (x) { if (x.audioFile && !by[x.audioFile.id]) by[x.audioFile.id] = x; }); return by; }
+    var inside = byFile(dests(box, 'sounds')), spare = byFile(from);
     list.forEach(function (f) {
       var had = !ctx.fresh && ctx.mem[f.k], s = had ? alive(had.id) : null;
       if (had && !s) { ctx.gone.push(f.a.assetPath); ctx.out[f.k] = had; return; } // removed from the playlist by hand
-      if (!s) s = dests(box, 'sounds').filter(function (x) { return x.audioFile && x.audioFile.id === f.a.id; })[0];
-      if (!s) { s = from.filter(function (x) { return x.audioFile.id === f.a.id; })[0]; if (s) take(ctx, s, box); }
+      if (!s) s = inside[f.a.id];
+      if (!s) { s = spare[f.a.id]; if (s) take(ctx, s, box); }
       if (!s) { s = P.create('SingleSound'); s.audioFile = f.a; s.owner = box; ctx.ours[s.id] = 1; }
-      else if (had && had.set.audioFile !== f.a.id && s.audioFile && s.audioFile.id === had.set.audioFile) s.audioFile = f.a; // same sound, new file name
+      else if (had && had.set.audioFile !== f.a.id && s.audioFile && s.audioFile.id === had.set.audioFile) { // same sound, new file name
+        if (inside[had.set.audioFile] && inside[had.set.audioFile].id === s.id) delete inside[had.set.audioFile]; // FMOD gives a new object each time, so only the ids can be compared
+        s.audioFile = f.a;
+      }
+      inside[f.a.id] = inside[f.a.id] || s;
       ctx.out[f.k] = { id: s.id, set: { audioFile: f.a.id }, made: ctx.ours[s.id] };
     });
     return o;
@@ -277,7 +287,7 @@
   function proxy(event, g) { return dests(event, 'parameters').filter(function (x) { return x.preset && x.preset.id === g.id; })[0] || null; }
   function others(g, event, but) { // the other events that have this parameter. but: {id: these do not count}
     var out = [];
-    M.ParameterProxy.findInstances().forEach(function (x) { var e = x.isValid && x.preset && x.preset.id === g.id && x.event, p = e && !(but && but[e.id]) && pathOf(e); if (p && !(event && e.id === event.id) && out.indexOf(p) < 0) out.push(p); });
+    dests(g, 'proxies').forEach(function (x) { var e = x.event, p = e && !(but && but[e.id]) && pathOf(e); if (p && !(event && e.id === event.id) && out.indexOf(p) < 0) out.push(p); });
     return out;
   }
   // The event gets the parameter, and the parameter gets what the event needs from it. n.needs: labels: names, lo and hi: numbers
@@ -356,6 +366,7 @@
   // the next sound starts, cross: how far this one goes on into the next one, fade: how far the one before goes on into this one.
   var FADES = [{ curve: 'fadeInCurve', side: 'fade', fn: 'setFadeInCurve' }, { curve: 'fadeOutCurve', side: 'cross', fn: 'setFadeOutCurve' }];
   function fadeOf(o, k) { var c = dests(o, k)[0]; return c ? Math.abs(c.endPoint.position - c.startPoint.position) : 0; }
+  function sheetOf(ctx, n) { return n.on ? proxy(ctx.event, ctx.params[n.on.p].g) : ctx.event.timeline; }
   // The track and the sheet of an instrument. parent: the node of its track or Action Sheet, into: the same in FMOD, from: it was
   // somewhere else, see adopt(). Returns true when it is there now, false when it was, and null when somebody put it on another sheet.
   function settle(ctx, n, r, o, mem, parent, into, from) {
@@ -373,8 +384,7 @@
     if (ctx.look) return isNew || now !== want;
     mem.set.sheet = want;
     if (want === 'actions') { if (!isNew) attach(ctx, o, into); return true; }
-    var sheet = n.on ? proxy(ctx.event, g) : ctx.event.timeline;
-    if (from) attach(ctx, o, into, sheet); else if (now !== want) o.parameter = sheet;
+    if (from) attach(ctx, o, into, sheetOf(ctx, n)); else if (now !== want) o.parameter = sheetOf(ctx, n);
     if (!n.on) FADES.forEach(function (f) { if (mem.set[f.curve]) { o[f.fn](0); delete mem.set[f.curve]; } });
     return isNew || now !== want;
   }
@@ -525,7 +535,10 @@
     return r;
   }
   function timed(n) { return /Marker$|Region$/.test(n.t) || n.t === 'GroupTrack' && (!n['in'] || n['in'].some(function (m) { return m.t !== 'volume' && !m.on; })); } // is it on the Timeline?
-  function there(mem, n) { var o = mem[n.k] && alive(mem[n.k].id); return o ? [o] : find('Event', n.n); } // the event of a node, if FMOD has it
+  function there(mem, n) { // the event of a node, if FMOD has it
+    var o = mem[n.k] && alive(mem[n.k].id);
+    return o ? [o] : find('Event', n.n).map(function (x) { return alive(x.id); }).filter(function (x) { return x; });
+  }
   function event(ctx, n) {
     var r = ctx.nodes[n.k] = { s: 'same' }, o = null, hits = there(ctx.mem, n), s = split(n.n), parts = n['in'] || [];
     r.path = hits[0] ? pathOf(hits[0]) : s.path.concat(s.name).join('/');
@@ -602,8 +615,9 @@
     });
     return within(ctx, n, r, o);
   }
+  function check(job) { if (job.project !== P.filePath) throw Error('FMOD has another project open now'); }
   function walk(job, look) {
-    if (job.project !== P.filePath) throw Error('FMOD has another project open now');
+    check(job);
     if (!job.more || !common) { index = {}; common = { made: {}, was: {}, events: {}, told: {} }; } // more: the next events of the same render
     var ours = {};
     for (var k in job.mem) if (job.mem[k].made) ours[job.mem[k].id] = 1;
@@ -636,6 +650,7 @@
       res.files = job.files;
       return res;
     },
+    read: function (job) { check(job); job.files.forEach(function (f) { try { importAsset(f); } catch (e) { } }); return 1; }, // new files, before the build. It says so when one does not work
     build: function (job) { // does it. mem, drop: what to remember and what to forget, made: {event: is it new?}
       var res = { mem: {}, drop: [], made: {}, byHand: {}, gone: {}, problems: [] };
       walk(job, false).forEach(function (ctx) {

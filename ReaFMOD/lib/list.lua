@@ -95,7 +95,6 @@ function L.list(row, q, env)
   local open_end = t == "" or t:find("%$%a*$") or t:find("[^%w]$") and not env.number -- "Step-" can go on with a wildcard, "Step" is still being typed
   local function use(w, before)
     if not open_end then return false end
-    if not env.markers and env.files and env.files[1] and env.files[1].w[w] == nil then return true end -- REAPER was not asked yet
     if #L.results(w, env) == 0 then return t:find("%$%a*$") ~= nil and not env.number end
     if env.number then for _, s in ipairs(L.results(before .. w, env)) do if not s:find("^%s*[-+]?[%d.,]+%s*$") then return false end end end
     for _, files in ipairs(env.single or {}) do if #L.results(w, { files = files }) > 1 then return false end end

@@ -1,21 +1,12 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.6.1
+-- @version 0.6.2
 -- @changelog
---   The list of folders is a tree, as in FMOD's browser: the arrow in front of a folder shows what is in it
---   Dock and Undock at the top right of the window
---   A parameter that is in FMOD already is used where it is, unless you choose a folder. The folder in front of its name shows where that is
---   Long files: ReaFMOD needs almost no memory for them, and shows which file it is at
---   The window looks at FMOD again when you come back to it, and says how many audio files are new or updated
---   Only files that a row uses go into FMOD's Assets, and a file is replaced only when the new one is complete
---   Something you made in FMOD is never deleted or filled with other sounds, also when a row changes from Multi to Single Instrument
---   An audio file you renamed or moved in FMOD is found again
---   Easier to read: colours, notes that are cut off, narrow windows, tracks you removed in FMOD
---   Fixed: Enter took another name or choice than the one you typed
---   Fixed: a row said 0 markers when only the last event had none
---   Fixed: sounds without an end on a parameter sheet that several events use were wrong until the next render
---   Fixed: in projects with more than 100 folders the list showed only the outer ones
---   Fixed: a line in a list could not be read with the mouse on it
+--   Faster in big projects. With 500 files and 2,000 events in FMOD, the first look at the project takes less than a second instead of ten, and rendering again takes 8 seconds instead of 31
+--   FMOD Studio's window goes on reacting during a big render, and ReaFMOD shows which file FMOD is reading
+--   The window stays quick with hundreds of events, and long lists open faster
+--   Moving a fader in REAPER does not ask FMOD any more
+--   Fixed: an old message could stay when you pressed Render again
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

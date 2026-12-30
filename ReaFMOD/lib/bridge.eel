@@ -37,24 +37,25 @@ function receive() local(n, i, ch) (
   n;
 );
 
-function tick() local(n, t, more, queued) (
+function tick() local(n, t, more, busy, queued) (
   beat += 1; put("beat", beat);
   GetExtState(#alive, #sec, "alive");
   strcmp(#alive, #last) == 0 ? idle += 1 : ( idle = 0; strcpy(#last, #alive); );
   c <= 0 ? (
     time_precise() > retry ? ( c = tcp_connect("127.0.0.1", 3663, 0); since = time_precise(); c <= 0 ? hangup(); );
   ) : (
-    t = time_precise(); more = 1;
+    t = time_precise(); more = 1; busy = 0;
     while (more) (
       GetExtState(#n, #sec, "queued"); queued = 0; match("%d", #n, queued);
       up && !waiting && sent < queued ? (
         sent += 1; sprintf(#k, "q%d", sent);
         GetExtState(#q, #sec, #k); DeleteExtState(#sec, #k, 0);
-        waiting = 1; tcp_send(c, #q) < 0 ? hangup();
+        waiting = busy = 1; tcp_send(c, #q) < 0 ? hangup();
       );
       n = c > 0 ? receive() : -1;
       n < 0 && up ? hangup();
-      more = c > 0 && time_precise() - t < 0.012 && (waiting || sent < queued);
+      n > 0 ? busy = 1;
+      more = c > 0 && time_precise() - t < 0.012 && busy && (waiting || sent < queued); // a short answer comes at once. For a long one REAPER does not stand still
     );
     c > 0 && !up && time_precise() - since > 1.5 ? hangup(); // FMOD is not there: a pending connection never reports it
   );
