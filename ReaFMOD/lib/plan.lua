@@ -541,7 +541,7 @@ function P.pack(nodes)
   for i, n in ipairs(nodes) do
     local c = { k = n.k, t = n.t, n = n.n, auto = n.auto, r = n.row and n.row.id, c = n.c, needs = n.needs, free = n.free or nil }
     if n.on then c.on = {} for k, v in pairs(n.on) do c.on[k] = v end c.on.row, c.on.r = nil, n.on.row and n.on.row.id end
-    if n.files then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, n = f.f, f = f.src.to or f.f, new = f.src.written or f.src.unread, length = f.src.w_info and f.src.length } end end
+    if n.files then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, n = f.f, f = f.src.to or f.f, length = f.src.w_info and f.src.length } end end
     if #n.set > 0 then c.set = {} for j, s in ipairs(n.set) do c.set[j] = { k = s.k, v = s.v, l = s.l, auto = s.auto, guess = s.pending, names = s.names } end end
     if #n["in"] > 0 then c["in"] = P.pack(n["in"]) end
     out[i] = c

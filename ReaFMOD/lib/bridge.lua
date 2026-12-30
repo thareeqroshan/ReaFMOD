@@ -74,48 +74,45 @@ function B.update()
   end
 end
 
--- Send JavaScript and wait for the result. Raises an error with FMOD's message if it fails.
-function B.eval(js, timeout)
+-- Sends pieces of JavaScript, each as soon as FMOD has answered the one before, and gives the last answer. Raises an error with FMOD's message if one fails.
+function B.eval(list, timeout)
   if B.state ~= "up" then error("FMOD Studio is not connected", 0) end
   local session = B.session
   B.frames = {}
-  queued = queued + 1
-  r.SetExtState(SEC, "q" .. queued, js, false)
+  for _, js in ipairs(list) do queued = queued + 1 r.SetExtState(SEC, "q" .. queued, js, false) end
   set("queued", queued)
   local t = r.time_precise()
   asked_at = t
-  while #B.frames == 0 do
+  while #B.frames < #list do
     if B.state ~= "up" or B.session ~= session then asked_at = nil error("FMOD Studio closed the connection", 0) end
-    if r.time_precise() - t > (timeout or 60) then asked_at = nil late = late + 1 error(B.silent, 0) end
+    if r.time_precise() - t > (timeout or 60) then asked_at = nil late = late + #list - #B.frames error(B.silent, 0) end
     coroutine.yield()
   end
   asked_at = nil
-  local f = table.remove(B.frames, 1)
-  if f[1] == "error" then
+  for _, f in ipairs(B.frames) do if f[1] == "error" then
     if f[2]:find("undo operation") then error("FMOD Studio is busy. Close any open window in FMOD and try again.", 0) end
     error((f[2]:gsub("^%a*Error: ", "")), 0)
-  end
-  return f[2]
+  end end
+  return B.frames[#list][2]
 end
 
 B.silent = "FMOD Studio is not answering. Is a window open in FMOD that needs an answer?"
 
 -- FMOD forgets our script when it opens or reloads a project, so every request first checks that it is still there.
-local function ask(js, timeout)
-  local s = B.eval(("typeof %s==='undefined'?'gone':%s"):format(B.name, js), timeout)
-  if s == "gone" then B.installed = nil return nil end
-  return s
-end
-
-local function upload(key, text)
-  local size, i, n = 12000, 1, 0
+-- text goes there first, in pieces, because FMOD cuts what is longer than 64 KB. js finds them in buf[key].
+local function ask(key, text, js, timeout)
+  local list, size, i = {}, 12000, 1
+  local function add(s) list[#list + 1] = ("typeof %s==='undefined'?'gone':%s.%s"):format(B.name, B.name, s) end
   while i <= #text do
     local e = math.min(i + size - 1, #text)
     while e < #text and (text:byte(e + 1) & 0xC0) == 0x80 do e = e - 1 end -- never cut inside a character
-    if not ask(("%s.put(%s,%d,%s)"):format(B.name, json.quote(key), n, json.quote(text:sub(i, e)))) then return false end
-    i, n = e + 1, n + 1
+    add(("put(%s,%d,%s)"):format(json.quote(key), #list, json.quote(text:sub(i, e))))
+    i = e + 1
   end
-  return true
+  add(js)
+  local s = B.eval(list, timeout)
+  if s == "gone" then B.installed = nil return nil end
+  return s
 end
 
 local source
@@ -128,19 +125,19 @@ local function install()
     B.version = ("%08x"):format(sum)
     source = source:gsub("__VERSION__", B.version, 1):gsub("globalThis%.__reafmod", "globalThis." .. B.name, 1)
   end
-  if B.eval(("typeof %s==='undefined'?'':String(%s.version)"):format(B.name, B.name)) ~= B.version then
-    B.eval("globalThis." .. B.name .. "={buf:{},put:function(k,i,s){(this.buf[k]=this.buf[k]||[])[i]=s;return 'ok'}};'ok'")
-    if not upload("source", source) or not ask(("(0,eval)(%s.buf.source.join(''))"):format(B.name)) then return end
+  if B.eval { ("typeof %s==='undefined'?'':String(%s.version)"):format(B.name, B.name) } ~= B.version then
+    B.eval { "globalThis." .. B.name .. "={buf:{},put:function(k,i,s){(this.buf[k]=this.buf[k]||[])[i]=s;return 'ok'},run:function(){return (0,eval)(this.buf.source.join(''))}};'ok'" }
+    if not ask("source", source, "run()") then return end
   end
   B.installed = true
 end
 
--- Call one of the functions in fmod.js with a table, get a table back.
+-- Call one of the functions in fmod.js with a table, or with its JSON, and get a table back.
 function B.call(name, args, timeout)
-  local job = json.encode(args or {})
+  local job = type(args) == "string" and args or json.encode(args or {})
   for _ = 1, 5 do
     if not B.installed then install() end
-    local s = B.installed and upload("job", job) and ask(("%s.call(%s,'job')"):format(B.name, json.quote(name)), timeout)
+    local s = B.installed and ask("job", job, ("call(%s,'job')"):format(json.quote(name)), timeout)
     if s then return json.decode(s) end
   end
   error("FMOD Studio is still opening the project", 0)

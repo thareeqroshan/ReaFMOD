@@ -19,7 +19,7 @@ class App:
         import math,array,wave
         for fn,f in (('s.wav',400),('t.wav',700)):
             w=wave.open(str(WORK/fn),'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes(array.array('h',[int(12000*math.cos(2*math.pi*f*i/48000)) for i in range(12000)]).tobytes()); w.close()
-        (LAB/'reaper/drive.cfg').write_text('%s\n%s\n%s\n'%(str(WORK).replace('\\','/'),str(LAB.parent/'ReaFMOD/lib').replace('\\','/'),'window' if window else ''))
+        (LAB/'reaper/drive.cfg').write_text('%s\n%s\n%s\n'%(str(WORK).replace('\\','/'),str(os.environ.get('LIB') or LAB.parent/'ReaFMOD/lib').replace('\\','/'),'window' if window else ''))
         if studio: from reaperlab import StudioWindow; s.fmod=StudioWindow(version,s.proj,*studio)
         else: s.fmod,_=launch(version,s.proj,60)
         s.c=Client(timeout=30); s.c.until(b'\0')

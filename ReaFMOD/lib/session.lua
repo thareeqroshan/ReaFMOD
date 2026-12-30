@@ -47,8 +47,10 @@ local function targets(folder)
 end
 
 -- Text that changes when anything that decides the files changes. Reading it does not touch the project.
-function S.fingerprint()
-  return table.concat({ str("RENDER_TARGETS"), str("RENDER_PATTERN"), num("RENDER_SETTINGS"), num("RENDER_BOUNDSFLAG"), num("RENDER_NORMALIZE"), r.GetProjectStateChangeCount(0) }, "|")
+-- files: its second value, when they cannot have changed since then. With many files REAPER needs a moment to list them
+function S.fingerprint(files)
+  files = files or str("RENDER_TARGETS")
+  return table.concat({ files, str("RENDER_PATTERN"), num("RENDER_SETTINGS"), num("RENDER_BOUNDSFLAG"), num("RENDER_NORMALIZE"), r.GetProjectStateChangeCount(0) }, "|"), files
 end
 
 -- "1-02.500" as REAPER writes $start in a file name, in seconds
@@ -106,14 +108,19 @@ function S.read(texts)
     str("RENDER_FILE", base)
     str("RENDER_PATTERN", own)
     lists.file = targets(base)
-    local function resolve(text) -- "=" marks the ends, so spaces and empty names survive
-      str("RENDER_PATTERN", "=" .. text .. "=/@@/" .. own)
-      local list = targets(base)
-      for i, x in ipairs(list) do list[i] = (x:match("^=(.*)=/@@/") or ""):gsub("//+", "/") end
-      return list
+    -- All of them in one question, because REAPER needs a moment for each. "=" marks the ends, so spaces and empty names survive.
+    -- REAPER cuts a path after 2,000 characters. Then something is missing, and the list goes in two halves
+    local function resolve(all)
+      str("RENDER_PATTERN", "=" .. table.concat(all, "=/@@/=") .. "=/@@/" .. own)
+      local found, half = {}, #all // 2
+      for i, x in ipairs(targets(base)) do
+        found[i] = {}
+        for v in x:gmatch("=(.-)=/@@/") do table.insert(found[i], (v:gsub("//+", "/"))) end
+        if #found[i] < #all and half > 0 then resolve { table.unpack(all, 1, half) } resolve { table.unpack(all, half + 1) } return end
+      end
+      for k, text in ipairs(all) do lists[text] = {} for i, x in ipairs(found) do lists[text][i] = x[k] end end
     end
-    for _, k in ipairs { "$start", "$length", "$tracknumber", "$regionnumber" } do lists[k] = resolve(k) end
-    for _, text in ipairs(texts or {}) do lists[text] = lists[text] or resolve(text) end
+    resolve { "$start", "$length", "$tracknumber", "$regionnumber", table.unpack(texts or {}) }
   end)
   str("RENDER_PATTERN", pattern)
   str("RENDER_FILE", folder)

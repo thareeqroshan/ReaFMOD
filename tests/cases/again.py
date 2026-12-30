@@ -1,0 +1,37 @@
+"""An FMOD project that was just opened again, so its events are not loaded yet. And when FMOD is asked, and when not. argv: version"""
+import sys; from applab import *; V=sys.argv[1]; a=App(V,'Again')
+INSIDE='var R=globalThis[Object.keys(globalThis).filter(function(k){return k.indexOf("__reafmod")===0})[0]];'
+def asked(): # what FMOD was asked since the last time
+    return a.js(INSIDE+'if(!R.real){R.real=R.call;R.log=[];R.call=function(n,k){R.log.push(n);return R.real(n,k)}}var o=R.log;R.log=[];return o.filter(function(n){return n!=="hello"})')
+STATES='local o={} for i,n in ipairs(C.nodes) do local s=C.state(n) o[i]={n.n,s or "-"} end return o'
+try:
+    a.lua('track("grass",{1,3}) track("stone",{1,3}) region("walk",1,1.5,1) region("run",3,3.5,2) matrix() settings("$track_$region",8,3) C.load() ready()',120)
+    ROWS='C.rows={Event("Player/Steps/$region",Timeline(Track("$track",Multi("",C.row("condition","Surface = $track")))),C.row("output","Steps"))} '
+    r=a.lua(ROWS+'settle() local r=render() return {r.new,r.problems}'); check('two events',r[0],2)
+    a.js('var e=P.create("Event");e.name="Other";e.folder=P.workspace.masterEventFolder;e.addGameParameter(M.ParameterPreset.findInstances()[0].parameter);P.save();return 1')
+    print('-- FMOD starts again with the same project'); tree=a.tree(); a.c.close(); a.fmod.kill(); a.fmod.wait(); a.lua('wait(function() return not C.fmod end,20)',30)
+    a.fmod,_=launch(V,a.proj,60); a.c=Client(timeout=30); a.c.until(b'\0')
+    check('FMOD has not loaded them',a.js('var o=[];(function go(f){f.items.forEach(function(x){if(/Folder$/.test(x.entity))go(x);else o.push(x.isValid)})})(P.workspace.masterEventFolder);return o'),[False]*3) if V!='2.03.13' else None
+    a.lua('wait(function() return C.fmod and C.look and not C.busy end,30)',40); check('what ReaFMOD made is the same',a.lua(STATES),[['Player/Steps/run','same'],['Player/Steps/walk','same']] if a.lua(STATES)[0][0].endswith('run') else [['Player/Steps/walk','same'],['Player/Steps/run','same']])
+    a.lua('local x repeat x=C.choices("Event") coroutine.yield() until x NAMES={} for i,y in ipairs(x) do NAMES[i]=y.n end'); check('the list has all of them',a.lua('return NAMES'),['Player/','Player/Steps/','Player/Steps/run','Player/Steps/walk','Other'])
+    print('-- another REAPER project, that knows nothing about them'); a.lua('reaper.SetProjExtState(0,"ReaFMOD","links","") settle()'); check('found by their names',sorted(set(s for _,s in a.lua(STATES))),['same'])
+    r=a.lua('local r=render() return {r.new,r.problems}'); check('nothing is made twice',[r[0],a.tree()],[0,tree])
+    a.lua('track("wood",{1,3}) matrix() settle()'); check('a new label: names the event that uses it too',a.lua('for _,n in ipairs(C.nodes[1]["in"]) do local _,x=C.state(n) if n.t=="parameter" then return {x.add,x.used} end end'),[['wood'],['Other']])
+    r=a.lua('local r=render() return {r.new,r.updated,r.problems}'); check('updated',r[:2],[0,2])
+    print('-- when FMOD is asked'); a.lua('settle()'); asked()
+    a.lua('for i=1,3 do reaper.SetMediaTrackInfo_Value(reaper.GetTrack(0,0),"D_VOL",1-i/10) reaper.Undo_OnStateChange("volume") local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>.8 end) end'); check('not for a fader',asked(),[]); check('but its sound can be different',a.lua(STATES)[0][1],'up')
+    a.lua('reaper.SetMediaTrackInfo_Value(reaper.GetTrack(0,0),"D_VOL",1) reaper.GetSetMediaTrackInfo_String(reaper.GetTrack(0,0),"P_NAME","moss",true) reaper.Undo_OnStateChange("name") local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>1.5 and not C.busy end)'); check('for a new name',asked()[:1],['look'])
+    a.lua('local t=reaper.time_precise() C.choices("bus") wait(function() C.choices("bus") return reaper.time_precise()-t>2.5 end)'); check('once for the names of a list',asked(),['choices'])
+    a.lua('for i=1,5 do C.ask_names() C.choices("bus") C.choices("bank") end local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>1 end)'); check('once more when it opens again',sorted(asked()),['choices','choices'])
+    a.lua('LINKS=select(2,reaper.GetProjExtState(0,"ReaFMOD","links")) reaper.SetProjExtState(0,"ReaFMOD","links","") reaper.Undo_OnStateChange("links") local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>1.5 and not C.busy end)'); check('when Undo brings back other links',asked()[:1],['look'])
+    a.lua('reaper.SetProjExtState(0,"ReaFMOD","links",LINKS) settle()')
+    print('-- Render, while FMOD answers something else'); WAITING='wait(function() return C.run(function() local t=reaper.time_precise() while reaper.time_precise()-t<1 do coroutine.yield() end end,true) end) '
+    r=a.lua(WAITING+'C.status={bad=true,text="Fix the red row to render"} local res local ok=C.render(function(x) res=x end) local now=C.status and C.status.text or "" wait(function() return res end,60) return {ok,now,C.status.text}',90); check('the old message is gone at once, and it renders',r[:2],[True,'']); check('then it says what it did','Fix' in r[2],False)
+    print('-- a track gets another name, and a new track gets the old one'); a.lua('C.rows={Event("Swap",Timeline(Track("One",Multi("",C.row("condition","Wet = 1")))))} C.changed() settle()')
+    SOUNDS='return E("Swap")[0].groupTracks[0].modules[0].sounds.map(function(s){return s.audioFile.assetPath.split("/").pop()}).sort()'
+    a.lua('render()',90); was=a.js(SOUNDS); a.lua('reaper.GetSetMediaTrackInfo_String(reaper.GetTrack(0,0),"P_NAME","fern",true) track("moss",{1,3}) matrix() settle() render()',120); now=a.js(SOUNDS); print(was,now); check('every file is in there once',[len(now),len(set(now)),set(was)<set(now)],[len(was)+2,len(was)+2,True]); a.lua('settle()'); check('nothing has changed',a.lua('return C.expect()'),'No changes')
+    print('-- very long names'); r=a.lua('local all={"$region"} for i=1,16 do all[i+1]=i.." $region %s" end local s=require("session").read(all) local good=0 for _,f in ipairs(s.files) do local n=f.w["$region"] for i=1,16 do if n~="" and f.w[all[i+1]]==i.." "..n.." %s" then good=good+1 end end end return {#s.files,good}'%('x'*180,'x'*180)); check('all of them are there',r[1],r[0]*16)
+    print('-- ReaFMOD is closed during a render'); a.lua('for i=3,12 do region("late"..i,1,1.5,i) end matrix() C.rows[1].v="Late/$region" settle()')
+    a.lua('C.render() wait(function() return (C.progress or ""):find("^Event 6") end,60) C.stop()',90); check('it remembers what it made',a.lua('local ok,s=reaper.GetProjExtState(0,"ReaFMOD","links") local n=0 for _ in s:gmatch("Late/[lrw]%w+\\34:") do n=n+1 end return n'),5)
+finally: a.close()
+done()

@@ -16,6 +16,7 @@ local function unicode(s)
 end
 
 function J.quote(s)
+  if not s:find('[%c"\\\127-\255]') then return '"' .. s .. '"' end
   s = s:gsub('[%c"\\\127]', function(c) return esc[c] or ("\\u%04x"):format(c:byte()) end)
   if s:find("[\128-\255]") then s = unicode(s) end
   return '"' .. s .. '"'
