@@ -19,6 +19,7 @@ local K = { -- colours, close to FMOD Studio's own
 }
 local COLOR = { SingleSound = 0x3F8CF0FF, MultiSound = 0x37E3B4FF, SoundScatterer = 0x55E42FFF, ProgrammerSound = 0xEE3CB8FF }
 
+local WIDTH, HEIGHT = 760, 700 -- of a new window
 local add, open, focus, dirty_at = nil, {}, nil, nil
 local box -- the box somebody types in, with its list: { id, folder = it is the folder in front of the name, own = a folder was typed in the name, q = what is typed, nil before the first key, open = the folders somebody opened or closed, was = the text of the row before that, at = the line that Enter takes, top, bottom }
 local go_on, moved -- the name where the text goes on after a choice, and the one with a folder in it that went to the front
@@ -810,6 +811,30 @@ end
 
 -- ---------- the window ----------
 
+-- In REAPER's docker or not. ReaImGui remembers it for the next time
+local into, place -- the docker to go into, 0 for none, and where the window was before that: { x, y, width, height }
+local function dock_button()
+  if ImGui.IsWindowDocked(ctx) then
+    if small("Undock", "Make it a window of its own", K.dim, 56) then
+      r.SetExtState("ReaFMOD", "docker", tostring(ImGui.GetWindowDockID(ctx)), true)
+      into = 0
+    end
+  elseif small("Dock", "Put it into REAPER's docker", K.dim, 56) then
+    local x, y = ImGui.GetWindowPos(ctx)
+    into, place = math.tointeger(tonumber(r.GetExtState("ReaFMOD", "docker"))) or -1, { x, y, ImGui.GetWindowSize(ctx) }
+  end
+end
+local function go_there() -- before the window is drawn again
+  if not into then return end
+  ImGui.SetNextWindowDockID(ctx, into)
+  if into == 0 and place then ImGui.SetNextWindowPos(ctx, place[1], place[2]) ImGui.SetNextWindowSize(ctx, place[3], place[4])
+  elseif into == 0 then -- it was in the docker from the start
+    local x, y = ImGui.Viewport_GetCenter(ImGui.GetMainViewport(ctx))
+    ImGui.SetNextWindowPos(ctx, x, y, nil, .5, .5) ImGui.SetNextWindowSize(ctx, WIDTH, HEIGHT)
+  end
+  into = nil
+end
+
 -- The first line: is FMOD Studio there, with which project, and if not, what to do
 local function connection()
   local ok, s, more = C.link()
@@ -824,8 +849,9 @@ local function connection()
   local top = ImGui.GetCursorPosY(ctx)
   if ok then ImGui.DrawList_AddCircleFilled(d, x + 15, y + h / 2 + 1, 4.5, K.green) else ImGui.DrawList_AddCircle(d, x + 15, y + h / 2 + 1, 4, more and K.yellow or K.edge, 0, 1.8) end
   ImGui.Dummy(ctx, 10, h) ImGui.SameLine(ctx, 0, 6)
-  fit(s, full - 170, ok and K.text or more and K.yellow or K.dim)
+  fit(s, full - 226, ok and K.text or more and K.yellow or K.dim)
   if ok then ImGui.SameLine(ctx, 0, 8) text(more, K.edge) end
+  ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, full - 104, top - 4) dock_button()
   ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, full - 44, top - 4)
   if small("Help", "Tutorials and answers", K.dim, 44) then open_page(TUTORIALS) end
   if lines > 0 then
@@ -1023,7 +1049,8 @@ end
 
 function U.frame()
   C.help(box ~= nil)
-  ImGui.SetNextWindowSize(ctx, 760, 700, ImGui.Cond_FirstUseEver)
+  ImGui.SetNextWindowSize(ctx, WIDTH, HEIGHT, ImGui.Cond_FirstUseEver)
+  go_there()
   ImGui.SetNextWindowSizeConstraints(ctx, 480, 320, 4000, 4000)
   local colors = { { ImGui.Col_WindowBg, K.window }, { ImGui.Col_TitleBg, K.bar }, { ImGui.Col_TitleBgActive, K.bar }, { ImGui.Col_FrameBg, K.field }, { ImGui.Col_FrameBgHovered, 0x303030FF }, { ImGui.Col_FrameBgActive, 0x303030FF }, { ImGui.Col_Button, K.button }, { ImGui.Col_ButtonHovered, 0x3A3A3AFF }, { ImGui.Col_ButtonActive, 0x555555FF }, { ImGui.Col_Border, K.black }, { ImGui.Col_Text, K.text }, { ImGui.Col_HeaderHovered, 0x3A3A3AFF }, { ImGui.Col_HeaderActive, 0x555555FF }, { ImGui.Col_ScrollbarBg, 0 }, { ImGui.Col_TextSelectedBg, 0x3F6FA8FF } }
   for _, c in ipairs(colors) do ImGui.PushStyleColor(ctx, c[1], c[2]) end

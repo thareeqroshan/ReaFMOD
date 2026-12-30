@@ -3,6 +3,7 @@
 -- @version 0.6.1
 -- @changelog
 --   The list of folders is a tree, as in FMOD's browser: the arrow in front of a folder shows what is in it
+--   Dock and Undock at the top right of the window
 --   Fixed: in projects with more than 100 folders the list showed only the outer ones
 --   Fixed: a line in a list could not be read with the mouse on it
 -- @links

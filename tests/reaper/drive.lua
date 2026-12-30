@@ -23,6 +23,7 @@ local function open_window()
   local near = 0 -- NEAR = 2: draw the second row as if the mouse is on it
   -- DOCK = -1: the window sits in REAPER's docker. SIZES counts the sizes it had there, because a docker starts very small
   function I.Begin(ctx, ...) seen, boxes, near = {}, 0, 0 if not used then sticky = nil end used = false
+    if FREE then local v, o = real.Begin(ctx, ...) if v then DOCKED, SIZE = real.IsWindowDocked(ctx), { real.GetWindowSize(ctx) } end return v, o end -- the window goes where its buttons send it
     if DOCK then real.SetNextWindowDockID(ctx, DOCK) local v, o = real.Begin(ctx, ...) if v then DOCKED = real.IsWindowDocked(ctx) local w, h = real.GetWindowSize(ctx) SIZES = SIZES or {} SIZES[("%dx%d"):format(w, h)] = true end return v, o end
     real.SetNextWindowPos(ctx, AT or 3000, 60) real.SetNextWindowSize(ctx, WIDTH or 780, HEIGHT or 760) return real.Begin(ctx, ...) end
   function I.IsWindowHovered(...) return NEAR ~= nil or real.IsWindowHovered(...) end
