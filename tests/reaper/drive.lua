@@ -23,6 +23,7 @@ local function open_window()
   local near = 0 -- NEAR = 2: draw the second row as if the mouse is on it
   -- DOCK = -1: the window sits in REAPER's docker. SIZES counts the sizes it had there, because a docker starts very small
   function I.Begin(ctx, ...) seen, boxes, near = {}, 0, 0 if not used then sticky = nil end used = false
+    if FREE then local v, o = real.Begin(ctx, ...) if v then DOCKED, SIZE = real.IsWindowDocked(ctx), { real.GetWindowSize(ctx) } end return v, o end -- the window goes where its buttons send it
     if DOCK then real.SetNextWindowDockID(ctx, DOCK) local v, o = real.Begin(ctx, ...) if v then DOCKED = real.IsWindowDocked(ctx) local w, h = real.GetWindowSize(ctx) SIZES = SIZES or {} SIZES[("%dx%d"):format(w, h)] = true end return v, o end
     real.SetNextWindowPos(ctx, AT or 3000, 60) real.SetNextWindowSize(ctx, WIDTH or 780, HEIGHT or 760) return real.Begin(ctx, ...) end
   function I.IsWindowHovered(...) return NEAR ~= nil or real.IsWindowHovered(...) end
@@ -30,6 +31,7 @@ local function open_window()
   -- KEYS: real key presses, so the boxes take the cursor. Otherwise not: a box with the cursor in it keeps its own copy of the text, so fill() could not change it
   function I.SetKeyboardFocusHere(...) if KEYS then real.SetKeyboardFocusHere(...) end end
   function I.Button(ctx, label, ...) local b = real.Button(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
+  function I.InvisibleButton(ctx, label, ...) local b = real.InvisibleButton(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.Selectable(ctx, label, ...) local b = real.Selectable(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.InputTextWithHint(ctx, id, hint, v, ...)
     if id == "##name" then local a, b = real.InputTextWithHint(ctx, id, hint, v, ...) if typed and typed[1] == "name" then b, typed = typed[2], nil return true, b end return a, b end

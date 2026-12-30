@@ -44,7 +44,7 @@ The **Event** row shows the folder in front of the name. Click it and choose a f
 It is in another folder. Click into the box of the **Event** row, type the name, and choose it from the list.
 
 **A parameter is in FMOD twice**
-They are in different folders, and the row shows which one it uses. Click the folder in front of the name and choose the other one.
+They are in different folders. A folder in grey means that you did not choose one: then the parameter in the folder of the event counts first. Click the folder in front of the name to choose the other one.
 
 **Two events have this name**
 They are in the same folder in FMOD, so ReaFMOD cannot tell them apart. Rename one of them in FMOD Studio.
@@ -76,6 +76,9 @@ A crossfade goes from one sound to the next, so it needs a parameter with a rang
 **It is also used by …**
 Other events use the same parameter. They get the new labels too. That changes nothing for them: labels that were there keep their place.
 
+**A row says removed**
+You deleted this track, instrument or marker in FMOD Studio, so ReaFMOD does not make it again. To get it back, use Undo in FMOD Studio, or delete the whole event there and render again.
+
 **No change, but I changed something in FMOD**
 That is fine. ReaFMOD keeps what you changed there.
 
@@ -104,8 +107,17 @@ The file `ReaFMOD presets.json` in REAPER's resource folder is damaged. ReaFMOD 
 **Another project is in front in REAPER now**
 You went to another project tab before the render started. Nothing was changed. Go back to the tab you want to render, and press **Render to FMOD** again.
 
+**Another project is open in FMOD Studio now**
+Somebody opened another project in FMOD Studio while REAPER was rendering. Nothing was changed. Open the right one, and press **Render to FMOD** again.
+
 **… cannot be replaced. It is read-only (not checked out?) or FMOD is playing it**
 Check the file out in Perforce, or press stop in FMOD Studio. Nothing was changed.
+
+**Could not write …**
+The end of the message says why, for example that the disk is full. Nothing was changed: ReaFMOD replaces a file only when the new one is complete.
+
+**Not everything worked**
+The red sentences above it say what is missing. Everything else is in FMOD. Fix the problem and render again.
 
 **REAPER did not render … of … files**
 Often an empty region, or a render that was stopped. Nothing was changed in FMOD.

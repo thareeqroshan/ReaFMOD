@@ -96,7 +96,7 @@ end
 
 -- texts: every box that contains a wildcard. Each file gets w[text] = what REAPER makes of it.
 function S.read(texts)
-  local settings, bounds, pattern, folder = math.floor(num("RENDER_SETTINGS")), math.floor(num("RENDER_BOUNDSFLAG")), str("RENDER_PATTERN"), str("RENDER_FILE")
+  local settings, pattern, folder = math.floor(num("RENDER_SETTINGS")), str("RENDER_PATTERN"), str("RENDER_FILE")
   local base = S.staging() .. "/x"
   local s = { pattern = pattern, source = S.sources[settings & 0xEB] or "Custom", files = {}, markers = S.markers(), tempos = S.tempos(), trims_start = math.floor(num("RENDER_NORMALIZE")) & 16384 ~= 0 }
   local own = pattern ~= "" and pattern or "$project"
@@ -112,7 +112,7 @@ function S.read(texts)
       for i, x in ipairs(list) do list[i] = (x:match("^=(.*)=/@@/") or ""):gsub("//+", "/") end
       return list
     end
-    for _, k in ipairs { "$start", "$length", "$tracknumber", "$regionnumber", "$track" } do lists[k] = resolve(k) end
+    for _, k in ipairs { "$start", "$length", "$tracknumber", "$regionnumber" } do lists[k] = resolve(k) end
     for _, text in ipairs(texts or {}) do lists[text] = lists[text] or resolve(text) end
   end)
   str("RENDER_PATTERN", pattern)

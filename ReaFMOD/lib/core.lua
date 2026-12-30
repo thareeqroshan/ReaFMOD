@@ -7,7 +7,8 @@ local bridge, session, plan, wav, words = require "bridge", require "session", r
 local C = { rows = {}, nodes = {}, problems = {}, session = nil, fmod = nil, look = nil, status = nil, busy = false, at = {} }
 
 local SEC = "ReaFMOD"
-local thread, fingerprint, last_read, changed_at, looked, look_again = nil, nil, 0, 0, false, 0
+local thread, fingerprint, last_read, changed_at = nil, nil, 0, 0
+local looked, look_again, looked_at, look_took = false, 0, 0, 0 -- did FMOD say what is there, when to ask again when it did not work, when it did, and how long that took
 
 -- ---------- setup, saved in the REAPER project ----------
 
@@ -33,9 +34,9 @@ end
 -- id: a number that no other row has, in any project. A preset keeps them, so what ReaFMOD made with it earlier is found again
 function C.row(t, v, rows) return { id = tostring(tonumber(r.genGuid(""):match("%x+"), 16)), t = t, v = v or "", rows = rows or {} } end
 
-local function clean(rows, change) -- only what belongs in a file
+local function clean(rows) -- only what belongs in a file
   local out = {}
-  for i, row in ipairs(rows) do out[i] = { id = row.id, t = row.t, v = change and change(row) or row.v, rows = #row.rows > 0 and clean(row.rows, change) or nil } end
+  for i, row in ipairs(rows) do out[i] = { id = row.id, t = row.t, v = row.v, rows = #row.rows > 0 and clean(row.rows) or nil } end
   return #out > 0 and out or json.empty_array
 end
 local function read(rows)
@@ -73,6 +74,7 @@ function C.load()
   C.stored, C.default = stored("rows"), default_name()
   C.preset, C.base = s and s.preset, s and s.base
   C.rows = s and read(s.rows) or C.default_rows()
+  C.status, C.result = nil, nil
   C.changed()
 end
 
@@ -91,6 +93,30 @@ end
 
 local function read_file(path) local f = io.open(path, "rb") if not f then return nil end local s = f:read("a") f:close() return s end
 
+-- A file changes completely or not at all, also when the disk is full: the new content goes next to it, and when it is all there, it takes its place.
+-- write_new returns nothing and the reason when it did not work. What comes after the path is for a for loop that gives the content piece by piece
+local function write_new(path, ...)
+  local f, why = io.open(path .. ".new", "wb")
+  if not f then return nil, why end
+  local ok = true
+  for s in ... do ok, why = f:write(s) if not ok then break end end
+  local closed, reason = f:close()
+  if ok and closed then return true end
+  os.remove(path .. ".new")
+  return nil, why or reason
+end
+local function use_new(path)
+  local there = io.open(path, "rb")
+  if there then
+    there:close() os.remove(path .. ".old")
+    local ok, why = os.rename(path, path .. ".old")
+    if not ok then return nil, why end
+  end
+  local ok, why = os.rename(path .. ".new", path)
+  if ok then os.remove(path .. ".old") elseif there then os.rename(path .. ".old", path) end
+  return ok, why
+end
+
 -- They are in a file for all projects: { [name] = { rows, render } }. A project keeps its own version of those that are different in it, so nobody loses
 -- anything by choosing another one. "" are the rows without a preset.
 local FILE = r.GetResourcePath() .. "/ReaFMOD presets.json"
@@ -100,19 +126,14 @@ local function read_presets()
   return all, load_json("presets") or {}
 end
 local function write_presets(all, own)
-  local f, why = io.open(FILE, "wb")
-  if not f then error("Your presets cannot be saved: " .. why, 0) end
-  f:write(json.encode(all)) f:close()
+  local text = json.encode(all)
+  local ok, why = write_new(FILE, function() local s = text text = nil return s end)
+  if ok then ok, why = use_new(FILE) end
+  if not ok then error("Your presets cannot be saved: " .. why, 0) end
   store("presets", json.encode(own))
 end
 
--- The open rows as they would be in a preset. A parameter in the folder of its event goes there in the next project too, so it needs no folder of its own.
-local function version()
-  return { render = session.settings(), rows = clean(C.rows, function(row)
-    local folder, text = words.split(row)
-    return words.rows[row.t].names == "parameter" and folder == C.home(row) and text
-  end) }
-end
+local function version() return { render = session.settings(), rows = clean(C.rows) } end -- the open rows as they would be in a preset
 function C.differs() return not C.preset or json.encode(version()) ~= C.base end -- from the preset as it was saved
 
 function C.presets()
@@ -128,7 +149,7 @@ end
 function C.choose(name, saved)
   if C.unsaved then C.save() end
   local all, own = read_presets()
-  if C.stored ~= "" and (C.differs() or not all[C.preset]) then own[C.preset or ""] = { rows = clean(C.rows), render = session.settings() } end
+  if C.stored ~= "" and (C.differs() or not all[C.preset]) then own[C.preset or ""] = version() end
   local mine = not saved and own[name or ""]
   local p = mine or all[name]
   if name and not p then return end
@@ -258,7 +279,7 @@ function C.state(n)
 end
 
 -- The names a row gives, each with its state: { { n = name, s = new, same or gone, on = tracks that have these sounds already } }.
--- Labels and values of a parameter count as names.
+-- Labels and values of a parameter count as names. folder: where its parameter is in FMOD
 function C.gives(row)
   if given[row.id] then return given[row.id] end
   local out, by = {}, {}
@@ -268,10 +289,12 @@ function C.gives(row)
     if by[id] then if s == "new" then by[id].s = s end return end
     by[id] = { n = name, s = s, on = on and #on > 0 and table.concat(on, ", ") or nil } out[#out + 1] = by[id]
   end
+  local function where(x) if x and x.path then out.folder = out.folder or words.dir(x.path) end end
   local function label(root, parameter, name) -- is this label or this parameter new?
     for _, p in ipairs(root["in"]) do if p.t == "parameter" and p.n == parameter then
       local s, x = C.state(p)
       if not s then return nil end
+      where(x)
       if x.made then return "new" end
       for _, l in ipairs(x.add or {}) do if l == name then return "new" end end
     end end
@@ -280,6 +303,7 @@ function C.gives(row)
   each_node(C.nodes, function(n, root, into)
     local s, x = C.state(n)
     if n.row == row or n.also and n.also[row] then
+      if n.t == "parameter" or n.t == "volume" then where(x) end
       if n.t == "parameter" then add(n.n, s and (x.made and "new" or "same"))
       elseif n.c then add(n.c.min == n.c.max and n.c.min or n.c.min .. " to " .. n.c.max, label(root, n.c.p, n.c.min)) elseif n.files or n.t == "ProgrammerSound" then add(n.n ~= "" and n.n or into.n or "Action Sheet", s, x and x.on, n.k)
       else add(n.n, s, x and x.on) end
@@ -308,16 +332,18 @@ function C.scale(event, name)
   end end
 end
 
--- Where an instrument is on its parameter sheet: from, to, and how far the crossfades go at both ends. The same as place() in fmod.js.
+-- Where an instrument is on its parameter sheet: from, to, and how far the crossfades go at both ends. FMOD says it, see place() in fmod.js, and
+-- without FMOD it is the same as far as that is known.
 -- labels, first, last: what C.scale() says about the parameter
 function C.spot(n, labels, first, last)
-  local on = n.on
+  local on, _, x = n.on, C.state(n)
+  if x and x.span then return x.span[1], x.span[2], on.fade or 0, on.cross or 0 end
   if not on.min then return first or 0, labels and #labels or last, 0, 0 end
   local a, b = tonumber((on.min:gsub(",", "."))), tonumber((on.max:gsub(",", ".")))
   for i, l in ipairs(labels or {}) do if l == (on.whole or on.min) then a, b = i - 1, i - 1 break end if l == on.min then a = i - 1 end if l == on.max then b = i - 1 end end
   if not a or not b then return 0, 0, 0, 0 end
-  if labels then return a, b + 1, 0, 0 end
   a, b = math.min(a, b), math.max(a, b)
+  if labels then return a, b + 1, 0, 0 end
   local to = on.range and b or on.next or last
   if to <= a then to = a + 1 end
   return a, to + (on.cross or 0), on.fade or 0, on.cross or 0
@@ -338,6 +364,9 @@ function C.event_of(row)
 end
 -- The folder of its event, where a parameter goes that has no folder of its own
 function C.home(row) return words.rows[row.t].names == "parameter" and words.home(top(row)) or "" end
+
+-- Somebody comes back to the window, maybe from FMOD Studio. In a big project FMOD needs a while for the answer, so it is not asked too often
+function C.again() if looked and r.time_precise() - looked_at > math.max(2, 10 * look_took) then looked = false end end
 
 function C.update()
   bridge.update()
@@ -377,7 +406,7 @@ function C.update()
     C.run(function()
       local ok, moved = pcall(look)
       if not ok then C.look, looked, C.trouble = nil, false, moved return end
-      look_again = 0
+      look_again, looked_at, look_took = 0, r.time_precise(), r.time_precise() - now
       if moved then fingerprint = nil end
     end, true)
   end
@@ -396,8 +425,15 @@ local function clear(folder)
   return true
 end
 
-local function render_files(s)
-  local base = session.staging() .. "/x"
+-- What the window says while many files are read or written. Now and then REAPER gets a moment to draw it
+local shown_at = 0
+local function progress(what, i, n)
+  C.progress = ("%s %d of %d"):format(what, i, n)
+  if r.time_precise() - shown_at > .05 then coroutine.yield() shown_at = r.time_precise() end
+end
+
+-- used: the files that the rows put somewhere. REAPER renders all of them, but the others do not go to FMOD
+local function render_files(s, used, base)
   r.RecursiveCreateDirectory(base, 0)
   if not clear(base) then error("Could not empty the folder " .. base, 0) end
   local folder, add = session.str("RENDER_FILE"), math.floor(session.num("RENDER_ADDTOPROJ"))
@@ -411,17 +447,18 @@ local function render_files(s)
   if not ok then error(err, 0) end
   local missing = {}
   for _, f in ipairs(s.files) do
-    f.data = read_file(base .. "/" .. f.file)
-    if not f.data then missing[#missing + 1] = f.file end
+    f.path = base .. "/" .. f.file
+    if not r.file_exists(f.path) then missing[#missing + 1], f.path = f.file, nil end
   end
   if #missing == #s.files then error("REAPER rendered nothing. Nothing was changed in FMOD.", 0) end
   if #missing > 0 and add & 2 == 0 then error(("REAPER did not render %d of %d files. Nothing was changed in FMOD."):format(#missing, #s.files), 0) end
-  for i = #s.files, 1, -1 do if not s.files[i].data then table.remove(s.files, i) end end
+  for i = #s.files, 1, -1 do if not s.files[i].path or not used[s.files[i]] then table.remove(s.files, i) end end
 end
 
 local function measure(s)
-  for _, f in ipairs(s.files) do
-    local w = f.wav and wav.parse(f.data)
+  for i, f in ipairs(s.files) do
+    progress("Reading file", i, #s.files)
+    local w = f.wav and wav.read(f.path)
     if w then f.w_info, f.length, f.sound = w, w.frames / w.rate, wav.first_sound(w) / w.rate end
   end
 end
@@ -448,44 +485,49 @@ local function shift_files(s)
   end
   for f, t in pairs(start) do if f.w_info then
     local cut = math.floor((t - f.offset) * f.w_info.rate + 0.5)
-    if cut ~= 0 then f.data = wav.shift(f.w_info, cut) f.length = (f.w_info.frames - cut) / f.w_info.rate end
+    if cut ~= 0 then
+      local ok, why = write_new(f.path, wav.shift(f.w_info, cut))
+      if not ok then error(("Could not write %s: %s. Nothing was changed in FMOD."):format(f.path, why), 0) end
+      f.path, f.length = f.path .. ".new", (f.w_info.frames - cut) / f.w_info.rate
+    end
   end end
 end
 
--- REAPER writes the date into every file, so compare what can be heard. Untouched files stay untouched on disk,
--- which keeps Perforce and Git quiet.
-local function same_audio(a, b)
-  if a == b then return true end
-  if not a or not b then return false end
-  local x, y = wav.parse(a), wav.parse(b)
-  if not x or not y or x.rate ~= y.rate or x.channels ~= y.channels or x.bits ~= y.bits or x.float ~= y.float then return false end
-  return x.chunks[x.data][2] == y.chunks[y.data][2]
-end
-
 local unread = {} -- files that were written, but FMOD did not get to read them because something went wrong after that
+-- Files that sound the same stay untouched on disk, which keeps Perforce and Git quiet. Returns how many are new and how many changed
 local function place_files(s)
-  local root, todo = C.fmod.assets:gsub("\\", "/"):gsub("/$", ""), {}
-  for _, f in ipairs(s.files) do
+  local root, todo, new = C.fmod.assets:gsub("\\", "/"):gsub("/$", ""), {}, 0
+  for i, f in ipairs(s.files) do
+    progress("Checking file", i, #s.files)
     local path = root .. "/" .. f.to
     f.unread = unread[path]
-    if not same_audio(read_file(path), f.data) then
-      local test = io.open(path, "rb")
-      if test then
-        test:close() test = io.open(path, "r+b")
+    if not wav.same(path, f.path) then
+      if not r.file_exists(path) then new = new + 1
+      else
+        local test = io.open(path, "r+b")
         if not test then error(f.file .. " cannot be replaced. It is read-only (not checked out?) or FMOD is playing it. Nothing was changed.", 0) end
         test:close()
       end
-      todo[#todo + 1] = { path, f }
+      todo[#todo + 1] = { path = path, f = f }
     end
   end
-  for _, x in ipairs(todo) do
-    r.RecursiveCreateDirectory(x[1]:match("^(.*)/"), 0)
-    local out, why = io.open(x[1], "wb")
-    if not out then error("Could not write " .. x[1] .. ": " .. tostring(why), 0) end
-    out:write(x[2].data) out:close()
-    x[2].written, unread[x[1]] = true, true
-  end
-  return #todo
+  local done = 0
+  local ok, err = pcall(function()
+    for i, x in ipairs(todo) do -- all of them are complete before the first one takes its place
+      progress("Copying file", i, #todo)
+      r.RecursiveCreateDirectory(x.path:match("^(.*)/"), 0)
+      local fine, why = write_new(x.path, wav.pieces(x.f.path))
+      if not fine then error(("Could not write %s: %s. Nothing was changed."):format(x.path, why), 0) end
+    end
+    for i, x in ipairs(todo) do
+      local fine, why = use_new(x.path)
+      if not fine then error(("%s cannot be replaced: %s. Is FMOD playing it?"):format(x.f.file, why), 0) end
+      done, x.f.written, unread[x.path] = i, true, true
+    end
+  end)
+  for i = done + 1, #todo do os.remove(todo[i].path .. ".new") end
+  if not ok then error(err, 0) end
+  return new, #todo - new
 end
 
 -- Is FMOD Studio there, with which project, and if not, what to do about it. Without the third value there is nothing to do but wait.
@@ -518,20 +560,26 @@ function C.render(done)
     if C.fmod.unsaved then error("This FMOD project is not saved yet. Save it once in FMOD Studio.", 0) end
     replan()
     if look() then replan() end
-    if other_project() then error("Another project is in front in REAPER now. Nothing was changed.", 0) end
+    if other_project() then C.load() error("Another project is in front in REAPER now. Nothing was changed.", 0) end
     if C.red() > 0 then error((C.problems[1] or C.look.problems[1]) .. " Nothing was changed.", 0) end
-    local s = C.session
-    for _, f in ipairs(s.files) do f.to = C.look.files[f.file] or f.file end
-    if #s.files > 0 then
-      render_files(s)
-      measure(s)
-      shift_files(s)
+    local s, used, nodes, problems, new_files, changed_files = C.session, {}, C.nodes, C.problems, 0, 0
+    each_node(nodes, function(n) for _, f in ipairs(n.files or {}) do used[f.src] = true f.src.to = C.look.files[f.f] or f.f end end)
+    if next(used) then
+      local base, project = session.staging() .. "/x", C.fmod.project
+      local fine, err = pcall(function()
+        render_files(s, used, base)
+        hello() -- a render can take a while
+        if C.fmod.project ~= project then error("Another project is open in FMOD Studio now. Nothing was changed.", 0) end
+        measure(s)
+        shift_files(s)
+        nodes, problems = build_plan() -- the start times are fixed now, and lengths changed if silence was cut
+        C.nodes, given = nodes, {}
+        new_files, changed_files = place_files(s)
+      end)
+      clear(base)
+      if not fine then error(err, 0) end
     end
-    -- the start times are fixed now; lengths changed if silence was cut
-    local nodes, problems = build_plan()
-    C.nodes, given = nodes, {}
-    local written = #s.files > 0 and place_files(s) or 0
-    local total = { byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = C.linked(), inside = C.inside(), written = written, files = #s.files }
+    local total = { byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = C.linked(), inside = C.inside(), new_files = new_files, changed_files = changed_files }
     local before, changed = C.look.nodes, {} -- to say which events are different now
     each_node(nodes, function(n, root) for _, f in ipairs(n.files or {}) do if f.src.written then changed[root.k] = true end end end)
     local pack, mem = plan.pack(nodes), memory()
@@ -540,7 +588,7 @@ function C.render(done)
       local part = { table.unpack(pack, i, math.min(i + 4, #pack)) }
       local own = {}
       for k, v in pairs(mem) do for _, n in ipairs(part) do if k == n.k or k:sub(1, #n.k + 1) == n.k .. "/" or k:find("^%a+:") then own[k] = v end end end
-      local res = bridge.call("build", { project = C.fmod.project, nodes = part, mem = own }, 120)
+      local res = bridge.call("build", { project = C.fmod.project, nodes = part, mem = own, more = i > 1 }, 120)
       remember(mem, res)
       for _, n in ipairs(part) do
         if res.made[n.k] then total.new = total.new + 1
@@ -551,12 +599,7 @@ function C.render(done)
       for _, v in ipairs(res.problems) do total.problems[#total.problems + 1] = v end
     end
     unread = {}
-    plan.each(C.rows, function(row) -- the new parameters are in a folder now and stay there, also when the event goes to another one
-      local folder, text = words.split(row)
-      if words.rows[row.t].names == "parameter" and not folder then row.v = words.join(row, C.home(row), text) end
-    end)
     C.save()
-    for _, f in ipairs(s.files) do f.data, f.w_info, f.written, f.unread = nil, nil, nil, nil end
     C.result = total
     C.status = { text = C.describe(total), bad = #total.problems > 0 }
     C.progress, names, looked = "Checking", {}, false -- the window says at once how it is now
@@ -597,7 +640,7 @@ function C.linked()
   return out
 end
 
--- "2 new events, 1 event updated, 1 new Audio Track"
+-- "2 new events, 1 event updated, 1 new Audio Track", and after a render also "3 new files, 1 file updated"
 function C.sum(new, updated, others, inside)
   local out = {}
   if new > 0 then out[1] = words.count(new, "new event") end
@@ -618,19 +661,22 @@ function C.expect()
 end
 
 function C.describe(t)
-  local count = words.count
-  local s = C.sum(t.new, t.updated, t.others, t.inside)
-  local keep = s ~= "" and ". Save the project in FMOD to keep it." or ""
-  if s == "" then s = "No changes" end
+  local count, out = words.count, {}
+  if #t.problems > 0 then out[1] = "Not everything worked" end
+  local s, files = C.sum(t.new, t.updated, t.others, t.inside), {}
+  if s ~= "" then files[1] = s end
+  if t.new_files > 0 then files[#files + 1] = count(t.new_files, "new file") end
+  if t.changed_files > 0 then files[#files + 1] = count(t.changed_files, "file") .. " updated" end
+  out[#out + 1] = #files > 0 and table.concat(files, ", ") or #out == 0 and "No changes" or nil
   local hand, gone = 0, 0
   for _, v in pairs(t.byHand) do hand = hand + #v end
   for _, v in pairs(t.gone) do gone = gone + #v end
-  if hand > 0 then s = s .. ". Kept " .. count(hand, "change") .. " you made in FMOD" end
-  if gone > 0 then s = s .. ". Left out " .. gone .. " you removed in FMOD" end
-  return s .. keep
+  if hand > 0 then out[#out + 1] = "Kept " .. count(hand, "change") .. " you made in FMOD" end
+  if gone > 0 then out[#out + 1] = "Left out " .. gone .. " you removed in FMOD" end
+  if s ~= "" then out[#out + 1] = "Save the project in FMOD to keep it." end
+  return table.concat(out, ". ")
 end
 
 function C.start() bridge.start() C.load() end
 function C.stop() bridge.stop() end
-C.bridge = bridge
 return C

@@ -13,9 +13,8 @@ function L.some(list) return table.concat(list, ", ", 1, math.min(3, #list)) .. 
 function L.results(text, env)
   local out, seen = {}, {}
   local function add(s) if s ~= "" and not s:find("%$%a") and not seen[s] then seen[s] = true out[#out + 1] = s end end
-  if env.markers then 
-    local regions = text:find("$region", 1, true) ~= nil
-    for _, m in ipairs(env.markers) do if (m.region == true) == regions then add(plan.for_marker(m)(text)) end end
+  if env.markers then
+    for _, m in ipairs(env.markers) do if (m.region == true) == plan.of_regions(text) then add(plan.for_marker(m, env.wild)(text)) end end
     return out
   end
   for _, f in ipairs(env.files or {}) do
@@ -24,26 +23,29 @@ function L.results(text, env)
   return out
 end
 
--- The thing in FMOD with this name, in any folder but first in this one. Only events have to be in it: many have the same name
-local function known(row, name, folder, env)
+-- The thing in FMOD with this name. folder: the one somebody chose, or nothing. Then it can be in any folder, but the one of the event comes first
+local function known(name, folder, env)
   local other
-  name, folder = name:lower(), folder:lower()
+  name = name:lower()
   for _, x in ipairs(env.names or {}) do if not x.folder and leaf(x.n):lower() == name then
-    if dir(x.n):lower() == folder then return x end
-    if row.t ~= "Event" then other = other or x end
+    if dir(x.n):lower() == (folder or env.home):lower() then return x end
+    other = other or x
   end end
-  return other
+  return not folder and other or nil
 end
+-- The folder that somebody chose. In front of a bus or a bank "" is only where it starts, and many events have the same name, so each is only in its own
+local function chosen(row, folder) return (folder ~= "" or row.t == "Event" or words.rows[row.t].names == "parameter") and folder or nil end
 
--- What the row says when somebody is done with its name: what is in FMOD is used where it is, and something new stays in the folder of the box
+-- What the row says when somebody is done with its name: what is in FMOD is used where it is, and something new stays in the folder of the box.
+-- A parameter without a folder needs none for that
 function L.done(row, env)
   local folder, text = words.split(row)
   local name, rest = text, ""
   if row.t == "condition" then name, rest = text:match("^(.-)(%s*=.*)$") name, rest = name or text, rest or "" end
   if not env.home or env.parameter or not name:find("%S") then return row.v end
   for _, n in ipairs(wild(name) and L.results(name, env) or { name }) do
-    local x = known(row, n, folder or env.home, env)
-    if x then return join(row, dir(x.n), (wild(name) and name or leaf(x.n)) .. rest) end
+    local x = known(n, chosen(row, folder), env)
+    if x then return join(row, folder and dir(x.n), (wild(name) and name or leaf(x.n)) .. rest) end
   end
   return join(row, folder, text)
 end
@@ -67,14 +69,15 @@ end
 -- env: wild = wildcards that work here, special = { { wildcard, what it means } }, files or markers = what they are filled in with,
 --   names = what FMOD has: { { n = name, l = labels, now = selected in FMOD, folder } }, title = heading over them. A name that is not there can be made
 --   home = these names are in folders, and this is the one of the event. A folder ends with "/": "Vehicles/"
---   parameter = the path of the parameter this box needs a value of, number = the box takes a number, gives, why = what the row gives now, or why it cannot,
+--   parameter = the text of the sheet this box needs a value for, number = the box takes a number, gives, why = what the row gives now, or why it cannot,
 --   single = lists of files, when each of them has to give the same one thing
 -- Returns sections: { title, items, rest } or { title, gives } or { says }. An item is { label, text = what the row says then, hint, at = a folder that
---   ends the hint, new, folder, deep = how many folders it is in, on = it is what the row says, more = the text goes on }
+--   ends the hint, new, folder, deep = how many folders it is in, open = false or true for a folder with others in it, path = its key in env.open,
+--   on = it is what the row says, more = the text goes on }
 function L.list(row, q, env)
   local out, cond, choices = {}, row.t == "condition", words.rows[row.t].choices
   if choices then
-    for i, x in ipairs(choices) do out[i] = { label = x, text = x, hint = "" } end
+    for _, x in ipairs(choices) do if not q or x:lower():find(q:lower(), 1, true) == 1 then out[#out + 1] = { label = x, text = x, hint = "" } end end
     return { { items = out } }
   end
   local folder, text = words.split(row)
@@ -84,7 +87,7 @@ function L.list(row, q, env)
     local a, b = (q or text):match("^(.-=%s*)(.*)$")
     if a then
       pre, t, parameter = a:match("%s$") and a or a .. " ", q and b or "", a:match("^%s*(.-)%s*=")
-      if at ~= "" then parameter = at .. "/" .. parameter end
+      if folder then parameter = folder .. "/" .. parameter end
     end
   end
   local function put(title, items, rest) if #items > 0 then out[#out + 1] = { title = title, items = items, rest = rest } end end
@@ -116,18 +119,19 @@ function L.list(row, q, env)
   local typed, paths, names, title = t:find("%S") ~= nil, at and not parameter, env.names or {}, env.title
   local more = cond and not parameter -- after the parameter comes its value
   if parameter then
-    local p = known(row, leaf(parameter), dir(parameter), env)
-    names, title = {}, "Labels of " .. leaf(parameter)
+    local into, name = words.split { t = "sheet", v = parameter }
+    local p = known(name, into, env)
+    names, title = {}, "Labels of " .. name
     for i, l in ipairs(p and p.l or {}) do names[i] = { n = l } end
   end
   local one = nil
-  if paths then one = known(row, typed and t or (text:match("^(.-)%s*=") or text), at, env)
+  if paths then one = known(typed and t or (text:match("^(.-)%s*=") or text), chosen(row, folder), env)
   else for _, x in ipairs(names) do if x.n:lower() == t:lower() then one = x end end end
 
-  local best, near, others = {}, {}, {} -- first what is typed or selected in FMOD, then what is in the same folder
+  local best, near, others = {}, {}, {} -- first what is typed, then what is selected in FMOD, and what is in the same folder
   for _, x in ipairs(names) do if not x.folder and (not typed or has(paths and leaf(x.n) or x.n, t)) then
     local list = (typed and x == one or x.now) and best or paths and dir(x.n) == at and near or others
-    list[#list + 1] = x
+    table.insert(list, typed and x == one and 1 or #list + 1, x)
   end end
   local found, limit = table.move(others, 1, #others, #best + #near + 1, table.move(near, 1, #near, #best + 1, best)), typed and 30 or 8
   local rest = #found - limit
@@ -147,7 +151,8 @@ function L.list(row, q, env)
   return out
 end
 
--- The list under the folder of a box, for the same env. Buses are in buses, everything else is in folders.
+-- The list under the folder of a box, for the same env. Buses are in buses, everything else is in folders. It is a tree, and typing searches all of it.
+-- env.open = { [path] = true or false }, what somebody opened or closed. Before that, the way to the folder of the row and to the one selected in FMOD is open.
 function L.folders(row, q, env)
   local out, folder, text = {}, words.split(row)
   local bus, follows = row.t == "output", words.rows[row.t].names == "parameter" and env.home ~= ""
@@ -163,29 +168,37 @@ function L.folders(row, q, env)
     put("From REAPER", longer)
     return out
   end
-  local all, tops = {}, {}
+  local all = {}
   for _, x in ipairs(env.names or {}) do if x.folder or bus and x.n ~= words.master then
     local n = x.n:gsub("/$", "")
     local o = item(leaf(n), n, x.now and "selected in FMOD" or "")
     all[#all + 1] = { n = n, o = o }
     o.deep = select(2, n:gsub("/", ""))
-    if o.deep == 0 then tops[#tops + 1] = all[#all] end
   end end
 
   if t == "" then
-    local here, items = (folder or env.home):lower(), {}
-    if follows then
-      items[1] = item("Same as the event", nil, env.home)
-      items[1].on = here == env.home:lower() or nil
-    end
+    local x = follows and known(text:match("^(.-)%s*=") or text, nil, env)
+    local used = x and dir(x.n):lower() ~= env.home:lower() and dir(x.n) or nil -- the parameter is in FMOD, and not where its event is
+    local here, now, shut, items = (folder or used or env.home):lower() .. "/", "", nil, {}
+    local same = follows and here == env.home:lower() .. "/" or nil
+    if follows then items[1] = item("Same as the event", used and env.home or nil, env.home) items[1].on = same end
     items[#items + 1] = item(bus and words.master or words.none, "")
-    items[#items].on = here == "" or nil
-    for i, x in ipairs(#all > 100 and tops or all) do -- too many for a list: the outer ones are enough to go on
-      local inside = all[i + 1] and all[i + 1].n:sub(1, #x.n + 1) == x.n .. "/"
-      x.o.on = x.n:lower() == here or nil
-      if not follows or x.n ~= env.home or inside then items[#items + 1] = x.o end -- not twice
+    items[#items].on = here == "/" or nil
+    for _, x in ipairs(all) do if x.o.hint ~= "" then now = x.n:lower() end end
+    for i, x in ipairs(all) do -- each one is followed by what is in it
+      local path, after = x.n:lower() .. "/", all[i + 1]
+      if not shut or path:sub(1, #shut) ~= shut then
+        shut = nil
+        if after and after.n:lower():sub(1, #path) == path then
+          x.o.path, x.o.open = path, (env.open or {})[path]
+          if x.o.open == nil then x.o.open = here:sub(1, #path) == path or now:sub(1, #path) == path end
+          if not x.o.open then shut = path end
+        end
+        x.o.on = not same and path == here or nil
+        if not follows or x.n ~= env.home or x.o.path then items[#items + 1] = x.o end -- not twice
+      end
     end
-    put(nil, items, #all > 100 and ("%d more. Type to find them."):format(#all - #tops) or bus and "Or type a new bus" or "Or type a new folder")
+    put(nil, items, bus and "Type to search, or for a new bus" or "Type to search, or for a new folder")
     return out
   end
   local found, one = {}, nil

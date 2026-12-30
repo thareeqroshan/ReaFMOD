@@ -76,6 +76,7 @@ ReaFMOD updates the audio and keeps your work in FMOD:
 - An instrument, marker or sound you deleted inside an event stays deleted.
 - New rows can move the sounds to another sheet, track or instrument. Everything you set on them comes along.
 - ReaFMOD never deletes a sound, an event or anything you made in FMOD.
+- An audio file is replaced only when the new one is complete, so a full disk or a lost connection breaks nothing.
 - Files whose audio did not change are not written, which keeps Perforce and Git quiet.
 
 ReaFMOD does not save the FMOD project. Look at the result, then save it yourself.

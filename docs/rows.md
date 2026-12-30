@@ -18,6 +18,7 @@ The end of a row tells you what it gives, before you render:
 | `in FMOD`, `3 in FMOD` | there already. ReaFMOD uses it |
 | `+ wood` | a new label for a parameter that is there |
 | `other name` | the sounds are in this event already, under another name. Point at it to see which one |
+| `removed` | you deleted it in FMOD, so ReaFMOD does not make it again |
 | `whole range` | every sound covers the whole parameter sheet, so they all play together. A **Position** gives each one its place |
 | `0 tracks` in yellow | nothing fits. Look at the wildcard |
 | a few red words | the row cannot work like this. The sentence at the bottom says why, and **Render to FMOD** waits until it is fixed |
@@ -36,7 +37,8 @@ Click into a box and a list opens under it. It shows what fits there: names from
 
 Events, parameters and banks are in folders in FMOD, and a bus is in another bus. The box shows this folder in front of the name, with a folder icon.
 
-- Click the folder to choose another one. The list shows the folders in your FMOD project. For a new one, type its name, such as `Player` or `Player/Steps`.
+- Click the folder to choose another one. The list shows the folders in your FMOD project, as in FMOD's own browser. The arrow in front of a folder shows what is in it.
+- Type to search all folders. For a new one, type its name, such as `Player` or `Player/Steps`.
 - You can also type it in front of the name: `Player/Grass`. The folder goes to its place as soon as you type the `/`.
 - Only the icon means **No folder**.
 - Wildcards work here too: `SFX/$parenttrack` makes a folder for each parent track.
@@ -49,9 +51,9 @@ Some folders are there already, in grey, and you do not have to choose them:
 | a parameter | into the same folder as its event. When you choose another folder for the event, the parameter goes along, until it is in FMOD |
 | **Output Bus** | into the **Master Bus** |
 
-If a parameter, a bus or a bank with this name is in your project, ReaFMOD uses it where it is, and the box shows its folder. It never moves anything. When you rename or move something in FMOD, it finds it there.
+If a parameter, a bus or a bank with this name is in your project, ReaFMOD uses it where it is, and the box shows its folder. For another one with the same name, choose a folder yourself. ReaFMOD never moves anything. When you rename or move something in FMOD, it finds it there.
 
-**Audio files** go into the folder of their event, inside FMOD's Assets: the files of `Player/Jump` go into `Assets/Player`. A file that the event plays already is replaced where it is. If the file name in REAPER's render settings has a folder, this one counts.
+**Audio files** go into the folder of their event, inside FMOD's Assets: the files of `Player/Jump` go into `Assets/Player`. A file that the event plays already is replaced where it is. Files that no row uses do not go into FMOD. If the file name in REAPER's render settings has a folder, this one counts.
 
 ## The order of rows
 

@@ -20,7 +20,7 @@ A preset is your rows together with REAPER's render settings: the source, the bo
 
    What is different in every project is still your choice: the regions in REAPER's **Region Render Matrix**, or the tracks and items that are selected. Then press **Render to FMOD**.
 
-4. Change the **Event** row to `Enemy/Footsteps`. The button **Save** appears, because the rows are no longer the same as in the preset.
+4. In the **Event** row, click the folder `Player` in front of the name, type `Enemy` and press Enter. The button **Save** appears, because the rows are no longer the same as in the preset.
 
    You do not have to press it. This project remembers your change, also when you choose `Music` and come back. The list says **changed in this project**.
 
