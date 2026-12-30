@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="ReaFMOD" commit="24b44f14503e0e268082b0271204bca13830ab63">
+<index version="1" name="ReaFMOD" commit="63a32d519be58d9cb84f9ea0059505281e362f6e">
   <category name="ReaFMOD">
     <reapack name="ReaFMOD.lua" type="script" desc="ReaFMOD">
       <metadata>
@@ -239,6 +239,25 @@ Fixed: an old message could stay when you pressed Render again]]></changelog>
         <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/words.lua</source>
         <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/bridge.eel</source>
         <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/fmod.js</source>
+      </version>
+      <version name="0.7.0" author="tRoshan" time="2026-12-30T19:30:14Z">
+        <changelog><![CDATA[Help > Report a problem and Request a feature: describe it in ReaFMOD, choose what to attach, see it in the preview, and continue on GitHub in your browser. ReaFMOD itself sends nothing
+After an error in ReaFMOD, a Report button appears next to Render to FMOD
+Help shows the version of ReaFMOD
+The tutorials say where to get their example sessions]]></changelog>
+        <source main="main">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/ReaFMOD.lua</source>
+        <source file="lib/bridge.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/bridge.lua</source>
+        <source file="lib/core.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/core.lua</source>
+        <source file="lib/json.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/json.lua</source>
+        <source file="lib/list.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/list.lua</source>
+        <source file="lib/plan.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/plan.lua</source>
+        <source file="lib/report.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/report.lua</source>
+        <source file="lib/session.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/session.lua</source>
+        <source file="lib/ui.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/ui.lua</source>
+        <source file="lib/wav.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/wav.lua</source>
+        <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/words.lua</source>
+        <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/bridge.eel</source>
+        <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/63a32d519be58d9cb84f9ea0059505281e362f6e/ReaFMOD/lib/fmod.js</source>
       </version>
     </reapack>
   </category>
