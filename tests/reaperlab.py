@@ -6,17 +6,20 @@ u=C.WinDLL('user32',use_last_error=True); k=C.WinDLL('kernel32',use_last_error=T
 u.CreateDesktopW.restype=W.HANDLE; u.CreateDesktopW.argtypes=[W.LPCWSTR,W.LPCWSTR,C.c_void_p,W.DWORD,W.DWORD,C.c_void_p]
 class SI(C.Structure): _fields_=[('cb',W.DWORD),('r',W.LPWSTR),('desk',W.LPWSTR),('title',W.LPWSTR),('x',W.DWORD),('y',W.DWORD),('xs',W.DWORD),('ys',W.DWORD),('xc',W.DWORD),('yc',W.DWORD),('fa',W.DWORD),('flags',W.DWORD),('show',W.WORD),('cbr2',W.WORD),('r2',C.c_void_p),('i',W.HANDLE),('o',W.HANDLE),('e',W.HANDLE)]
 class PI(C.Structure): _fields_=[('p',W.HANDLE),('t',W.HANDLE),('pid',W.DWORD),('tid',W.DWORD)]
-_desk=None
+_desk=None; HIDDEN=bool(os.environ.get('HIDDEN'))
 def desk():
     global _desk
     if not _desk:
         _desk=u.CreateDesktopW('reafmodlab',None,None,0,0x10000000,None)
         if not _desk: raise C.WinError(C.get_last_error())
     return _desk
+if HIDDEN: # HIDDEN=1: window tests run on the hidden desktop too and disturb nobody. Pictures stay empty there, and there is no mouse
+    u.SetThreadDesktop.argtypes=[W.HANDLE]
+    if not u.SetThreadDesktop(desk()): raise C.WinError(C.get_last_error())
 class Reaper:
     def __init__(s,*args,cfg=LAB/'reaper/cfg/reaper.ini',visible=False):
         si=SI(); si.cb=C.sizeof(SI); pi=PI()
-        if visible: si.flags,si.show=1,7 # on the real desktop, minimised and without taking focus: only there can the window be drawn
+        if visible and not HIDDEN: si.flags,si.show=1,7 # on the real desktop, minimised and without taking focus: only there can the window be drawn
         else: desk(); si.desk='WinSta0\\reafmodlab'
         cmd='"%s" -cfgfile "%s" -newinst -nosplash -ignoreerrors %s'%(EXE,cfg,' '.join('"%s"'%a for a in args))
         if not k.CreateProcessW(None,C.create_unicode_buffer(cmd),None,None,False,0,None,None,C.byref(si),C.byref(pi)): raise C.WinError(C.get_last_error())
@@ -98,7 +101,8 @@ def picture(R,path,w=1100,h=520):
         return max(0,min(x[0] for x in r)),max(0,min(x[1] for x in r)),max(x[2] for x in r),max(x[3] for x in r)
     time.sleep(.3); return capture(R.pid,'',str(path),crop=crop,window=main[0]) # not by title: the license window has REAPER's name in it too
 def idle():
-    """Seconds since someone last used the PC."""
+    """Seconds since someone last used the PC. On the hidden desktop nobody is in the way."""
+    if HIDDEN: return 1e6
     class L(C.Structure): _fields_=[('s',W.UINT),('t',W.DWORD)]
     x=L(C.sizeof(L)); u.GetLastInputInfo(C.byref(x)); return ((k.GetTickCount()&0xFFFFFFFF)-x.t&0xFFFFFFFF)/1000
 class StudioGUI(Reaper):
@@ -112,7 +116,7 @@ class StudioWindow(Reaper):
     """FMOD Studio with its real window on the real desktop, behind the other windows and without taking focus, for pictures."""
     def __init__(s,version,project,w=1280,h=760):
         from fmodlab import no_crash_reports, owner_ok
-        si=SI(); si.cb=C.sizeof(SI); si.flags,si.show=1,7; pi=PI(); log=LAB/'out'/('gui-'+version); log.mkdir(parents=True,exist_ok=True); cwd="C:\\Program Files\\FMOD SoundSystem\\FMOD Studio "+version
+        si=SI(); si.cb=C.sizeof(SI); si.flags,si.show=1,7; si.desk='WinSta0\\reafmodlab' if HIDDEN else None; pi=PI(); log=LAB/'out'/('gui-'+version); log.mkdir(parents=True,exist_ok=True); cwd="C:\\Program Files\\FMOD SoundSystem\\FMOD Studio "+version
         if not k.CreateProcessW(None,C.create_unicode_buffer('"%s\\FMOD Studio.exe" -log-dir "%s" "%s"'%(cwd,log,project)),None,None,False,0,None,None,C.byref(si),C.byref(pi)): raise C.WinError(C.get_last_error())
         s.h,s.pid,s.size=pi.p,pi.pid,(w,h); t=time.time()
         while time.time()-t<60: # it shows its window by itself: move it away as soon as it is there

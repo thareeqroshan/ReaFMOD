@@ -120,7 +120,7 @@ python run.py app_first 2.04.01
 python run.py tutorials 2.04.01 --hidden
 ```
 
-`menu` makes everything **+ Add** offers and checks that it is in FMOD. `tutorials` does every tutorial and compares the result in FMOD. Close FMOD Studio first; the tests refuse to run while it is open.
+`menu` makes everything **+ Add** offers and checks that it is in FMOD. `tutorials` does every tutorial and compares the result in FMOD. Close FMOD Studio first; the tests refuse to run while it is open. With `HIDDEN=1` in the environment, the tests of the window run on a hidden desktop too and do not get in your way. Only `clicks` needs the real mouse.
 
 ## License
 
