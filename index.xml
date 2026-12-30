@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="ReaFMOD" commit="c508f1aeca31d1cb1cfcd0055b436d8fa3976b51">
+<index version="1" name="ReaFMOD" commit="fc9bed3531ea01e0c6ca965a6b0495980a29467a">
   <category name="ReaFMOD">
     <reapack name="ReaFMOD.lua" type="script" desc="ReaFMOD">
       <metadata>
@@ -192,6 +192,34 @@ Each project remembers its own changes to a preset. Save puts them into the pres
         <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/c508f1aeca31d1cb1cfcd0055b436d8fa3976b51/ReaFMOD/lib/words.lua</source>
         <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/c508f1aeca31d1cb1cfcd0055b436d8fa3976b51/ReaFMOD/lib/bridge.eel</source>
         <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/c508f1aeca31d1cb1cfcd0055b436d8fa3976b51/ReaFMOD/lib/fmod.js</source>
+      </version>
+      <version name="0.6.1" author="tRoshan" time="2026-12-30T12:41:52Z">
+        <changelog><![CDATA[The list of folders is a tree, as in FMOD's browser: the arrow in front of a folder shows what is in it
+Dock and Undock at the top right of the window
+A parameter that is in FMOD already is used where it is, unless you choose a folder. The folder in front of its name shows where that is
+Long files: ReaFMOD needs almost no memory for them, and shows which file it is at
+The window looks at FMOD again when you come back to it, and says how many audio files are new or updated
+Only files that a row uses go into FMOD's Assets, and a file is replaced only when the new one is complete
+Something you made in FMOD is never deleted or filled with other sounds, also when a row changes from Multi to Single Instrument
+An audio file you renamed or moved in FMOD is found again
+Easier to read: colours, notes that are cut off, narrow windows, tracks you removed in FMOD
+Fixed: Enter took another name or choice than the one you typed
+Fixed: a row said 0 markers when only the last event had none
+Fixed: sounds without an end on a parameter sheet that several events use were wrong until the next render
+Fixed: in projects with more than 100 folders the list showed only the outer ones
+Fixed: a line in a list could not be read with the mouse on it]]></changelog>
+        <source main="main">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/ReaFMOD.lua</source>
+        <source file="lib/bridge.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/bridge.lua</source>
+        <source file="lib/core.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/core.lua</source>
+        <source file="lib/json.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/json.lua</source>
+        <source file="lib/list.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/list.lua</source>
+        <source file="lib/plan.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/plan.lua</source>
+        <source file="lib/session.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/session.lua</source>
+        <source file="lib/ui.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/ui.lua</source>
+        <source file="lib/wav.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/wav.lua</source>
+        <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/words.lua</source>
+        <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/bridge.eel</source>
+        <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/fmod.js</source>
       </version>
     </reapack>
   </category>
