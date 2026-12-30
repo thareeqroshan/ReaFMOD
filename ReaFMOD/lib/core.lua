@@ -289,10 +289,12 @@ function C.gives(row)
     if by[id] then if s == "new" then by[id].s = s end return end
     by[id] = { n = name, s = s, on = on and #on > 0 and table.concat(on, ", ") or nil } out[#out + 1] = by[id]
   end
+  local function where(x) if x and x.path then out.folder = out.folder or words.dir(x.path) end end
   local function label(root, parameter, name) -- is this label or this parameter new?
     for _, p in ipairs(root["in"]) do if p.t == "parameter" and p.n == parameter then
       local s, x = C.state(p)
       if not s then return nil end
+      where(x)
       if x.made then return "new" end
       for _, l in ipairs(x.add or {}) do if l == name then return "new" end end
     end end
@@ -301,7 +303,7 @@ function C.gives(row)
   each_node(C.nodes, function(n, root, into)
     local s, x = C.state(n)
     if n.row == row or n.also and n.also[row] then
-      if (n.t == "parameter" or n.t == "volume") and x and x.path then out.folder = out.folder or words.dir(x.path) end
+      if n.t == "parameter" or n.t == "volume" then where(x) end
       if n.t == "parameter" then add(n.n, s and (x.made and "new" or "same"))
       elseif n.c then add(n.c.min == n.c.max and n.c.min or n.c.min .. " to " .. n.c.max, label(root, n.c.p, n.c.min)) elseif n.files or n.t == "ProgrammerSound" then add(n.n ~= "" and n.n or into.n or "Action Sheet", s, x and x.on, n.k)
       else add(n.n, s, x and x.on) end
