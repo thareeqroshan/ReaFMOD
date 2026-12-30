@@ -5,7 +5,7 @@ local ok, bad, id = 0, 0, 0
 local function R(t, v, rows) id = id + 1 return { id = tostring(id), t = t, v = v, rows = rows or {} } end
 -- REAPER, as far as these tests need it. An unknown wildcard comes back as it was typed. It is only asked for plan.texts(), so nothing else has an answer.
 local function file(o)
-  local w = { ["$track"] = o.track or "", ["$region"] = o.region or "", ["$regionnumber"] = o.number or "", ["$parenttrack"] = o.parent or "", ["$start"] = "0-01.000", ["$length"] = "0-01.000" }
+  local w = { ["$track"] = o.track or "", ["$region"] = o.region or "", ["$regionnumber"] = o.number or "", ["$parenttrack"] = o.parent or "", ["$marker"] = "", ["$markernumber"] = "", ["$start"] = "0-01.000", ["$length"] = "0-01.000" }
   local function say(v) return (v:gsub("%$%a+", function(x) for i = #x, 2, -1 do if w[x:sub(1, i)] then return w[x:sub(1, i)] .. x:sub(i + 1) end end end)) end
   return { file = (o.name or say("$track_$region$regionnumber")) .. (o.ext or ".wav"), src = say("$track|$region|$regionnumber"), wav = (o.ext or ".wav") == ".wav", say = say,
     start = o.start or 0, stop = (o.start or 0) + (o.length or 1), offset = o.offset or 0, guess = o.at or 0, sound = o.sound, length = 1 }
@@ -161,4 +161,28 @@ local tempos = { { tempo = 90, start = 0, stop = 0, num = 3, den = 4, guid = "a"
 n, p = build({ E("Music", T(R("TempoMarker", "$tempo"))) }, { file { start = 2, length = 10 } }, { tempos = tempos }) local found = {} for _, x in ipairs(n[1]["in"]) do if x.t == "TempoMarker" then found[#found + 1] = { set(x, "position"), set(x, "tempo"), set(x, "timeSignatureNumerator") } end end
 check("an event has the tempo it starts in, and every change after that", { found, #p }, { { { 0, 90, 3 }, { 3, 140, 4 } }, 0 })
 local typed = R("TempoMarker", "120") build({ E("Music", T(typed)) }, steps("grass"), { tempos = tempos }) check("the tempo comes from REAPER", typed.bad, "only $tempo")
+
+-- Markers and regions of several events
+local two_regions = { file { track = "x", region = "a", start = 0, length = 2 }, file { track = "x", region = "b", start = 10, length = 2 } }
+local here = { markers = { marker("hit", 1, 1), marker("a", 1, 0, 2), marker("b", 2, 10, 12) } }
+local hits = R("NamedMarker", "$marker") build({ E("$region", T(hits)) }, two_regions, here) check("the last event has no marker, the first one has", hits.count, 1)
+local loops = R("LoopRegion", "$REGION") n = build({ E("$region", T(loops)) }, two_regions, here) check("$REGION is $region", { loops.count, find(n, "LoopRegion", "b") ~= nil }, { 2, true })
+says("no markers in a region", R("LoopRegion", "$marker"), "no marker here", "Loop Region cannot use $marker. A region has $region and $regionnumber.", nil, here)
+says("nor their numbers", R("LoopRegion", "x$markernumber"), "no markernumber here", nil, nil, here)
+says("a Destination Marker can have regions", R("NamedMarker", "$region"), "fine", nil, nil, here)
+local whole = R("sheet", "RPM", { track("$track") }) build({ E("$region", whole) }, { file { track = "x", region = "a" }, file { track = "y", region = "a" }, file { track = "x", region = "b" } }) check("one event has several sounds over the whole range", whole.whole, true)
+
+-- Events with one parameter
+local function engine(name, at) return E(name, R("sheet", "RPM", { track("x", multi(R("position", at))) })) end
+n = build({ engine("A", "10"), engine("B", "50 to 90") }, two) check("they ask for the same range", { needs(n), needs({ n[2] }) }, { { from = 10, to = 50, far = 90 }, { from = 10, to = 50, far = 90 } })
+local function surfaces(name, at) return E(name, T(track("x", multi(R("condition", "Surface = " .. at))))) end
+n = build({ surfaces("A", "grass"), surfaces("B", "stone") }, two) check("and for the same labels", { needs(n), needs({ n[2] }) }, { { labels = { "grass", "stone" } }, { labels = { "grass", "stone" } } })
+n = build({ surfaces("A", "3"), surfaces("B", "stone") }, two) check("numbers and names stay apart", { needs(n), needs({ n[2] }) }, { { lo = 3, hi = 3 }, { labels = { "stone" } } })
+
+-- What FMOD gets
+local function packed(rows) local out = {} plan.each(rows, function(row, up) row.home = up and "Cars" or nil end) for _, x in ipairs(plan.pack(build(rows, two))[1]["in"]) do if x.t == "parameter" then out[#out + 1] = { x.n, x.free or false } end end return out end
+check("a parameter without a folder can be in any", packed { E("Cars/Engine", R("sheet", "RPM")) }, { { "Cars/RPM", true } })
+check("one with a folder is only there", packed { E("Cars/Engine", R("sheet", "Cars/RPM")) }, { { "Cars/RPM", false } })
+check("also when only one of its rows has it", packed { E("Cars/Engine", R("sheet", "RPM", { track("$track", multi(R("position", "1"), R("condition", "Cars/RPM = 1"))) })) }, { { "Cars/RPM", false } })
+two[1].to = "Cars/new name.wav" check("a file has its name in REAPER and its path in FMOD", { plan.pack(build({ E("Cars/Engine") }, two))[1]["in"][1]["in"][1].files[1].n, plan.pack(build({ E("Cars/Engine") }, two))[1]["in"][1]["in"][1].files[1].f }, { two[1].file, "Cars/new name.wav" })
 print(ok .. " ok, " .. bad .. " failed")

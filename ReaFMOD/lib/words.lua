@@ -3,7 +3,7 @@
 -- An event has sheets, a sheet has tracks, a track has instruments. Rows can stop early, but they cannot skip one of these.
 -- Capitals: an object in FMOD, with the name its scripting API uses. Small letters: something that belongs to the row above.
 --   n: its name, icon, v: what a new row starts with, add: what + offers in it, choices: the only texts for its box, plain: it has no box
---   sheet, track, inst, logic: what it is. files: how many sounds it holds, one or many
+--   sheet, track, inst, logic: what it is. files: how many sounds it holds, one or many, wild: the wildcards of a row that REAPER's files are not for
 --   once: a second one would make no sense, timed: not on an Action Sheet, names: what the list under its box shows from FMOD, empty: its box can be empty
 local W = {}
 
@@ -18,9 +18,9 @@ W.rows = {
   MultiSound = { n = "Multi Instrument", icon = "inst", names = "MultiSound", inst = true, files = "many", empty = true, add = instrument },
   SoundScatterer = { n = "Scatterer Instrument", icon = "inst", names = "SoundScatterer", inst = true, files = "many", empty = true, add = instrument },
   ProgrammerSound = { n = "Programmer Instrument", icon = "inst", names = "ProgrammerSound", inst = true, empty = true, add = instrument }, -- the game gives it its sounds
-  NamedMarker = { n = "Destination Marker", icon = "marker", v = "$marker", names = "NamedMarker", logic = "marker", empty = true },
-  LoopRegion = { n = "Loop Region", icon = "loop", v = "$region", names = "LoopRegion", logic = "region", empty = true, add = { "condition" } },
-  TempoMarker = { n = "Tempo Marker", icon = "marker", v = "$tempo", logic = "marker" },
+  NamedMarker = { n = "Destination Marker", icon = "marker", v = "$marker", names = "NamedMarker", logic = "marker", empty = true, wild = { "$marker", "$markernumber", "$region", "$regionnumber" } },
+  LoopRegion = { n = "Loop Region", icon = "loop", v = "$region", names = "LoopRegion", logic = "region", empty = true, wild = { "$region", "$regionnumber" }, add = { "condition" } },
+  TempoMarker = { n = "Tempo Marker", icon = "marker", v = "$tempo", logic = "marker", wild = { "$tempo" } },
   crossfade = { n = "Crossfade", icon = "dial", once = true },
   position = { n = "Position", icon = "dial", v = "$position", once = true, timed = true },
   condition = { n = "Parameter Condition", icon = "curve", names = "parameter", timed = true },
@@ -34,7 +34,8 @@ W.rows = {
 for t, x in pairs(W.rows) do x.t = t end
 
 -- Names of the whole project are in folders. A box shows the folder in front of the name, and its text has both: "Shared/RPM" is RPM in the
--- folder Shared, "SFX/Cars" the bus Cars in the bus SFX. A parameter without a folder goes where its event is, and "/RPM" is in no folder.
+-- folder Shared, "SFX/Cars" the bus Cars in the bus SFX. A parameter without a folder is the one with this name in any folder, and a new one goes
+-- where its event is. "/RPM" is in no folder.
 -- All other names belong to one event.
 W.paths = { Event = true, parameter = true, bus = true, bank = true }
 W.none, W.master = "No folder", "Master Bus" -- every other bus is in the master bus

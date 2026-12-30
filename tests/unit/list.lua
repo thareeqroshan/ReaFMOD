@@ -47,6 +47,12 @@ case("Position", "position", "", nil, { number = true, special = { { "$position"
 case("on or off", "loop", "on", nil, {}, { "on", "off" })
 case("regions", "LoopRegion", "", nil, { files = {}, markers = { { name = "Calm", number = 1, region = true }, { name = "hit", number = 5 }, { name = "Tense", number = 2, region = true } }, wild = { "$region", "$regionnumber" } }, { "[From REAPER]", "$region (Calm, Tense)", "$regionnumber (1, 2)" })
 local many = {} for i = 1, 40 do many[i] = { n = ("e%02d"):format(i) } end
+case("on or off, typed", "loop", "off", "off", {}, { "off" })
+case("a choice that is not there", "ActionSheet", "x", "x", {}, {})
+case("what is typed comes before what is selected in FMOD", "Event", "Foot", "Foot", { names = { { n = "Other/Footsteps", now = true }, { n = "Foot" } }, title = "In FMOD", home = "", wild = {} }, { "[In FMOD]", "Foot", "Footsteps -> Other/Footsteps (selected in FMOD)" })
+case("labels of a parameter in another folder", "condition", "Surface = ", nil, parameters { home = "Vehicles" }, { "[Labels of Surface]", "grass -> Surface = grass", "stone -> Surface = stone" })
+case("but not when somebody chose a folder", "condition", "Other/Surface = ", nil, parameters { home = "Vehicles" }, {})
+case("$REGION is $region", "LoopRegion", "$REGION", "$REGION", { files = {}, markers = { { name = "Calm", number = 1, region = true }, { name = "hit", number = 5 } }, wild = { "$region", "$regionnumber" } }, { "[From REAPER]", "$regionnumber (1)" })
 case("many", "GroupTrack", "", nil, { names = many, title = "In Footsteps", wild = {} }, { "[In Footsteps]", "e01", "e02", "e03", "e04", "e05", "e06", "e07", "e08", "+32 more. Type to find them." })
 
 -- names in folders: the list under the name has names, first those in the same folder
@@ -56,6 +62,7 @@ case("a wildcard stays in the folder", "sheet", "Player/", nil, parameters { wil
 case("a new name in a folder", "sheet", "Player/Load", "Load", parameters { home = "Vehicles" }, { "Load -> Player/Load (New)" })
 case("a name goes next to the event", "sheet", "Load", "Load", parameters { home = "Vehicles" }, { "Load (New)" })
 case("or in no folder", "sheet", "/Load", "Load", parameters { home = "Vehicles" }, { "Load -> /Load (New)" })
+case("a new one in a folder somebody chose", "sheet", "UI/Surface", "Surface", parameters { home = "Vehicles" }, { "Surface -> UI/Surface (New)", "[In FMOD]", "Surface -> Player/Surface (in Player)" })
 case("the whole name finds it in any folder", "sheet", "surface", "surface", parameters { home = "Vehicles" }, { "[In FMOD]", "Surface -> Player/Surface (in Player)" })
 case("an event is only in its own folder", "Event", "Steps", "Steps", { names = { { n = "Player/", folder = true }, { n = "Player/Steps", now = true } }, title = "In FMOD", home = "", wild = {} }, { "Steps (New)", "[In FMOD]", "Steps -> Player/Steps (selected in FMOD)" })
 case("what is selected in FMOD comes first", "Event", "$region", nil, { names = { { n = "A/" , folder = true }, { n = "A/One" }, { n = "A/Two", now = true } }, title = "In FMOD", home = "", wild = {} }, { "[In FMOD]", "Two -> A/Two (selected in FMOD)", "One -> A/One (in A)" })
@@ -66,6 +73,8 @@ local TREE = { { n = "Player/", folder = true }, { n = "Player/Steps/", folder =
 local function tree(home) return { names = TREE, home = home, wild = { "$track" } } end
 folders("a parameter", "sheet", "Load", nil, tree("Vehicles"), { "* Same as the event/ -> Load (Vehicles)", "No folder/ -> /Load", "+ Player/ -> Player/Load", "UI/ -> UI/Load (selected in FMOD)", "+Type to search, or for a new folder" })
 folders("not the same folder twice", "sheet", "/Load", nil, tree("UI"), { "Same as the event/ -> Load (UI)", "* No folder/ -> /Load", "+ Player/ -> Player/Load", "+Type to search, or for a new folder" })
+folders("the parameter is in another folder", "sheet", "Surface", nil, tree("UI"), { "Same as the event/ -> UI/Surface (UI)", "No folder/ -> /Surface", "* - Player/ -> Player/Surface", "> Steps/ -> Player/Steps/Surface", "+Type to search, or for a new folder" })
+folders("and somebody wants a new one", "sheet", "UI/Surface", nil, tree("UI"), { "* Same as the event/ -> UI/Surface (UI)", "No folder/ -> /Surface", "+ Player/ -> Player/Surface", "+Type to search, or for a new folder" })
 folders("its event is in no folder", "sheet", "Player/Load", nil, tree(""), { "No folder/ -> /Load", "* - Player/ -> Player/Load", "> Steps/ -> Player/Steps/Load", "UI/ -> UI/Load (selected in FMOD)", "+Type to search, or for a new folder" })
 folders("an event without a name yet", "Event", "", nil, tree(""), { "* No folder/ -> …", "+ Player/ -> Player/…", "UI/ -> UI/… (selected in FMOD)", "+Type to search, or for a new folder" })
 folders("typed", "Event", "ste/Jump", "ste", tree(""), { "ste/ -> ste/Jump (New)", "[In FMOD]", "Steps/ -> Player/Steps/Jump (in Player)" })
@@ -110,21 +119,23 @@ local function done(t, v, want, more)
 end
 local V = { home = "Vehicles" }
 done("sheet", "Load", "Load", V) -- goes with its event
-done("sheet", "surface", "Player/Surface", V)
-done("sheet", "Other/surface", "Player/Surface", V)
-done("sheet", "rpm", "/RPM", V)
+done("sheet", "surface", "Surface", V) -- it is found in any folder
+done("sheet", "Other/surface", "Other/surface", V) -- but not when somebody chose one
+done("sheet", "Player/surface", "Player/Surface", V)
+done("sheet", "rpm", "RPM", V)
 done("sheet", "/Load", "/Load", V)
 done("sheet", "Other/Load", "Other/Load", V)
 done("sheet", "Player/", "Player/", V)
 done("sheet", "", "", V)
 done("sheet", "$region_$track", "$region_$track", V)
-done("volume", "$track_Volume", "Mix/$track_Volume", { home = "Vehicles", names = { { n = "Mix/wood_Volume" } } })
+done("volume", "$track_Volume", "$track_Volume", { home = "Vehicles", names = { { n = "Mix/wood_Volume" } } })
 done("condition", "Load = $track", "Load = $track", V)
-done("condition", "surface = a/b", "Player/Surface = a/b", V)
+done("condition", "surface = a/b", "Surface = a/b", V)
 done("condition", "Player/Surface = grass", "Player/Surface = grass", V)
 done("Event", "Click", "Click", { names = { { n = "UI/Click" } } })
 done("Event", "ui/click", "UI/Click", { names = { { n = "UI/Click" } } })
 done("output", "cars", "SFX/Cars", { names = { { n = "SFX" }, { n = "SFX/Cars" } } })
+done("output", "Music/cars", "Music/cars", { names = { { n = "SFX" }, { n = "SFX/Cars" } } })
 done("position", "1000", "1000", { home = "", parameter = "RPM" })
 done("GroupTrack", "a/b", "a/b", { home = false })
 print(ok .. " ok, " .. bad .. " failed")

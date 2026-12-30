@@ -13,7 +13,7 @@ try:
     a.lua('press("+",2)'); a.lua('fill("search","tempo")'); a.lua(PAUSE+'press("Tempo Marker")'); check('searched and added a Tempo Marker',rows()[0][2][0][2][1],['Tempo Marker','$tempo',0]); a.lua(PAUSE); a.shot('h_tempo'); a.lua('U.close()')
     a.lua('press("×",4)'); check('removed again',len(rows()[0][2][0][2]),1)
     a.lua('press("+ Add")'); a.lua(PAUSE+'press("Another Event")'); check('another event, in the same folder',rows()[1],['Event','SFX/$region',0]); a.lua('press("×",4)'); check('one event left',len(rows()),1)
-    a.lua(PAUSE+'press("Render to FMOD") wait(function() return C.status and not C.busy end,60)'); check('rendering again adds nothing',a.lua('return {C.result.new,C.result.updated,C.result.written}'),[0,0,0]); a.shot('h_done')
+    a.lua(PAUSE+'press("Render to FMOD") wait(function() return C.status and not C.busy end,60)'); check('rendering again adds nothing',a.lua('return {C.result.new,C.result.updated,C.result.new_files,C.result.changed_files}'),[0,0,0,0]); a.shot('h_done')
     a.lua('C.rows={} C.load() ready()'); check('the setup is stored in the project',rows()[0][:2],['Event','SFX/$region']); check('bank build',a.build(),0)
     # every + offers what comes next, and nothing else
     a.lua('C.rows={Event("$region",Sheet("RPM",Track("$track")))} settle()'); a.lua('press("+",3)'); a.lua(PAUSE); a.shot('h_sheet'); a.lua('press("Single Instrument")'); a.lua(PAUSE); a.shot('h_places'); check('an instrument on a parameter sheet comes with a Position',rows()[0][2][0][2][0][2],[['Single Instrument','',[['Position','',0]]]])

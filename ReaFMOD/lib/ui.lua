@@ -13,9 +13,9 @@ local to_end = ImGui.CreateFunctionFromEEL("CursorPos = strlen(#Buf); SelectionS
 local to_name = ImGui.CreateFunctionFromEEL("InputTextCallback_DeleteChars(0, folder);") -- takes the folder out of a name
 ImGui.Attach(ctx, to_end) ImGui.Attach(ctx, to_name)
 
-local K = { -- colours, close to FMOD Studio's own
-  window = 0x424846FF, bar = 0x2C302FFF, black = 0x000000FF, row = 0x4D4D4DFF, deep = 0x1B1B1BFF, field = 0x262626FF, front = 0x59605DFF, line = 0x3B3B3BFF, track = 0x5A5A5AFF, lane = 0x444444FF, grid = 0x3A3A3AFF,
-  text = 0xFFFFFFFF, dim = 0xC4C7C6FF, yellow = 0xFCD13AFF, blue = 0x7FD8FFFF, green = 0x4DDC6AFF, red = 0xFF8A7AFF, orange = 0xF5AD68FF, grey = 0xA6ACA9FF, marker = 0xE2E2E2FF, loop = 0x38A5E8FF, curve = 0xFF4D5EFF, button = 0x191919FF, edge = 0x8D8D8DFF, hover = 0x3F6FA8FF,
+local K = { -- colours, close to FMOD Studio's own. Every text has a contrast of 4.5 or more, also under the mouse
+  window = 0x424846FF, bar = 0x2C302FFF, black = 0x000000FF, row = 0x3C3C3CFF, over = 0x434343FF, deep = 0x1B1B1BFF, field = 0x262626FF, front = 0x4A504DFF, mark = 0x2F3D49FF, track = 0x5A5A5AFF, lane = 0x444444FF, grid = 0x3A3A3AFF,
+  text = 0xFFFFFFFF, dim = 0xC4C7C6FF, yellow = 0xFCD13AFF, blue = 0x7FD8FFFF, green = 0x4DDC6AFF, red = 0xFF9485FF, orange = 0xF5AD68FF, grey = 0xAEB4B1FF, marker = 0xE2E2E2FF, loop = 0x38A5E8FF, curve = 0xFF4D5EFF, button = 0x191919FF, edge = 0x8D8D8DFF, hover = 0x3F6FA8FF,
 }
 local COLOR = { SingleSound = 0x3F8CF0FF, MultiSound = 0x37E3B4FF, SoundScatterer = 0x55E42FFF, ProgrammerSound = 0xEE3CB8FF }
 
@@ -148,15 +148,13 @@ end
 local function around(row)
   local env, names, sheet, logic, texts = { number = row.t == "position" and not row.place or row.t == "crossfade" }, kind(row).names, above(row)
   if row.place then
-    local folder, name = words.split(sheet)
-    folder = folder or C.home(sheet)
-    names, env.parameter = "parameter", folder ~= "" and folder .. "/" .. name or name
+    names, env.parameter = "parameter", sheet.v
   end
   env.gives, env.why = table.move(C.gives(row), 1, #C.gives(row), 1, {}), not unfinished(row) and select(2, C.wrong(row)) or nil
   if row.t == "crossfade" or kind(row).choices then return env end
   if logic then
     env.markers = C.session and C.session.markers or {}
-    env.wild = logic.t == "TempoMarker" and {} or kind(logic).logic == "region" and { "$region", "$regionnumber" } or { "$marker", "$markernumber", "$region", "$regionnumber" }
+    env.wild = logic.t == "TempoMarker" and {} or kind(logic).wild
     if logic.t == "TempoMarker" then env.special = { { "$tempo", "REAPER's tempo and time signature" } } end
   else
     env.wild, env.files = session.wildcards, {}
@@ -171,7 +169,7 @@ local function around(row)
   if not names then return env end
 
   if words.paths[names] then
-    env.home, env.title, env.names = C.home(row), "In FMOD", C.choices(names)
+    env.home, env.title, env.names = C.home(row.place and sheet or row), "In FMOD", C.choices(names)
     if row.t ~= "condition" and not row.place and not (words.split(row) or ""):find("$", 1, true) then -- the folder is in front of the name already
       for i, g in ipairs(env.gives) do env.gives[i] = { n = words.leaf(g.n), s = g.s, on = g.on } end
     end
@@ -216,14 +214,15 @@ local function suggestions(row, x0, name_w, enter)
     for _, x in ipairs(s.items or {}) do items[#items + 1], s.tree = x, s.tree or x.path end
   end
   if box.at == 0 and box.q and box.q:find("[^/%s]%s*$") and sections[1] and sections[1].items then box.at = 1 end -- something was typed: the first line is the one
-  if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow) then box.at = math.min(#items, box.at + 1) box.moved = true end
-  if ImGui.IsKeyPressed(ctx, ImGui.Key_UpArrow) then box.at = math.max(0, box.at - 1) box.moved = true end
-  local pick, marked = enter and items[box.at] or nil, items[box.at]
+  local at, first = box.at, 0
+  for i, x in ipairs(items) do if at == 0 and x.on then at, first = i, 1 end end -- the arrow keys go on from the folder that the row has
+  if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow) then at = math.min(#items, at + 1) box.at, box.moved = at, true end
+  if ImGui.IsKeyPressed(ctx, ImGui.Key_UpArrow) then at = math.max(first, at - 1) box.at, box.moved = at, true end
+  local pick, marked = enter and items[box.at] or nil, items[at]
   if marked and marked.path and ImGui.IsKeyPressed(ctx, marked.open and ImGui.Key_LeftArrow or ImGui.Key_RightArrow) then box.open[marked.path] = not marked.open end
   if lines == 0 then if enter then box = nil end return end
   ImGui.SetCursorPosX(ctx, x0 + name_w)
   ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.deep) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 0, 0)
-  local _, top = ImGui.GetCursorScreenPos(ctx)
   if ImGui.BeginChild(ctx, "list", -4, math.min(12.5, lines) * h + 10) then
     ImGui.SetCursorPosY(ctx, 5)
     local width, d, n = ImGui.GetContentRegionAvail(ctx), ImGui.GetWindowDrawList(ctx), 0
@@ -251,7 +250,7 @@ local function suggestions(row, x0, name_w, enter)
       for _, x in ipairs(s.items or {}) do
         n = n + 1
         local cx, cy = ImGui.GetCursorScreenPos(ctx)
-        if n == box.at or x.on and box.at == 0 then ImGui.DrawList_AddRectFilled(d, cx + 3, cy, cx + width - 3, cy + h, 0x3A4A57FF, 3) if box.moved then ImGui.SetScrollHereY(ctx, .5) box.moved = nil end end
+        if n == box.at or x.on and box.at == 0 then ImGui.DrawList_AddRectFilled(d, cx + 3, cy, cx + width - 3, cy + h, K.mark, 3) if box.moved then ImGui.SetScrollHereY(ctx, .5) box.moved = nil end end
         local left = 10 + (x.deep or 0) * 16 + (s.tree and 16 or 0)
         if x.path then -- the arrow opens it, the name takes it
           if ImGui.InvisibleButton(ctx, "Open " .. x.label .. "##" .. n, left - 2, h) then box.open[x.path], box.at, focus = not x.open, 0, box end
@@ -303,7 +302,7 @@ local function add_row(parent, m)
 end
 
 -- Things in FMOD that a new row could name, for the search in + Add: "foot" finds the bus SFX/Footsteps, and Surface its condition
-local function existing(list, q, target)
+local function existing(list, q)
   local out = {}
   for _, m in ipairs(list) do
     local names, n = words.rows[m.t].names, 0
@@ -318,6 +317,33 @@ local function existing(list, q, target)
   return out
 end
 
+-- Nothing in + Add has this name. Which row has it in its own +?
+local function elsewhere(q, target)
+  local hosts, found, seen = {}, nil, {}
+  local function go(t)
+    if seen[t] then return end
+    seen[t] = true
+    for _, x in ipairs(words.rows[t].add or {}) do
+      if not found and words.rows[x].n:lower():find(q, 1, true) then found = x end
+      go(x)
+    end
+  end
+  go("Event")
+  if not found then return "Nothing found" end
+  seen = {}
+  local function host(t)
+    for _, x in ipairs(words.rows[t].add or {}) do if x == found then
+      local n = words.rows[t].inst and "instrument" or words.rows[t].n
+      if not seen[n] then seen[n] = true hosts[#hosts + 1] = n end
+      if target and target.t == t then found = nil return end
+    end end
+  end
+  local name = words.rows[found].n
+  for _, t in ipairs { "Event", "timeline", "sheet", "ActionSheet", "GroupTrack", "SingleSound", "MultiSound", "SoundScatterer", "ProgrammerSound", "LoopRegion" } do if found then host(t) end end
+  if not found then return name .. " is there already" end
+  return ("%s is in the + of %s %s row"):format(name, hosts[1]:find("^[AEIOUi]") and "an" or "a", table.concat(hosts, " or "))
+end
+
 -- The list behind +. For the big button it is everything for the last event, plus another event.
 local function add_panel(parent)
   local target, list = parent, {}
@@ -327,7 +353,7 @@ local function add_panel(parent)
   local function into(m) return m.t ~= "Event" and target or nil end
   local q, shown = (add.q or ""):lower(), {}
   for _, m in ipairs(list) do if m.n:lower():find(q, 1, true) then shown[#shown + 1] = m end end
-  local there, width = q ~= "" and existing(list, q, target) or {}, ImGui.GetContentRegionAvail(ctx)
+  local there, width = q ~= "" and existing(list, q) or {}, ImGui.GetContentRegionAvail(ctx)
   local wide = 0 for _, m in ipairs(list) do wide = math.max(wide, ImGui.CalcTextSize(ctx, m.n) + 40) end
   local columns = math.max(1, (width - 10) // (wide + 6))
   local rows_there = math.min(8, #there)
@@ -367,7 +393,7 @@ local function add_panel(parent)
         ImGui.DrawList_AddText(d, x + width - 26 - w, middle(y, 24), K.grey, m.n)
       end
     end
-    if #shown == 0 and #there == 0 then ImGui.SetCursorPos(ctx, 10, 48) text("Nothing found", K.dim) end
+    if #shown == 0 and #there == 0 then ImGui.SetCursorPos(ctx, 10, 48) fit(elsewhere(q, target), width - 20, K.dim) end
     if enter then pick = pick or shown[1] or there[1] end
     if pick then add_row(into(pick), pick) elseif close or ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then add = nil end
     ImGui.EndChild(ctx) -- only when it was open: in a very small docker it is not
@@ -388,24 +414,29 @@ local function mark(row)
   local gives, new = C.gives(row), {}
   if #gives == 0 then return end
   if not C.look or not gives[1].s then if row.v:find("$", 1, true) or #gives > 1 then return count(#gives, noun), K.dim end return end
-  local on
-  for _, g in ipairs(gives) do if g.s == "new" then new[#new + 1] = g.n end on = on or g.on end
+  local on, gone = nil, {}
+  for _, g in ipairs(gives) do
+    if g.s == "new" then new[#new + 1] = g.n elseif g.s == "gone" then gone[#gone + 1] = g.n end
+    on = on or g.on
+  end
+  local function names(list) return table.concat(list, ", ", 1, math.min(20, #list)) .. (#list > 20 and ", …" or "") end
   if #new == 0 and on then return #gives > 1 and "other names" or "other name", K.grey, "These sounds are already in this event, on " .. on .. "." end
-  if #new == 0 then return #gives > 1 and #gives .. " in FMOD" or "in FMOD", K.grey end
-  if #new == #gives then return #new > 1 and #new .. " new" or "New", K.blue, #new > 1 and table.concat(new, ", ", 1, math.min(20, #new)) or nil end
-  if row.t == "condition" or row.place then return "+ " .. table.concat(new, ", "), K.blue end
-  return #new .. " new", K.blue, table.concat(new, ", ", 1, math.min(20, #new))
+  if #gone == #gives then return "removed", K.grey, "You removed this in FMOD Studio, so a render does not make it again." end
+  if #new == 0 then return #gives > 1 and #gives - #gone .. " in FMOD" or "in FMOD", K.grey, #gone > 0 and "You removed these in FMOD Studio, so a render does not make them again: " .. names(gone) or nil end
+  if #new == #gives then return #new > 1 and #new .. " new" or "New", K.blue, #new > 1 and names(new) or nil end
+  if row.t == "condition" or row.place then return "+ " .. list_for.some(new), K.blue, names(new) end
+  return #new .. " new", K.blue, names(new)
 end
 
--- The folder in front of a name. A click opens the list of folders, and there it can be typed too. Grey: nobody has to choose it, a parameter goes
--- where its event is and a bus into the master bus. Returns its width
+-- The folder in front of a name. A click opens the list of folders, and there it can be typed too. Grey: nobody chose it. A bus goes into the
+-- master bus, and a parameter is where FMOD has it, or a new one where its event is. Returns its width
 local function front(row, x, y, width, tall)
   local folder, name = words.split(row)
-  local home, bus, open_here = C.home(row), row.t == "output", box and box.id == row.id and box.folder
-  local follows = kind(row).names == "parameter" and (folder or home) == home
-  folder = folder or home
+  local home, bus, open_here, follows = C.home(row), row.t == "output", box and box.id == row.id and box.folder, not folder
+  folder = folder or C.gives(row).folder or home
   local says = folder == "" and bus and words.master or folder
   local shown = short(says, width * .5 - 34, true)
+  if shown == "…" then shown = "" end -- no room: only the icon
   local w = open_here and width * .65 or 30 + (shown ~= "" and ImGui.CalcTextSize(ctx, shown) + 4 or 0)
   local d = ImGui.GetWindowDrawList(ctx)
   ImGui.DrawList_AddRectFilled(d, x, y, x + w, y + tall, open_here and K.hover or K.front, 4, ImGui.DrawFlags_RoundCornersLeft)
@@ -414,9 +445,9 @@ local function front(row, x, y, width, tall)
     ImGui.SetCursorScreenPos(ctx, x + 26, y)
     ImGui.SetNextItemWidth(ctx, w - 26)
     if focus == box then ImGui.SetKeyboardFocusHere(ctx) focus = nil end
-    ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 2, (tall - ImGui.GetTextLineHeight(ctx)) / 2) ImGui.PushStyleColor(ctx, ImGui.Col_TextSelectedBg, 0xFFFFFF50)
+    ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 2, (tall - ImGui.GetTextLineHeight(ctx)) / 2) ImGui.PushStyleColor(ctx, ImGui.Col_TextSelectedBg, 0x00000066) ImGui.PushStyleColor(ctx, ImGui.Col_TextDisabled, 0xFFFFFFD0)
     local changed, v = ImGui.InputTextWithHint(ctx, "##folder", bus and "Bus" or "Folder", box.q or folder, ImGui.InputTextFlags_AutoSelectAll)
-    ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx)
+    ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx, 2)
     if changed then
       box.q, box.at, row.v = v, 0, words.join(row, words.tidy(v):gsub("/$", ""), name)
       edited()
@@ -430,19 +461,22 @@ local function front(row, x, y, width, tall)
     ImGui.PushStyleColor(ctx, ImGui.Col_Text, 0) ImGui.PushStyleColor(ctx, ImGui.Col_Button, 0) ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered, 0xFFFFFF22)
     if ImGui.Button(ctx, bus and "Bus##front" or "Folder##front", w, tall) then U.folder(row) end
     ImGui.PopStyleColor(ctx, 3)
-    if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, says == "" and words.none or follows and says .. ", same as the event" or says) end
-    ImGui.DrawList_AddText(d, x + 28, middle(y, tall), (follows or folder == "") and K.grey or K.text, shown)
+    local over = ImGui.IsItemHovered(ctx)
+    if over then ImGui.SetTooltip(ctx, says == "" and words.none or follows and says .. (folder == home and ", same as the event" or ", where it is in FMOD") or says) end
+    ImGui.DrawList_AddText(d, x + 28, middle(y, tall), (follows or folder == "") and not over and K.dim or K.text, shown)
   end
   return w
 end
 
+local function end_width(full) return math.max(68, math.min(112, full * .16)) end -- of what a row gives, before its + and ×
+
 -- Icon, name, box, and what it gives. Every line above "+ Add" is one of these. While somebody types, the list is under it.
 local function line(row, level)
   local full, x0, y0 = ImGui.GetContentRegionAvail(ctx), ImGui.GetCursorPosX(ctx), ImGui.GetCursorPosY(ctx)
-  local name_w, right, tall = math.min(256, full * .35), 112 + 24 + 24 + 10, ImGui.GetFrameHeight(ctx)
+  local name_w, right, tall = math.min(256, full * .35), end_width(full) + 24 + 24 + 10, ImGui.GetFrameHeight(ctx)
   local sx, sy = ImGui.GetCursorScreenPos(ctx)
   local near = ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_AllowWhenBlockedByActiveItem) and ImGui.IsMouseHoveringRect(ctx, sx, sy - 2, sx + full, sy + tall + 3)
-  if near then ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), sx - 2, sy - 2, sx + full + 2, sy + tall + 3, 0x585858FF, 4) end
+  if near then ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), sx - 2, sy - 2, sx + full + 2, sy + tall + 3, K.over, 4) end
   ImGui.SetCursorPosX(ctx, x0 + 8 + level * 16)
   put_icon(row.t)
   ImGui.SameLine(ctx, 0, 7) ImGui.AlignTextToFramePadding(ctx)
@@ -498,7 +532,7 @@ local function line(row, level)
   local label, color, more = mark(row)
   if color == K.red and not typing then ImGui.DrawList_AddRect(ImGui.GetWindowDrawList(ctx), bx, by, bx + bw, by + tall, K.red, 4, 0, 1.5) end
   if label and not typing then
-    ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, x0 + full - right + 8, y0 - math.max(0, pad - 5)) ImGui.AlignTextToFramePadding(ctx) fit(label, 106, color)
+    ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, x0 + full - right + 8, y0 - math.max(0, pad - 5)) ImGui.AlignTextToFramePadding(ctx) fit(label, right - 64, color)
     if more and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, more) end
   end
   at.enter, at.top, at.open = enter, by, open_here
@@ -718,7 +752,7 @@ local function timeline(e)
         local t = lane[1]
         if i > 24 then line(("and %d more"):format(#lanes - 24), 24, true) y = y + 24 break end
         line(listed and "" or t.n, 40) tell({ t }, 40)
-        local tags = {}
+        local tags, used = {}, lane_x -- used: where the last text of an instrument ends
         for _, m in ipairs(t["in"]) do if m.t == "volume" then
           ImGui.DrawList_AddBezierCubic(d, lane_x, y + 36, lane_x + lane_w * .5, y + 34, lane_x + lane_w * .6, y + 21, x0 + full, y + 20, K.curve, 2)
           tags[#tags + 1] = bare(m.n)
@@ -732,7 +766,9 @@ local function timeline(e)
           ImGui.DrawList_PushClipRect(d, a, y, b - 2, y + 40, true)
           local tx = (m.on and X(m.x + m.fades[1]) or a) + 5 -- next to the crossfade
           ImGui.DrawList_AddTextEx(d, bold, 13, tx, middle(y + 3, 17), K.black, (m.n or "") ~= "" and m.n or m.files and #m.files == 1 and m.files[1].f:match("([^/]*)%.%w+$") or words.rows[m.t].n) -- as FMOD calls it
-          ImGui.DrawList_AddTextEx(d, font, 13, tx, middle(y + 19, 20), K.text, not m.files and "Placeholder" or #m.files == 1 and "1 sound" or #m.files .. " in playlist")
+          local holds = not m.files and "Placeholder" or #m.files == 1 and "1 sound" or #m.files .. " in playlist"
+          ImGui.DrawList_AddTextEx(d, font, 13, tx, middle(y + 19, 20), K.text, holds)
+          used = math.max(used, math.min(b, tx + ImGui.CalcTextSize(ctx, holds)))
           ImGui.DrawList_PopClipRect(d)
           for _, c in ipairs(m["in"]) do tags[#tags + 1] = bare(c.n) end
         end
@@ -741,7 +777,14 @@ local function timeline(e)
           ImGui.DrawList_AddLine(d, from, y + (i == 1 and 37 or 4), to, y + (i == 1 and 4 or 37), K.black, 1.6)
         end end end
         if #tags > 0 then
-          local s = table.concat(tags, ", ") local w = ImGui.CalcTextSize(ctx, s)
+          local whole, room = table.concat(tags, ", "), math.max(24, x0 + full - 18 - used)
+          local s = whole
+          if ImGui.CalcTextSize(ctx, s) > room then -- a narrow window: only the values
+            for i, t in ipairs(tags) do tags[i] = t:gsub("^.- = ", "") end
+            s = cut(table.concat(tags, ", "), room)
+            if ImGui.IsWindowHovered(ctx) and ImGui.IsMouseHoveringRect(ctx, x0, y, x0 + full, y + 40) then ImGui.SetTooltip(ctx, whole) end
+          end
+          local w = ImGui.CalcTextSize(ctx, s)
           ImGui.DrawList_AddRectFilled(d, x0 + full - w - 14, y + 21, x0 + full - 3, y + 38, 0x1B1B1BE0, 3) ImGui.DrawList_AddText(d, x0 + full - w - 8, middle(y + 21, 17), K.text, s)
         end
         y = y + 40
@@ -760,7 +803,7 @@ local function event(e, name, first)
   local is_open = open[e.k] if is_open == nil then is_open = first end
   if ImGui.InvisibleButton(ctx, "##open", full, h) then open[e.k] = not is_open end
   local d = ImGui.GetWindowDrawList(ctx)
-  ImGui.DrawList_AddRectFilled(d, x, y, x + full, y + h - 1, ImGui.IsItemHovered(ctx) and 0x5A5A5AFF or K.row)
+  ImGui.DrawList_AddRectFilled(d, x, y, x + full, y + h - 1, ImGui.IsItemHovered(ctx) and K.over or K.row)
   arrow(d, x + 6, y + 8, is_open, K.dim)
   icon("event", x + 24, y + 6)
   local label, color = "", K.dim
@@ -787,9 +830,9 @@ local function events()
     f.new = f.new or l and l.folder
     f[#f + 1] = { e, name }
   end
-  local n = 0
+  local n, most = 0, 300
   for _, f in ipairs(folders) do
-    if n >= 300 then break end
+    if n == most then break end
     local deep = (f.path ~= "" or #folders > 1) and 22 or 0 -- events at the top level need no heading
     if deep > 0 then
       local x, y = ImGui.GetCursorScreenPos(ctx)
@@ -801,12 +844,13 @@ local function events()
       ImGui.Indent(ctx, deep)
     end
     for _, x in ipairs(f) do
+      if n == most then break end
       n = n + 1
-      if n > 300 then text(("and %d more"):format(#C.nodes - 300), K.dim) break end
       event(x[1], x[2], n == 1)
     end
     if deep > 0 then ImGui.Unindent(ctx, deep) end
   end
+  if #C.nodes > n then text(("and %d more events"):format(#C.nodes - n), K.dim) end
 end
 
 -- ---------- the window ----------
@@ -850,7 +894,7 @@ local function connection()
   if ok then ImGui.DrawList_AddCircleFilled(d, x + 15, y + h / 2 + 1, 4.5, K.green) else ImGui.DrawList_AddCircle(d, x + 15, y + h / 2 + 1, 4, more and K.yellow or K.edge, 0, 1.8) end
   ImGui.Dummy(ctx, 10, h) ImGui.SameLine(ctx, 0, 6)
   fit(s, full - 226, ok and K.text or more and K.yellow or K.dim)
-  if ok then ImGui.SameLine(ctx, 0, 8) text(more, K.edge) end
+  if ok then ImGui.SameLine(ctx, 0, 8) text(more, K.grey) end
   ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, full - 104, top - 4) dock_button()
   ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, full - 44, top - 4)
   if small("Help", "Tutorials and answers", K.dim, 44) then open_page(TUTORIALS) end
@@ -873,7 +917,9 @@ local function preset_list(width)
     local hit = choice(label, w or width, 24)
     if on then ImGui.DrawList_AddLine(d, x + 7, y + 12, x + 11, y + 16, K.text, 1.8) ImGui.DrawList_AddLine(d, x + 11, y + 16, x + 18, y + 7, K.text, 1.8) end
     local room = width - 34 - (hint and ImGui.CalcTextSize(ctx, hint) + 34 or 0)
-    ImGui.DrawList_AddText(d, x + 26, middle(y, 24), K.text, cut(label, room))
+    local says = cut(label, room)
+    if says ~= label and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, label) end
+    ImGui.DrawList_AddText(d, x + 26, middle(y, 24), K.text, says)
     if hint then ImGui.DrawList_AddText(d, x + width - 34 - ImGui.CalcTextSize(ctx, hint), middle(y, 24), K.grey, hint) end
     if hit then ImGui.CloseCurrentPopup(ctx) end
     return hit
@@ -904,7 +950,7 @@ end
 
 local function preset(full)
   local y, tall = ImGui.GetCursorPosY(ctx), ImGui.GetFrameHeight(ctx)
-  local left, right = math.min(256, (full - 22) * .35) + 20, 170 -- like the boxes of the rows
+  local left, right = math.min(256, (full - 22) * .35) + 20, math.max(130, end_width(full) + 58) -- like the boxes of the rows, with room for Save
   local w = full - left - right
   ImGui.AlignTextToFramePadding(ctx) text("Preset", K.text, bold)
   ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, left, y)
@@ -918,9 +964,8 @@ local function preset(full)
     for _, p in ipairs(presets) do there = there or p.saved and p.n == name end
     ImGui.SameLine(ctx, 0, 8)
     ImGui.BeginDisabled(ctx, name == "")
-    if ImGui.Button(ctx, there and "Replace" or "Save", 90, 0) or enter then
-      if name ~= "" then C.keep(name) naming = nil else naming.fresh = true end
-    end
+    if ImGui.Button(ctx, there and "Replace" or "Save", 90, 0) or enter and name ~= "" and not there then C.keep(name) naming = nil
+    elseif enter then naming.fresh = true end -- only the button replaces a preset
     ImGui.EndDisabled(ctx) ImGui.SameLine(ctx, 0, 4)
     if small("×", "Cancel") or escape then naming = nil end
   else
@@ -928,9 +973,11 @@ local function preset(full)
     ImGui.PushStyleColor(ctx, ImGui.Col_Text, 0)
     local pressed = ImGui.Button(ctx, "Preset", w, 0)
     ImGui.PopStyleColor(ctx)
+    local says = cut(C.preset or "No preset", w - 36)
+    if C.preset and says ~= C.preset and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, C.preset) end
     if pressed then presets = C.presets() if presets then ImGui.OpenPopup(ctx, "presets") end end
     local d = ImGui.GetWindowDrawList(ctx)
-    ImGui.DrawList_AddText(d, x + 8, middle(sy, tall), C.preset and K.text or K.grey, cut(C.preset or "No preset", w - 36))
+    ImGui.DrawList_AddText(d, x + 8, middle(sy, tall), C.preset and K.text or K.grey, says)
     ImGui.DrawList_AddTriangleFilled(d, x + w - 20, sy + tall / 2 - 2, x + w - 10, sy + tall / 2 - 2, x + w - 15, sy + tall / 2 + 4, K.dim)
     if C.preset and C.differs() then
       ImGui.SameLine(ctx, 0, 8)
@@ -954,6 +1001,9 @@ local function notes()
   if C.status and C.status.bad then for _, s in ipairs(C.result and C.result.problems or {}) do note(s, K.red) end end
   if C.look then
     for _, s in ipairs(C.look.problems or {}) do note(s, K.red) end
+    local by, order = {}, {}
+    for _, x in ipairs(C.look.shared or {}) do if not by[x[2]] then by[x[2]] = true order[#order + 1] = x[2] end end
+    if #order > 0 then note(("These files are also used by %s%s, which will get the new audio too."):format(table.concat(order, ", ", 1, math.min(3, #order)), #order > 3 and (" and %d more events"):format(#order - 3) or ""), K.yellow) end
     for _, e in ipairs(C.nodes) do for _, n in ipairs(e["in"]) do
       local _, l = C.state(n)
       if l and l.used and #l.used > 0 then
@@ -961,9 +1011,6 @@ local function notes()
         note(("%s gets %s. It is also used by %s."):format(words.leaf(n.n), w, #l.used > 3 and ("%s, %s and %d more events"):format(l.used[1], l.used[2], #l.used - 2) or table.concat(l.used, ", ")), K.yellow)
       end
     end end
-    local by, order = {}, {}
-    for _, x in ipairs(C.look.shared or {}) do if not by[x[2]] then by[x[2]] = 0 order[#order + 1] = x[2] end by[x[2]] = by[x[2]] + 1 end
-    if #order > 0 then note(("These files are also used by %s%s, which will get the new audio too."):format(table.concat(order, ", ", 1, math.min(3, #order)), #order > 3 and (" and %d more events"):format(#order - 3) or ""), K.yellow) end
   end
   return out
 end
@@ -996,18 +1043,23 @@ local function body()
     fit(s and (s.pattern ~= "" and s.pattern or "(project name)") or "", full - 180 - ImGui.CalcTextSize(ctx, s and s.source or ""), K.dim, mono)
   end
   ImGui.SetCursorPos(ctx, full - 138, y + 5)
+  ImGui.BeginDisabled(ctx, C.busy)
   if ImGui.Button(ctx, "Render settings…", 130, 0) then r.defer(function() r.Main_OnCommand(40015, 0) end) end
+  ImGui.EndDisabled(ctx)
   ImGui.Unindent(ctx, 10) ImGui.Dummy(ctx, 1, 4)
 
   local room = select(2, ImGui.GetContentRegionAvail(ctx))
   local list = notes()
-  local foot = 52 + math.min(4, #list) * ImGui.GetTextLineHeightWithSpacing(ctx)
+  local line, color = summary()
+  local foot = math.max(52, 16 + select(2, ImGui.CalcTextSize(ctx, line, nil, nil, false, full - 190))) + math.min(4, #list) * ImGui.GetTextLineHeightWithSpacing(ctx)
   if ImGui.BeginChild(ctx, "scroll", 0, room - foot) then
     ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.row) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 6, 5)
     if ImGui.BeginChild(ctx, "rows", 0, 0, ImGui.ChildFlags_AutoResizeY and (ImGui.ChildFlags_Border | ImGui.ChildFlags_AutoResizeY) or 0) then
+      ImGui.BeginDisabled(ctx, C.busy)
       rows(C.rows, 0)
       if add and add.id == 0 then add_panel(nil) into_view(add)
       elseif ImGui.Button(ctx, "+ Add", -1, 30) then add, box = { id = 0, fresh = true }, nil end
+      ImGui.EndDisabled(ctx)
       ImGui.EndChild(ctx)
     end
     ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx)
@@ -1033,8 +1085,16 @@ local function body()
     ImGui.EndChild(ctx)
   end
 
-  for i = 1, math.min(4, #list) do ImGui.Indent(ctx, 10) fit(i == 4 and #list > 4 and ("and %d more"):format(#list - 3) or list[i][1], full - 20, list[i][2]) ImGui.Unindent(ctx, 10) end
-  local line, color = summary()
+  ImGui.Indent(ctx, 10)
+  for i = 1, #list > 4 and 3 or #list do fit(list[i][1], full - 20, list[i][2]) end
+  if #list > 4 then
+    text(("and %d more"):format(#list - 3), K.dim)
+    if ImGui.IsItemHovered(ctx) then
+      local more = {} for i = 4, #list do more[i - 3] = list[i][1] end
+      ImGui.SetTooltip(ctx, table.concat(more, "\n", 1, math.min(20, #more)))
+    end
+  end
+  ImGui.Unindent(ctx, 10)
   ImGui.Dummy(ctx, 1, 2) ImGui.Indent(ctx, 10)
   local fy = ImGui.GetCursorPosY(ctx)
   ImGui.PushTextWrapPos(ctx, full - 180) ImGui.SetCursorPosY(ctx, fy + 2) text(line, color) ImGui.PopTextWrapPos(ctx)
@@ -1047,18 +1107,26 @@ local function body()
   ImGui.PopFont(ctx) ImGui.PopStyleColor(ctx, 4) ImGui.EndDisabled(ctx)
 end
 
+local shown_rows, was_over, was_front -- the rows in the last picture, and if the mouse and the keyboard were in the window then
 function U.frame()
+  if shown_rows ~= C.rows then shown_rows, box, add, naming, focus, go_on, moved, editing, typed = C.rows, nil end -- another project or preset: nothing goes on from the old rows
   C.help(box ~= nil)
   ImGui.SetNextWindowSize(ctx, WIDTH, HEIGHT, ImGui.Cond_FirstUseEver)
   go_there()
   ImGui.SetNextWindowSizeConstraints(ctx, 480, 320, 4000, 4000)
-  local colors = { { ImGui.Col_WindowBg, K.window }, { ImGui.Col_TitleBg, K.bar }, { ImGui.Col_TitleBgActive, K.bar }, { ImGui.Col_FrameBg, K.field }, { ImGui.Col_FrameBgHovered, 0x303030FF }, { ImGui.Col_FrameBgActive, 0x303030FF }, { ImGui.Col_Button, K.button }, { ImGui.Col_ButtonHovered, 0x3A3A3AFF }, { ImGui.Col_ButtonActive, 0x555555FF }, { ImGui.Col_Border, K.black }, { ImGui.Col_Text, K.text }, { ImGui.Col_HeaderHovered, 0x3A3A3AFF }, { ImGui.Col_HeaderActive, 0x555555FF }, { ImGui.Col_ScrollbarBg, 0 }, { ImGui.Col_TextSelectedBg, 0x3F6FA8FF } }
+  local colors = { { ImGui.Col_WindowBg, K.window }, { ImGui.Col_TitleBg, K.bar }, { ImGui.Col_TitleBgActive, K.bar }, { ImGui.Col_FrameBg, K.field }, { ImGui.Col_FrameBgHovered, 0x303030FF }, { ImGui.Col_FrameBgActive, 0x303030FF }, { ImGui.Col_Button, K.button }, { ImGui.Col_ButtonHovered, 0x3A3A3AFF }, { ImGui.Col_ButtonActive, 0x555555FF }, { ImGui.Col_Border, K.black }, { ImGui.Col_Text, K.text }, { ImGui.Col_TextDisabled, 0x9A9A9AFF }, { ImGui.Col_HeaderHovered, 0x3A3A3AFF }, { ImGui.Col_HeaderActive, 0x555555FF }, { ImGui.Col_ScrollbarBg, 0 }, { ImGui.Col_TextSelectedBg, 0x3F6FA8FF } }
   for _, c in ipairs(colors) do ImGui.PushStyleColor(ctx, c[1], c[2]) end
   local vars = { { ImGui.StyleVar_WindowPadding, 10, 6 }, { ImGui.StyleVar_FramePadding, 8, 5 }, { ImGui.StyleVar_FrameRounding, 4 }, { ImGui.StyleVar_ChildRounding, 5 }, { ImGui.StyleVar_WindowRounding, 7 }, { ImGui.StyleVar_ItemSpacing, 6, 4 }, { ImGui.StyleVar_PopupRounding, 5 } }
   for _, v in ipairs(vars) do ImGui.PushStyleVar(ctx, v[1], v[2], v[3]) end
   ImGui.PushFont(ctx, font)
   local visible, is_open = ImGui.Begin(ctx, "ReaFMOD", true, ImGui.WindowFlags_NoCollapse)
-  if visible then body() ImGui.End(ctx) end
+  if visible then
+    local over, front = ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_RootAndChildWindows | ImGui.HoveredFlags_AllowWhenBlockedByActiveItem), ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows)
+    if over and not was_over or front and not was_front then C.again() end
+    was_over, was_front = over, front
+    body()
+    ImGui.End(ctx)
+  end
   ImGui.PopFont(ctx)
   ImGui.PopStyleVar(ctx, #vars) ImGui.PopStyleColor(ctx, #colors)
   if C.unsaved and (not is_open or r.time_precise() - dirty_at > .6) then C.save() end

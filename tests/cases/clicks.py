@@ -36,7 +36,7 @@ try:
     click(NAME,SHEET); a.lua(PAUSE%.5); click(400,line(SHEET,2)); check('chose Speed, which is there',v(2),'/Speed')
     a.lua('C.rows[1].rows[1].v="A_very_long_name_that_does_not_fit_into_this_box" settle()'); click(330+60,SHEET); a.shot('c_long'); a.keys('x'); check('a click into a long name goes to its end',v(2),'A_very_long_name_that_does_not_fit_into_this_boxx'); a.shot('c_long_x'); a.keys(ESC)
     # presets: the list opens under the box, with a line every 28 pixels and 4 more after the separator
-    named=lambda: a.lua('settle() return {C.preset or "-",C.differs(),#C.presets()}'); BOX,SAVE,NONE,ONE=430,643,PRESET+35,PRESET+63
+    named=lambda: a.lua('settle() return {C.preset or "-",C.preset~=nil and C.differs(),#C.presets()}'); BOX,SAVE,NONE,ONE=430,643,PRESET+35,PRESET+63
     click(BOX,PRESET); click(BOX,650); check('opened the presets and clicked somewhere else',named(),['-',False,0])
     click(BOX,PRESET); a.shot('c_presets'); click(BOX,NONE+32); a.keys('Engine'); a.shot('c_preset_name'); click(SAVE,PRESET); check('saved a new preset',named(),['Engine',False,1])
     a.lua('C.rows[1].v="UI/$region"'); check('changed the rows',named(),['Engine',True,1]); a.shot('c_preset_changed'); click(SAVE,PRESET); check('Save',named(),['Engine',False,1])

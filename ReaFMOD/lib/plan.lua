@@ -20,8 +20,8 @@ function P.each(rows, fn, parent)
 end
 
 local tidy, leaf = words.tidy, words.leaf
--- The path of what a row names. row.home: the folder of its event, where a parameter goes that has no folder of its own
-local function whole(row, name) return not words.split(row) and row.home ~= "" and row.home .. "/" .. name or tidy(name) end
+-- The path of what a row names. row.home: the folder of its event, where a new parameter goes that has no folder of its own
+local function whole(row, name) return tidy(not words.split(row) and row.home ~= "" and row.home .. "/" .. name or name) end
 local function blank(s) return not s:find("%S") end
 local function split(v, mark) local out = {} for x in (v .. mark):gmatch("(.-)%" .. mark) do out[#out + 1] = x end return out end
 local function number(v) return v:find("^%s*[-+]?[%d.,]+%s*$") and tonumber((v:gsub(",", "."))) or nil end -- the same in fmod.js
@@ -67,13 +67,17 @@ local function matches(f, row) -- "Only files named"
   return s:match(p) or s:gsub("%.%w+$", ""):match(p) or s:match("[^/]*$"):gsub("%.%w+$", ""):match(p)
 end
 
--- What a marker or region row can use
-function P.for_marker(m)
-  local w = { ["$region"] = m.name, ["$marker"] = m.name, ["$regionnumber"] = m.number and tostring(m.number), ["$markernumber"] = m.number and tostring(m.number), ["$tempo"] = m.tempo and ("%.6g"):format(m.tempo) }
+-- Fills in the wildcards of a marker or region row. wild: the ones it has, see words.lua
+function P.for_marker(m, wild)
+  local w = {}
+  for _, x in ipairs(wild) do w[x] = x == "$tempo" and ("%.6g"):format(m.tempo or 0) or x:find("number") and tostring(m.number or "") or m.name or "" end
   return function(v) return (v:gsub("%$%a+", function(x) -- longest known wildcard first: $regionnumber before $region
     for i = #x, 2, -1 do local s = w[x:sub(1, i):lower()] if s then return s .. x:sub(i + 1) end end
   end)) end
 end
+
+-- Does this text ask for regions, and not for markers?
+function P.of_regions(text) return text:lower():find("$region", 1, true) ~= nil end
 
 -- The names a row gives, each with its files
 local function group(row, files)
@@ -139,6 +143,25 @@ local function neighbours(on)
   return hi - before
 end
 
+-- Events with the same parameter all ask for everything that any of them needs. Otherwise the next one would make the range of the first one wider,
+-- and a sound that goes on to the end of it would be wrong right after the render.
+local function share(nodes)
+  local by = {}
+  for _, e in ipairs(nodes) do for _, n in ipairs(e["in"]) do if n.t == "parameter" then
+    local all = by[n.n] or { on = {}, labels = {} }
+    by[n.n], all.on[#all.on + 1] = all, n
+    if n.needs.labels then all.named = true else all.ranged = true end
+    for k, v in pairs(n.needs) do
+      if k == "labels" then for _, l in ipairs(v) do if not all[l .. "\0"] then all[l .. "\0"] = true table.insert(all.labels, l) end end
+      elseif k == "lo" or k == "from" then all[k] = math.min(all[k] or v, v)
+      elseif k ~= "r" then all[k] = math.max(all[k] or v, v) end
+    end
+  end end end
+  for _, all in pairs(by) do if #all.on > 1 and not (all.named and all.ranged) then -- names in one and numbers in the other: FMOD says what is wrong
+    for _, n in ipairs(all.on) do n.needs = { labels = all.named and all.labels or nil, lo = all.lo, hi = all.hi, from = all.from, to = all.to, far = all.far, r = n.needs.r } end
+  end end
+end
+
 -- at(key): what FMOD says about something that is there: where an instrument starts that ReaFMOD did not put there, and "ActionSheet"
 -- for an event that has its sounds on one
 function P.build(rows, session, at)
@@ -172,7 +195,7 @@ function P.build(rows, session, at)
     elseif row.place and (v == "$position" or v == "$start") then problem(row, "not on a sheet", ("%s is a time, for the Timeline. On a parameter sheet, Position is a value of %s."):format(v, leaf(sheet.v)))
     elseif row.t == "TempoMarker" and v ~= "$tempo" then problem(row, "only $tempo", label(row) .. " takes the tempo from REAPER, with $tempo.") end
     if over then
-      local w = P.for_marker(over.t == "TempoMarker" and { tempo = 0 } or { name = "", number = "" })(v):match("%$%a+")
+      local w = P.for_marker({}, kind(over).wild)(v):match("%$%a+")
       if w then
         local region = kind(over).logic == "region"
         local real = f and f.w[v] and not f.w[v]:find(w, 1, true) -- a wildcard REAPER has, only not for this
@@ -356,14 +379,14 @@ function P.build(rows, session, at)
         if not after or after.start > ev.from + 1e-6 then list[#list + 1] = setmetatable({ start = math.max(m.start, ev.from) }, { __index = m }) end
       end
     elseif row.v:find("$", 1, true) then
-      local want = region or row.v:find("$region", 1, true) ~= nil
+      local want = region or P.of_regions(row.v)
       for _, m in ipairs(session.markers) do if m.region == want then list[#list + 1] = m end end
     else list = { { name = row.v, number = "", start = ev.from, guid = "one", single = true } } end
-    row.count = 0
-    for _, m in ipairs(list) do
-      local say = P.for_marker(m)
+    row.count = row.count or 0
+    for _, m in ipairs(list) do if m.start >= ev.from - 1e-6 and m.start < ev.to - 1e-6 then
+      local say = P.for_marker(m, kind(row).wild)
       local name = say(row.v)
-      if m.start >= ev.from - 1e-6 and m.start < ev.to - 1e-6 and (m.single or name ~= "") then
+      if m.single or name ~= "" then
         local node = { k = event.k .. "/" .. row.id .. ":" .. m.guid, t = row.t, n = name, set = {}, ["in"] = {}, row = row }
         put(node, "position", m.start - ev.from, "Position")
         if region then put(node, "length", m.region and m.stop - m.start or ev.to < math.huge and ev.to - ev.from or 1, "Length") end
@@ -372,7 +395,7 @@ function P.build(rows, session, at)
         event["in"][#event["in"] + 1] = node
         row.count = row.count + 1
       end
-    end
+    end end
   end
 
   -- An event that uses a parameter also has it, with every name and number its rows ask for.
@@ -403,7 +426,10 @@ function P.build(rows, session, at)
         needs.far = (closed or first == last) and stop or math.max(stop, last + gap) -- nothing says where the last one ends: it is as long as the others
         if needs.far <= first then needs.far = first + 1 end
       end
-      table.insert(event["in"], 1, { k = event.k .. "/parameter:" .. p.name, t = "parameter", n = p.name, needs = needs, set = {}, ["in"] = {}, also = p.rows })
+      local free = true -- did nobody choose a folder for it?
+      for row in pairs(p.rows) do free = free and not words.split(row) end
+      for _, u in ipairs(p) do free = free and not words.split(u.row) end
+      table.insert(event["in"], 1, { k = event.k .. "/parameter:" .. p.name, t = "parameter", n = p.name, free = free, needs = needs, set = {}, ["in"] = {}, also = p.rows })
     end
   end
 
@@ -433,7 +459,7 @@ function P.build(rows, session, at)
         ev.track = t.k
         for _, z in ipairs(c.rows) do if z.t == "volume" then
           local all = named(z, group(z, y.files))
-          for _, v in ipairs(all) do if not timeline(z, v.name) then t["in"][#t["in"] + 1] = { k = t.k .. "/" .. z.id .. ":" .. v.name, t = "volume", n = v.name, set = {}, ["in"] = {}, row = z } end end
+          for _, v in ipairs(all) do if not timeline(z, v.name) then t["in"][#t["in"] + 1] = { k = t.k .. "/" .. z.id .. ":" .. v.name, t = "volume", n = v.name, free = not words.split(z), set = {}, ["in"] = {}, row = z } end end
           z.count = (z.count or 0) + #all
         end end
         fill(t, c.rows, y.files, ev)
@@ -492,11 +518,11 @@ function P.build(rows, session, at)
           c.count = (c.count or 0) + #all
           for _, y in ipairs(all) do if not timeline(c, y.name) then
             ev.sheet = { p = y.name, cross = cross }
-            local p = uses(ev, y.name, c)
+            uses(ev, y.name, c)
             tracks(node, c.rows, y.files, ev, typed)
             local n, placed = 0, false
             for _, t in ipairs(node["in"]) do for _, m in ipairs(t["in"]) do if m.on and m.on.p == y.name then n, placed = n + 1, placed or m.on.min end end end
-            c.whole = n > 1 and not placed or nil
+            c.whole = c.whole or n > 1 and not placed or nil
             if cross and n > 0 and not placed then problem(cross.row, "no place", ("%s needs instruments with a Position on %s."):format(label(cross.row), leaf(y.name))) end
           end end
         end
@@ -505,6 +531,7 @@ function P.build(rows, session, at)
       if not some_only or #x.files > 0 or content(node) then nodes[#nodes + 1] = node else row.count = row.count - 1 end
     end
   end
+  share(nodes)
   return nodes, problems
 end
 
@@ -512,9 +539,9 @@ end
 function P.pack(nodes)
   local out = {}
   for i, n in ipairs(nodes) do
-    local c = { k = n.k, t = n.t, n = n.n, auto = n.auto, r = n.row and n.row.id, c = n.c, needs = n.needs }
+    local c = { k = n.k, t = n.t, n = n.n, auto = n.auto, r = n.row and n.row.id, c = n.c, needs = n.needs, free = n.free or nil }
     if n.on then c.on = {} for k, v in pairs(n.on) do c.on[k] = v end c.on.row, c.on.r = nil, n.on.row and n.on.row.id end
-    if n.files then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, f = f.src.to or f.f, new = f.src.written or f.src.unread, length = f.src.w_info and f.src.length } end end
+    if n.files then c.files = {} for j, f in ipairs(n.files) do c.files[j] = { k = f.k, n = f.f, f = f.src.to or f.f, new = f.src.written or f.src.unread, length = f.src.w_info and f.src.length } end end
     if #n.set > 0 then c.set = {} for j, s in ipairs(n.set) do c.set[j] = { k = s.k, v = s.v, l = s.l, auto = s.auto, guess = s.pending, names = s.names } end end
     if #n["in"] > 0 then c["in"] = P.pack(n["in"]) end
     out[i] = c
