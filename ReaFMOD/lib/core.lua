@@ -201,8 +201,9 @@ function C.ask_names() asked, ask_for, C.news = {}, {}, C.news + 1 end -- a list
 
 -- Messages for people are raised without a place in the code. Anything else is a mistake in ReaFMOD itself.
 local function message(err)
-  local where = tostring(err):match("[%w_]+%.lua:%d+: .*")
-  return where and "Something went wrong in ReaFMOD. Please report this: " .. where or tostring(err)
+  err = tostring(err)
+  local where = err:match("[%w_]+%.lua:%d+: .*") or err:match("^attempt to .*") or err:match("^bad argument .*")
+  return where and "Something went wrong in ReaFMOD: " .. where or err
 end
 
 for _, k in ipairs { "presets", "choose", "keep", "forget" } do -- what the window calls directly
@@ -215,10 +216,31 @@ for _, k in ipairs { "presets", "choose", "keep", "forget" } do -- what the wind
   end
 end
 
+-- What happened since the start, for a report on GitHub
+C.log = {}
+local function log(s)
+  C.log[#C.log + 1] = os.date("%H:%M:%S  ") .. s
+  if #C.log > 200 then table.remove(C.log, 1) end
+end
+local said, seen = {}, nil
+local function watch()
+  local function changed(kind, s) if s ~= said[kind] then said[kind] = s if s then log(s) end end end
+  local ok, link = C.link()
+  changed("link", ok and "Connected to FMOD Studio " .. C.fmod.version or link)
+  changed("step", C.progress and C.progress:match("^[%a ]*%a"))
+  changed("status", C.status and C.status.text)
+  changed("trouble", C.trouble)
+  if seen == C.news then return end
+  seen = C.news
+  changed("plan", C.session and words.count(#C.session.files, "file") .. ", " .. words.count(#C.nodes, "event"))
+  for kind, list in pairs { rows = C.problems, fmod = C.look and C.look.problems } do changed(kind, list[1] and table.concat(list, " ")) end
+end
+local function try(fn) return xpcall(fn, function(err) if message(err) ~= err then log(debug.traceback(err, 2)) end return err end) end
+
 function C.run(fn, quiet)
   if thread then return false end
   thread = coroutine.create(function()
-    local ok, err = pcall(fn)
+    local ok, err = try(fn)
     remember() -- also what was made before an error
     if not ok and not quiet then C.status = { bad = true, text = message(err) } end
     if not quiet then C.busy = false end
@@ -375,6 +397,7 @@ end
 local read_took = 0
 function C.update()
   bridge.update()
+  watch()
   if thread then
     local ok, err = coroutine.resume(thread)
     if not ok then C.status = { bad = true, text = message(err) } C.busy = false end
@@ -389,7 +412,7 @@ function C.update()
     last_read, read_took = now, r.time_precise() - now
     if f ~= fingerprint then
       if fingerprint and not C.busy then C.status = nil end -- something changed in REAPER, so the last message is old
-      local ok, err = pcall(replan)
+      local ok, err = try(replan)
       if not ok then C.status = { bad = true, text = message(err), plan = true } elseif C.status and C.status.plan then C.status = nil end
       if question() ~= answered then looked = false end -- a fader moves, and FMOD would give the same answer
       fingerprint = session.fingerprint(files)

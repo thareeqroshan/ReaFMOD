@@ -32,7 +32,9 @@ The first six start from an [example session](examples) and end with a finished 
 6. [A bus and a bank for your event](docs/mixer.md)
 7. [Presets for your next project](docs/presets.md)
 
-To look things up: [Rows and wildcards](docs/rows.md) and [Something is not working](docs/help.md). **Help** in the window brings you here too.
+To look things up: [Rows and wildcards](docs/rows.md) and [Troubleshooting](docs/help.md). **Help** in the window brings you here too.
+
+Something wrong, or something missing? Choose **Help > Report a problem…** or **Request a feature…** in the window, or [write it here](https://github.com/thareeqroshan/ReaFMOD/issues).
 
 ## How it works
 
@@ -104,6 +106,7 @@ Everything is a readable script. There is nothing to compile and no DLL.
 | `ReaFMOD.lua` | Starts it |
 | `lib/ui.lua`, `list.lua` | The window, and what its lists offer |
 | `lib/core.lua`, `plan.lua`, `session.lua`, `wav.lua`, `words.lua` | Reads REAPER's render settings, keeps the rows and presets, turns rows into a plan, renders |
+| `lib/report.lua` | Puts together the text when you report a problem. It sends nothing: your browser opens GitHub with it |
 | `lib/bridge.eel` | Connects to FMOD Studio on your own computer (127.0.0.1, port 3663). It is written in EEL2 because REAPER gives Lua no network access |
 | `lib/fmod.js` | Runs inside FMOD Studio, which only understands JavaScript |
 

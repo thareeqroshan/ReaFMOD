@@ -4,7 +4,7 @@
 
 You put four engine loops on a parameter called `RPM`, and let them fade into each other.
 
-**Session:** `examples/Engine/Engine.RPP`
+**Session:** `examples/Engine/Engine.RPP`, from the [example sessions](README.md#get-the-example-sessions)
 
 ![One track with four regions called 1000, 3000, 5000 and 7000](images/tutorials/engine-session.png)
 

@@ -4,7 +4,7 @@
 
 You take the jump from tutorial 2, send it to a bus, and put it into a bank, so it is ready for the game.
 
-**Session:** `examples/Jump/Jump.RPP`
+**Session:** `examples/Jump/Jump.RPP`, from the [example sessions](README.md#get-the-example-sessions)
 
 ## Steps
 

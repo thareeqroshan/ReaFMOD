@@ -14,7 +14,7 @@ The first six start from an example session and end with a finished event in FMO
 | 6 | [A bus and a bank for your event](mixer.md) | Output buses, banks, searching in FMOD |
 | 7 | [Presets for your next project](presets.md) | Saving rows and render settings, using them in every project |
 
-To look things up: [Rows and wildcards](rows.md) and [Something is not working](help.md).
+To look things up: [Rows and wildcards](rows.md) and [Troubleshooting](help.md).
 
 ## Get the example sessions
 

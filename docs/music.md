@@ -4,7 +4,7 @@
 
 You make a music event with three sections that loop until the game asks for the next one, and with a volume for every instrument group.
 
-**Session:** `examples/Music/Music.RPP`
+**Session:** `examples/Music/Music.RPP`, from the [example sessions](README.md#get-the-example-sessions)
 
 ![Three music tracks with the regions Calm, Tense and Battle, and the markers Start, Build and Drop](images/tutorials/music-session.png)
 

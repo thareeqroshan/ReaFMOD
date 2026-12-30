@@ -34,7 +34,7 @@ class FMOD(threading.Thread):
         if m: s.buf.setdefault(json.loads(m[1]),{})[int(m[2])]=json.loads(m[3]); return 'ok'
         if js.endswith('.run()'): s.script=re.search(r"version: '(\w+)'",''.join(s.buf['source'][i] for i in sorted(s.buf['source'])))[1]; return 'ready'
         name=re.match(r'__reafmod\.call\("(\w+)"',js)[1]; job=json.loads(''.join(v for _,v in sorted(s.buf.pop('job').items()))); return json.dumps(getattr(s,'do_'+name)(job))
-    def do_hello(s,j): return dict(project=s.project,id='{1}',assets='C:/none')
+    def do_hello(s,j): return dict(version='2.04.01',project=s.project,id='{1}',assets='C:/none')
     def do_choices(s,j): return [dict(n='Player/',folder=True),dict(n='Player/Steps/',folder=True,now=True),dict(n='UI/',folder=True)] if j['type']=='Event' else []
     def do_look(s,j):
         out=dict(nodes={},problems=[],bad={},shared=[],files={})

@@ -1,12 +1,11 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.6.2
+-- @version 0.7.0
 -- @changelog
---   Faster in big projects. With 500 files and 2,000 events in FMOD, the first look at the project takes less than a second instead of ten, and rendering again takes 8 seconds instead of 31
---   FMOD Studio's window goes on reacting during a big render, and ReaFMOD shows which file FMOD is reading
---   The window stays quick with hundreds of events, and long lists open faster
---   Moving a fader in REAPER does not ask FMOD any more
---   Fixed: an old message could stay when you pressed Render again
+--   Help > Report a problem and Request a feature: describe it in ReaFMOD, choose what to attach, see it in the preview, and continue on GitHub in your browser. ReaFMOD itself sends nothing
+--   After an error in ReaFMOD, a Report button appears next to Render to FMOD
+--   Help shows the version of ReaFMOD
+--   The tutorials say where to get their example sessions
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD
