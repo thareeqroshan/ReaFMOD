@@ -1,7 +1,7 @@
 """Clicks in the boxes and lists with the real mouse, so nobody can use the PC for half a minute. Every click checks first that the window under the mouse is ReaFMOD's. argv: version"""
 import sys; from applab import *; from reaperlab import idle, u, W, C
 if idle()<300 and '--now' not in sys.argv: sys.exit('Someone is using this PC. Try later, or add --now.')
-a=App(sys.argv[1],'Clicks',window=True); PAUSE='local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>%s end) '; X,Y=200,60; ESC,TAB=0x1B,0x09
+FILE=LAB/'reaper/cfg/ReaFMOD presets.json'; FILE.unlink(missing_ok=True); a=App(sys.argv[1],'Clicks',window=True); PAUSE='local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>%s end) '; X,Y=200,60; ESC,TAB=0x1B,0x09
 u.WindowFromPoint.restype=W.HWND; u.WindowFromPoint.argtypes=[W.POINT]; was=W.POINT(); u.GetCursorPos(C.byref(was)); last=None
 def click(x,y): # in the window
     global last; now=W.POINT(); u.GetCursorPos(C.byref(now))
@@ -10,7 +10,7 @@ def click(x,y): # in the window
     if p.value!=a.reaper.pid: raise RuntimeError('another window is there')
     u.SetCursorPos(X+x,Y+y); last=(X+x,Y+y); time.sleep(.25); u.mouse_event(2,0,0,0,0); time.sleep(.09); u.mouse_event(4,0,0,0,0); a.lua(PAUSE%.6)
 v=lambda i=1: a.lua('return C.rows[1]'+('.v' if i==1 else '.rows[1].v')); listed=lambda: [x[1] for x in a.lua('return U.listed()') if x[0]=='>']
-EVENT,SHEET,FRONT,NAME=139,174,290,500; line=lambda y,n: y+36+(n-1)*23 # the middle of a line in the list under a row
+PRESET,EVENT,SHEET,FRONT,NAME=85,177,212,290,500; line=lambda y,n: y+36+(n-1)*23 # the middle of a line in the list under a row
 try:
     a.js('''var w=P.workspace,f=P.create("EventFolder");f.name="Player";f.folder=w.masterEventFolder;var e=P.create("Event");e.name="Footsteps";e.folder=f;f=P.create("EventFolder");f.name="UI";f.folder=w.masterEventFolder;w.addGameParameter({name:"Speed",type:P.parameterType.User,min:0,max:10});return 1''')
     a.lua('track("grass",{1}) region("step",1,1.5,1) matrix() settings("$track_$region",8,3) C.load() AT=%d KEYS=true ready() C.rows={Event("$region",Sheet("RPM"))} settle()'%X)
@@ -28,5 +28,13 @@ try:
     click(NAME,SHEET); a.keys('x'); check('typed where the click was: at the end of a short name',v(2),'RPMx'); a.keys(ESC); check('Escape',v(2),'RPM')
     click(NAME,SHEET); a.lua(PAUSE%.5); click(400,line(SHEET,2)); check('chose Speed, which is there',v(2),'/Speed')
     a.lua('C.rows[1].rows[1].v="A_very_long_name_that_does_not_fit_into_this_box" settle()'); click(330+60,SHEET); a.shot('c_long'); a.keys('x'); check('a click into a long name goes to its end',v(2),'A_very_long_name_that_does_not_fit_into_this_boxx'); a.shot('c_long_x'); a.keys(ESC)
+    # presets: the list opens under the box, with a line every 28 pixels and 4 more after the separator
+    named=lambda: a.lua('settle() return {C.preset or "-",C.differs(),#C.presets()}'); BOX,SAVE,NONE,ONE=430,643,PRESET+35,PRESET+63
+    click(BOX,PRESET); click(BOX,650); check('opened the presets and clicked somewhere else',named(),['-',False,0])
+    click(BOX,PRESET); a.shot('c_presets'); click(BOX,NONE+32); a.keys('Engine'); a.shot('c_preset_name'); click(SAVE,PRESET); check('saved a new preset',named(),['Engine',False,1])
+    a.lua('C.rows[1].v="UI/$region"'); check('changed the rows',named(),['Engine',True,1]); a.shot('c_preset_changed'); click(SAVE,PRESET); check('Save',named(),['Engine',False,1])
+    a.lua('C.rows[1].v="Player/$region" settle()'); click(BOX,PRESET); a.shot('c_preset_back'); click(BOX,ONE+60); check('back to the saved preset',(v(),named()),('UI/$region',['Engine',False,1]))
+    click(BOX,PRESET); click(BOX,NONE); check('no preset',named()[0],'-'); click(BOX,PRESET); click(340,ONE); check('chose the preset',(v(),named()),('UI/$region',['Engine',False,1])); click(BOX,PRESET); click(BOX,NONE)
+    a.lua('MB=reaper.MB reaper.MB=function(s) ASKED=s return 2 end'); click(BOX,PRESET); click(573,ONE); check('× asks first',a.lua('return ASKED~=nil') and named(),['-',False,1]); a.lua('reaper.MB=function() return 1 end'); click(BOX,PRESET); click(573,ONE); check('and deletes it',named(),['-',False,0]); a.lua('reaper.MB=MB')
 except Exception as e: print('!!',str(e)[:1500]); a.shot('c_fail'); check('ran',False)
-finally: u.SetCursorPos(was.x,was.y); a.close(); done()
+finally: u.SetCursorPos(was.x,was.y); a.close(); FILE.unlink(missing_ok=True); done()

@@ -14,6 +14,20 @@ local function str(k, v) local _, s = r.GetSetProjectInfo_String(0, k, v or "", 
 local function num(k, v) return r.GetSetProjectInfo(0, k, v or 0, v ~= nil) end
 S.str, S.num = str, num
 
+-- All of REAPER's render settings but the folder, because the files go into FMOD. new: settings to change first
+local numbers = { "RENDER_SETTINGS", "RENDER_BOUNDSFLAG", "RENDER_STARTPOS", "RENDER_ENDPOS", "RENDER_CHANNELS", "RENDER_SRATE", "RENDER_TAILFLAG", "RENDER_TAILMS", "RENDER_ADDTOPROJ", "RENDER_DITHER",
+  "RENDER_NORMALIZE", "RENDER_NORMALIZE_TARGET", "RENDER_BRICKWALL", "RENDER_FADEIN", "RENDER_FADEOUT", "RENDER_FADEINSHAPE", "RENDER_FADEOUTSHAPE", "RENDER_PADSTART", "RENDER_PADEND", "RENDER_TRIMSTART", "RENDER_TRIMEND", "RENDER_DELAY" }
+local texts = { "RENDER_PATTERN", "RENDER_FORMAT", "RENDER_FORMAT2" }
+function S.settings(new)
+  local out = {}
+  for _, k in ipairs(numbers) do out[k] = num(k, new and new[k]) end
+  for _, k in ipairs(texts) do out[k] = str(k, new and new[k]) end
+  if new then return S.settings() end
+  if num("PROJECT_SRATE_USE") == 1 and out.RENDER_SRATE == num("PROJECT_SRATE") then out.RENDER_SRATE = 0 end -- the project's own: REAPER writes it as 0 after a render
+  if out.RENDER_BOUNDSFLAG ~= 0 then out.RENDER_STARTPOS, out.RENDER_ENDPOS = nil, nil end -- they only count for a custom time range
+  return out
+end
+
 function S.staging() return r.GetResourcePath():gsub("\\", "/") .. "/ReaFMOD render" end
 
 -- Every path in RENDER_TARGETS starts with the folder. Names may contain ";", so cut at the folder and not at ";".

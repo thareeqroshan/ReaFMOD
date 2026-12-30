@@ -1,7 +1,7 @@
 """Types in the boxes with real key presses and chooses from the lists. Real desktop, off-screen, without taking the focus. argv: version"""
 import sys; from applab import *; from reaperlab import idle
 if idle()<300 and '--now' not in sys.argv: sys.exit('Someone is using this PC. Try later, or add --now.')
-a=App(sys.argv[1],'Keys',window=True); ENTER,ESC,TAB,DOWN,UP,END,BACK=0x0D,0x1B,0x09,0x28,0x26,0x23,0x08
+FILE=LAB/'reaper/cfg/ReaFMOD presets.json'; FILE.unlink(missing_ok=True); a=App(sys.argv[1],'Keys',window=True); ENTER,ESC,TAB,DOWN,UP,END,BACK=0x0D,0x1B,0x09,0x28,0x26,0x23,0x08
 PAUSE='local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>%s end) '
 rows=lambda: a.lua('local function f(l) local o={} for i,x in ipairs(l) do o[i]={W.rows[x.t].n,x.v,#x.rows>0 and f(x.rows) or 0} end return o end return f(C.rows)')
 def shot(n,w=780,h=760): a.lua('WIDTH=%d HEIGHT=%d '%(w,h)+PAUSE%.6); a.shot('k_'+n)
@@ -35,5 +35,7 @@ try:
     add('surf',ENTER); check('+ Add makes a sheet for the same parameter',rows()[0][2][-1][:2],['Parameter Sheet','/Surface']); add('audio tr',ENTER,to='Parameter Sheet'); add('single',ENTER,to='Audio Track',nth=2); a.lua(PAUSE%.6); print(listed()); shot('place'); a.keys('$tr',ENTER); a.lua('settle()'); check('its instrument asks for the place, with the labels',rows()[0][2][-1][2][0][2],[['Single Instrument','',[['Position','$track',0]]]]); shot('placed',780,900); a.lua('table.remove(C.rows[1].rows) C.changed()')
     add('bank',ENTER); a.lua(PAUSE%1.4); print(listed()); check('banks are in the project, not in the event',listed()[:3],[['#','In FMOD'],['>','Master',''],['>','Player','']]); a.keys('Amb'); print(listed()); shot('bank_new'); a.keys(ENTER); a.lua('settle()'); check('a new bank',rows()[0][2][-1][:2],['Bank','Amb']); shot('all'); shot('narrow',480,900)
     print('problems',a.lua('return C.look.problems')); print(a.lua('return render()',120)); a.lua('settle()'); shot('rendered',780,900); check('nothing has changed',a.lua('return C.expect()'),'No changes')
+    name=lambda: a.lua('KEYS=true press("Preset") '+PAUSE%.5+'press("Save as new preset…") '+PAUSE%.5); name(); a.keys('Foot',ESC); a.lua(PAUSE%.3); check('Escape: no preset',a.lua('return C.preset or "-"'),'-'); name(); a.keys(ENTER); a.lua(PAUSE%.3); check('a preset needs a name',a.lua('return C.preset or "-"'),'-')
+    a.keys('Footsteps'); shot('preset_name'); a.keys(ENTER); a.lua(PAUSE%.3); check('Enter saves it',a.lua('return {C.preset or "-",#C.presets()}'),['Footsteps',1]); name(); a.keys('Footsteps'); shot('preset_there'); a.keys(ESC); a.lua(PAUSE%.3); check('Escape again',a.lua('return C.preset'),'Footsteps')
 except Exception as e: print('!!',str(e)[:1500]); a.shot('k_fail'); check('ran',False)
-finally: a.close(); done()
+finally: a.close(); FILE.unlink(missing_ok=True); done()

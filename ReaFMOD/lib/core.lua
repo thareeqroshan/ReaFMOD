@@ -7,7 +7,7 @@ local bridge, session, plan, wav, words = require "bridge", require "session", r
 local C = { rows = {}, nodes = {}, problems = {}, session = nil, fmod = nil, look = nil, status = nil, busy = false, at = {} }
 
 local SEC = "ReaFMOD"
-local next_id, thread, fingerprint, last_read, changed_at, looked, look_again = 1, nil, nil, 0, 0, false, 0
+local thread, fingerprint, last_read, changed_at, looked, look_again = nil, nil, 0, 0, false, 0
 
 -- ---------- setup, saved in the REAPER project ----------
 
@@ -30,22 +30,24 @@ local function load_json(key)
   return fine and v or nil
 end
 
-function C.row(t, v, rows)
-  next_id = next_id + 1
-  return { id = tostring(next_id), t = t, v = v or "", rows = rows or {} }
-end
+-- id: a number that no other row has, in any project. A preset keeps them, so what ReaFMOD made with it earlier is found again
+function C.row(t, v, rows) return { id = tostring(tonumber(r.genGuid(""):match("%x+"), 16)), t = t, v = v or "", rows = rows or {} } end
 
-local function clean(rows) -- only what belongs in the project file
+local function clean(rows, change) -- only what belongs in a file
   local out = {}
-  for i, row in ipairs(rows) do out[i] = { id = row.id, t = row.t, v = row.v, rows = #row.rows > 0 and clean(row.rows) or nil } end
+  for i, row in ipairs(rows) do out[i] = { id = row.id, t = row.t, v = change and change(row) or row.v, rows = #row.rows > 0 and clean(row.rows, change) or nil } end
   return #out > 0 and out or json.empty_array
+end
+local function read(rows)
+  plan.each(rows, function(row) row.rows = row.rows or {} end)
+  return rows
 end
 
 function C.save()
   local still = C.rendered == session.fingerprint() -- saving the rows is no change of the sounds
   C.unsaved = false
   if not there() then return end
-  C.stored = json.encode { next_id = next_id, rows = clean(C.rows) }
+  C.stored = json.encode { preset = C.preset, base = C.base, rows = clean(C.rows) }
   store("rows", C.stored)
   if still then C.rendered = session.fingerprint() end
 end
@@ -69,10 +71,8 @@ function C.load()
   C.project = r.EnumProjects(-1)
   local s = load_json("rows")
   C.stored, C.default = stored("rows"), default_name()
-  if s then
-    next_id, C.rows = s.next_id, s.rows
-    plan.each(C.rows, function(row) row.rows = row.rows or {} end)
-  else C.rows = C.default_rows() end
+  C.preset, C.base = s and s.preset, s and s.base
+  C.rows = s and read(s.rows) or C.default_rows()
   C.changed()
 end
 
@@ -85,6 +85,74 @@ local function remember(mem, res)
   local all = load_json("links") or {}
   all[C.fmod.id] = mem
   store("links", json.encode(all))
+end
+
+-- ---------- presets: rows, and the render settings they were made for ----------
+
+local function read_file(path) local f = io.open(path, "rb") if not f then return nil end local s = f:read("a") f:close() return s end
+
+-- They are in a file for all projects: { [name] = { rows, render } }. A project keeps its own version of those that are different in it, so nobody loses
+-- anything by choosing another one. "" are the rows without a preset.
+local FILE = r.GetResourcePath() .. "/ReaFMOD presets.json"
+local function read_presets()
+  local fine, all = pcall(json.decode, read_file(FILE) or "{}")
+  if not fine then error("Your presets cannot be read. They are in " .. FILE, 0) end
+  return all, load_json("presets") or {}
+end
+local function write_presets(all, own)
+  local f, why = io.open(FILE, "wb")
+  if not f then error("Your presets cannot be saved: " .. why, 0) end
+  f:write(json.encode(all)) f:close()
+  store("presets", json.encode(own))
+end
+
+-- The open rows as they would be in a preset. A parameter in the folder of its event goes there in the next project too, so it needs no folder of its own.
+local function version()
+  return { render = session.settings(), rows = clean(C.rows, function(row)
+    local folder, text = words.split(row)
+    return words.rows[row.t].names == "parameter" and folder == C.home(row) and text
+  end) }
+end
+function C.differs() return not C.preset or json.encode(version()) ~= C.base end -- from the preset as it was saved
+
+function C.presets()
+  local out, all, own = {}, read_presets()
+  local names = { [C.preset or ""] = true }
+  for _, list in ipairs { all, own } do for n in pairs(list) do names[n] = true end end
+  for n in pairs(names) do if n ~= "" then out[#out + 1] = { n = n, open = n == C.preset, saved = all[n] ~= nil, differs = own[n] ~= nil or n == C.preset and C.differs() } end end
+  table.sort(out, function(a, b) return a.n:lower() < b.n:lower() end)
+  return out
+end
+
+-- name: nil for no preset. saved: as it was saved, without what is different in this project
+function C.choose(name, saved)
+  if C.unsaved then C.save() end
+  local all, own = read_presets()
+  if C.stored ~= "" and (C.differs() or not all[C.preset]) then own[C.preset or ""] = { rows = clean(C.rows), render = session.settings() } end
+  local mine = not saved and own[name or ""]
+  local p = mine or all[name]
+  if name and not p then return end
+  own[name or ""] = nil
+  if p then session.settings(p.render) end
+  C.rows, C.preset = p and read(p.rows) or C.default_rows(), name
+  C.base = name and json.encode(mine and (all[name] or {}) or version())
+  store("presets", json.encode(own))
+  C.status = nil
+  C.save() C.changed()
+end
+
+function C.keep(name) -- saves the open rows as this preset
+  local all, own = read_presets()
+  all[name], own[name] = version(), nil
+  write_presets(all, own)
+  C.preset, C.base, C.status = name, json.encode(all[name]), nil
+  C.save()
+end
+
+function C.forget(name)
+  local all, own = read_presets()
+  all[name], own[name] = nil, nil
+  write_presets(all, own)
 end
 
 -- ---------- what is in FMOD ----------
@@ -111,6 +179,16 @@ end
 local function message(err)
   local where = tostring(err):match("[%w_]+%.lua:%d+: .*")
   return where and "Something went wrong in ReaFMOD. Please report this: " .. where or tostring(err)
+end
+
+for _, k in ipairs { "presets", "choose", "keep", "forget" } do -- what the window calls directly
+  local fn = C[k]
+  C[k] = function(...)
+    if other_project() then return C.load() end
+    local ok, v = pcall(fn, ...)
+    if ok then return v end
+    C.status = { bad = true, text = message(v) }
+  end
 end
 
 function C.run(fn, quiet)
@@ -306,8 +384,6 @@ function C.update()
 end
 
 -- ---------- render to FMOD ----------
-
-local function read_file(path) local f = io.open(path, "rb") if not f then return nil end local s = f:read("a") f:close() return s end
 
 local function clear(folder)
   local files, folders, i = {}, {}, 0

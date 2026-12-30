@@ -32,6 +32,7 @@ local function open_window()
   function I.Button(ctx, label, ...) local b = real.Button(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.Selectable(ctx, label, ...) local b = real.Selectable(ctx, label, ...) return hit((label:gsub("##.*", ""))) or b end
   function I.InputTextWithHint(ctx, id, hint, v, ...)
+    if id == "##name" then local a, b = real.InputTextWithHint(ctx, id, hint, v, ...) if typed and typed[1] == "name" then b, typed = typed[2], nil return true, b end return a, b end
     if id ~= "##q" then
       local a, b = real.InputTextWithHint(ctx, id, hint, v, ...)
       if typed and id == "##v" and typed[1] == v then boxes = boxes + 1 if boxes == typed[3] then b = typed[2] typed = nil return true, b end end
