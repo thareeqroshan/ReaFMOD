@@ -43,7 +43,7 @@ Next: [Footsteps with variations](variations.md)
 
 ## Updates
 
-**Extensions > ReaPack > Synchronize packages** brings the newest version. Your rows are saved in each REAPER project, so an update does not touch them.
+**Extensions > ReaPack > Synchronize packages** brings the newest version. Your rows are saved in each REAPER project, and your presets in REAPER's resource folder, so an update does not touch them.
 
 ## Without ReaPack
 

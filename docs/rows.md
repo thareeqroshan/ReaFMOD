@@ -2,8 +2,6 @@
 
 [← Tutorials](README.md)
 
-[Presets](#presets) keep the rows for the next project.
-
 ## Three rules
 
 1. **A wildcard splits.** `$track` in an Audio Track row makes one track per REAPER track.
@@ -19,10 +17,12 @@ The end of a row tells you what it gives, before you render:
 | `New`, `3 new` | not in FMOD yet. ReaFMOD makes it |
 | `in FMOD`, `3 in FMOD` | there already. ReaFMOD uses it |
 | `+ wood` | a new label for a parameter that is there |
+| `other name` | the sounds are in this event already, under another name. Point at it to see which one |
+| `whole range` | every sound covers the whole parameter sheet, so they all play together. A **Position** gives each one its place |
 | `0 tracks` in yellow | nothing fits. Look at the wildcard |
 | a few red words | the row cannot work like this. The sentence at the bottom says why, and **Render to FMOD** waits until it is fixed |
 
-**Preview** says the same for every event and track: **New**, **Updated** or **No change**, and what will be different, for example `Crossfade: 200 → 500` or `keeps your Position`.
+**Preview** says the same for every event and track: **New**, **Updated** or **No change**, and what will be different, for example `Crossfade: 200 → 500` or `keeps your Position`. **Removed in FMOD** is something you deleted inside an event. ReaFMOD does not bring it back.
 
 ## Typing in a box
 
@@ -121,15 +121,14 @@ You can mix text and wildcards: `SFX/$parenttrack/$region`.
 
 ## Presets
 
-A preset is the rows together with REAPER's render settings. Make one for each kind of export, such as footsteps and music. Choosing it changes both, so you only have to press **Render to FMOD**.
-
-![The list of presets, with one that was changed in this project](images/presets.png)
+A preset is the rows together with REAPER's render settings. Make one for each kind of export, such as footsteps and music. Choosing it changes both, so you only have to press **Render to FMOD**. [Tutorial 7](presets.md) shows it step by step.
 
 - **Save as new preset…** is in the list at the top of the window. Every REAPER project on your computer has the same list.
 - You can change the rows after choosing a preset. The change stays in this project, also when you choose another preset and come back. The list says **changed in this project**.
 - **Save** puts your change into the preset. Projects that use it keep the rows they have until you choose the preset there again.
 - **Go back to the saved preset** undoes your changes in this project.
 - **No preset** has the rows that you did not save as a preset.
+- **only in this project** means that the project uses a preset that is not in your list, because it is from another computer or was deleted. Its rows are all there. **Save as new preset…** puts it into your list.
 - **×** deletes a preset. Nothing changes in FMOD.
 
 A preset does not know which tracks, items or regions are selected in a project, or the **Region Render Matrix**. You choose those in every project.

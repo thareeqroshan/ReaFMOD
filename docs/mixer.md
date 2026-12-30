@@ -1,6 +1,6 @@
 # 6. A bus and a bank for your event
 
-[← Tutorials](README.md) · Look things up: [Rows and wildcards](rows.md)
+[← Tutorials](README.md) · Next: [Presets for your next project](presets.md)
 
 You take the jump from tutorial 2, send it to a bus, and put it into a bank, so it is ready for the game.
 

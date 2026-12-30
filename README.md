@@ -4,7 +4,7 @@
 
 REAPER's render settings decide which files exist. Wildcards decide where they go in FMOD: events, sheets, audio tracks, instruments, markers, loop regions, buses. If you know ReaWwise, you know the idea.
 
-![Three REAPER tracks and three regions become one event with three Multi Instruments at their own times](docs/images/layers.png)
+![Three REAPER tracks and three regions become one event with three Multi Instruments at their own times](docs/images/tutorials/layers-2.png)
 
 ## Install
 
@@ -22,7 +22,7 @@ From FMOD Studio 2.03.14 on, also turn on **Edit > Preferences… > Interface > 
 
 ## Tutorials
 
-Each one starts from an [example session](examples) and ends with a finished event.
+The first six start from an [example session](examples) and end with a finished event. The last one saves your setup for the next project.
 
 1. [Footsteps with variations](docs/variations.md)
 2. [A jump in layers](docs/layers.md)
@@ -30,6 +30,7 @@ Each one starts from an [example session](examples) and ends with a finished eve
 4. [Music that follows the game](docs/music.md)
 5. [A car engine](docs/engine.md)
 6. [A bus and a bank for your event](docs/mixer.md)
+7. [Presets for your next project](docs/presets.md)
 
 To look things up: [Rows and wildcards](docs/rows.md) and [Something is not working](docs/help.md). **Help** in the window brings you here too.
 
@@ -42,8 +43,6 @@ To look things up: [Rows and wildcards](docs/rows.md) and [Something is not work
 5. Look at **Preview**. Every line says if it is **New**, **Updated** or **No change**, and what will be different.
 6. Press **Render to FMOD**.
 
-Save it as a [preset](docs/rows.md#presets) to use it again. A preset has the rows and REAPER's render settings, for all your projects.
-
 These rows make footsteps that follow the surface. The parameter and its labels come from the names in REAPER:
 
 ```text
@@ -54,7 +53,18 @@ Event                       Player/Footsteps
         Parameter Condition Surface = $track
 ```
 
-![A music event with markers, conditional loop regions and volume automation per track](docs/images/music.png)
+![A music event with markers, conditional loop regions and volume automation per track](docs/images/tutorials/music-2.png)
+
+## Presets
+
+A preset keeps the rows together with REAPER's render settings. Make one for footsteps and one for music. Choosing it switches both, and you only have to press **Render to FMOD**.
+
+![The list of presets, with Footsteps, which was changed in this project, and Music](docs/images/tutorials/presets-1.png)
+
+- Every REAPER project on your computer has the same list.
+- Each project remembers its own changes. The preset itself changes only when you press **Save**.
+
+[How to use presets](docs/presets.md)
 
 ## Render as often as you like
 
@@ -81,6 +91,7 @@ Tested on Windows with REAPER 7.86 and FMOD Studio 2.03.13 and 2.04.01. macOS is
 
 - To keep the timing of layers, ReaFMOD reads the rendered audio. This needs WAV files.
 - ReaFMOD brings the sounds to the right place in FMOD and keeps them up to date. Mixing and effects are your work in FMOD Studio, where you can hear them.
+- Your rows are saved in the REAPER project. Everybody who opens it has the same setup, also without your presets.
 - A region or marker is followed when you move or rename it. A new name in an Event row makes a new event.
 
 ## What is inside
@@ -91,7 +102,7 @@ Everything is a readable script. There is nothing to compile and no DLL.
 | --- | --- |
 | `ReaFMOD.lua` | Starts it |
 | `lib/ui.lua`, `list.lua` | The window, and what its lists offer |
-| `lib/core.lua`, `plan.lua`, `session.lua`, `wav.lua`, `words.lua` | Reads REAPER's render settings, turns rows into a plan, renders |
+| `lib/core.lua`, `plan.lua`, `session.lua`, `wav.lua`, `words.lua` | Reads REAPER's render settings, keeps the rows and presets, turns rows into a plan, renders |
 | `lib/bridge.eel` | Connects to FMOD Studio on your own computer (127.0.0.1, port 3663). It is written in EEL2 because REAPER gives Lua no network access |
 | `lib/fmod.js` | Runs inside FMOD Studio, which only understands JavaScript |
 

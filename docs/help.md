@@ -31,6 +31,9 @@ Press **Render settings…** and check the source, the bounds and the file name.
 **The wrong number of events, tracks or instruments**
 Look at the number at the end of the row. A wildcard makes one of these for every different name. Less than you expect: some files give the same name. More than you expect: the wildcard is different in every file, such as `$regionnumber`.
 
+**No file fits these rows**
+REAPER has files, but no row uses them. Look at the text in **Only files named**, and check that there is an **Event** row.
+
 **A box has a red frame**
 This row cannot work like this. The red words next to it and the message at the bottom of the window say why. **Render to FMOD** waits until it is fixed.
 
@@ -82,7 +85,24 @@ Choose WAV as the format in the render settings.
 **REAPER's render settings trim leading silence**
 Turn this off in the render settings to keep the timing of your layers. ReaFMOD cuts the silence itself and needs to know how long it was.
 
+## Presets
+
+**I chose a preset, and it says No files from REAPER**
+A preset brings the render settings, but it cannot know what to render in this project. Set the regions in REAPER's **Region Render Matrix**, or select the tracks or items.
+
+**Save is next to the preset, but I did not change a row**
+REAPER's render settings are part of the preset, and they are different now. Press **Save** to put them into the preset, or choose **Go back to the saved preset** in the list.
+
+**A preset is only in this project**
+It is from another computer, or somebody deleted it from the list. Its rows are all there. **Save as new preset…** puts it into your list.
+
+**Your presets cannot be read**
+The file `ReaFMOD presets.json` in REAPER's resource folder is damaged. ReaFMOD does not write over it, and the rows of your projects are safe. Bring back an older version of the file, or rename it and save your presets again.
+
 ## Rendering
+
+**Another project is in front in REAPER now**
+You went to another project tab before the render started. Nothing was changed. Go back to the tab you want to render, and press **Render to FMOD** again.
 
 **… cannot be replaced. It is read-only (not checked out?) or FMOD is playing it**
 Check the file out in Perforce, or press stop in FMOD Studio. Nothing was changed.

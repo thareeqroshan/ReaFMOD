@@ -64,7 +64,7 @@ def layers(a):
     q=a.js('var e=E("hero_jump")[0];return [e.groupTracks[0].mixerGroup.volume,+e.groupTracks[2].modules[0].start.toFixed(3),E("jump").length,+e.groupTracks[1].modules[0].start.toFixed(3)]'); check('name, volume and moved instrument are kept, the cloth followed REAPER',q,[-6,.6,0,.062]); check('says so',a.lua('return C.status.text'),'1 event updated. Kept 1 change you made in FMOD. Save the project in FMOD to keep it.')
 def surfaces(a):
     """Footsteps"""
-    a.lua('box("Event","Player/Footsteps") add("Timeline") add("Audio Track","$region","Timeline")'); a.lua('settle()'); win(a,'surfaces-1',640); a.lua('add("Multi Instrument",nil,"Audio Track") add("Parameter Condition","Surface = ","Multi Instrument")'); a.lua('settle() list("Parameter Condition","Surface = ")'); win(a,'surfaces-list',830); a.lua('unlist() box("Parameter Condition","Surface = $region") settle()'); rows(a,'surfaces'); win(a,'surfaces-2',750); print(a.lua('return go()'))
+    a.lua('box("Event","Player/Footsteps") add("Timeline") add("Audio Track","$region","Timeline")'); a.lua('settle()'); win(a,'surfaces-1',640); a.lua('add("Multi Instrument",nil,"Audio Track") add("Parameter Condition","Surface = ","Multi Instrument")'); a.lua('settle() list("Parameter Condition","Surface = ")'); win(a,'surfaces-list',870); a.lua('unlist() box("Parameter Condition","Surface = $region") settle()'); rows(a,'surfaces'); win(a,'surfaces-2',750); print(a.lua('return go()'))
     q=a.js('var e=E("Footsteps")[0],p=e.parameters[0].preset;return [p.presetOwner.name,p.enumerationLabels,e.groupTracks.map(function(g){var m=g.modules[0],c=m.triggerConditions[0];return [g.mixerGroup.name,m.sounds.length,c.minimum,c.maximum]})]'); print(q); check('one track per surface, each with its condition',q,['Surface',['grass','stone','wood'],[['grass',4,0,0],['stone',4,1,1],['wood',4,2,2]]]); fmod(a,'surfaces-3','return E("Footsteps")[0].groupTracks[1].modules[0]')
 def music(a):
     """Music"""
@@ -80,5 +80,17 @@ def mixer(a):
     """Jump"""
     a.lua('box("Event","Player/$region") add("Timeline") add("Audio Track",nil,"Timeline")'); a.lua('add("Output Bus","SFX/Player") add("Bank","Player")'); a.lua('settle()'); rows(a,'mixer'); win(a,'mixer-1',750); print(a.lua('return {C.look.problems,go()}'))
     q=a.js('var e=E("jump")[0];return [e.mixerInput.output.getPath(),e.banks.map(function(b){return b.name})]'); print(q); check('bus and bank',q,['bus:/SFX/Player',['Player']]); check('says what was made',a.lua('return C.status.text'),'1 new event, 1 new Bank, 1 new Output Bus. Save the project in FMOD to keep it.'); fmod(a,'mixer-2','return E("jump")[0].groupTracks[0].modules[0]')
-for f in (variations,layers,surfaces,music,engine,mixer): tutorial(f)
+def presets(a):
+    """Footsteps"""
+    FILE=LAB/'reaper/cfg/ReaFMOD presets.json'; FILE.unlink(missing_ok=True); now=lambda: a.lua('settle() return {C.preset or "-",C.rows[1].v,C.differs()}')
+    def save(n): a.lua('C.keep("%s")'%n if HIDDEN else 'press("Preset") PAUSE(.4) press("Save as new preset…") PAUSE(.4) fill("name","%s") PAUSE(.4) press("Save") PAUSE(.4)'%n)
+    def choose(n): a.lua('C.choose("%s")'%n if HIDDEN else 'press("Preset") PAUSE(.4) press("%s") PAUSE(.4)'%n)
+    try:
+        a.lua('box("Event","Player/Footsteps") add("Timeline") add("Audio Track","$region","Timeline") add("Multi Instrument",nil,"Audio Track") add("Parameter Condition","Surface = $region","Multi Instrument") settle()'); rows(a,'surfaces'); save('Footsteps'); check('saved the footsteps',now(),['Footsteps','Player/Footsteps',False])
+        shutil.copytree(REPO/'examples/Music',WORK/'Music'); a.lua('reaper.Main_OnCommand(40859,0) reaper.Main_openProject("noprompt:%s") PAUSE(1.5) ready() settle()'%str(WORK/'Music/Music.RPP').replace('\\','/')); a.lua('box("Event","Music/Level") add("Timeline") add("Audio Track",nil,"Timeline") add("Loop Region",nil,"Timeline") add("Parameter Condition","Section = $region","Loop Region") add("Destination Marker",nil,"Timeline") add("Volume Automation","$track_Volume","Audio Track") settle()'); rows(a,'music'); save('Music'); check('saved the music',now(),['Music','Music/Level',False])
+        a.lua('reaper.Main_OnCommand(40859,0) track("steps",{1,2,3,4}) for i,n in ipairs{"grass","grass","stone","stone"} do region(n,i,i+.5,i) end settle()'); choose('Footsteps'); check('a new project has the preset',now(),['Footsteps','Player/Footsteps',False]); rows(a,'surfaces'); check('but no files yet',a.lua('return #C.session.files'),0); a.lua('matrix() settle()'); check('the regions give files',a.lua('return #C.session.files'),4); print(a.lua('return go()')); check('in FMOD',events(a),['Player/Footsteps'])
+        a.lua('box("Event","Enemy/Footsteps")'); check('changed in this project',now(),['Footsteps','Enemy/Footsteps',True]); HIDDEN or a.lua('press("Preset")'); win(a,'presets-1',760); HIDDEN or a.lua('press("No preset") PAUSE(.4)'); choose('Music'); check('the music',now(),['Music','Music/Level',False]); choose('Footsteps'); check('the change is still there',now(),['Footsteps','Enemy/Footsteps',True])
+        a.lua('C.choose("Footsteps",true)' if HIDDEN else 'press("Preset") PAUSE(.4) press("Go back to the saved preset") PAUSE(.4)'); check('back to the saved preset',now(),['Footsteps','Player/Footsteps',False])
+    finally: FILE.unlink(missing_ok=True)
+for f in (variations,layers,surfaces,music,engine,mixer,presets): tutorial(f)
 done()
