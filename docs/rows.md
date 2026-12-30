@@ -2,6 +2,8 @@
 
 [← Tutorials](README.md)
 
+[Presets](#presets) keep the rows for the next project.
+
 ## Three rules
 
 1. **A wildcard splits.** `$track` in an Audio Track row makes one track per REAPER track.
@@ -117,6 +119,23 @@ All of REAPER's render wildcards work, such as `$region`, `$track`, `$parenttrac
 
 You can mix text and wildcards: `SFX/$parenttrack/$region`.
 
+## Presets
+
+A preset is the rows together with REAPER's render settings. Make one for each kind of export, such as footsteps and music. Choosing it changes both, so you only have to press **Render to FMOD**.
+
+![The list of presets, with one that was changed in this project](images/presets.png)
+
+- **Save as new preset…** is in the list at the top of the window. Every REAPER project on your computer has the same list.
+- You can change the rows after choosing a preset. The change stays in this project, also when you choose another preset and come back. The list says **changed in this project**.
+- **Save** puts your change into the preset. Projects that use it keep the rows they have until you choose the preset there again.
+- **Go back to the saved preset** undoes your changes in this project.
+- **No preset** has the rows that you did not save as a preset.
+- **×** deletes a preset. Nothing changes in FMOD.
+
+A preset does not know which tracks, items or regions are selected in a project, or the **Region Render Matrix**. You choose those in every project.
+
+The presets are in the file `ReaFMOD presets.json`, in REAPER's resource folder.
+
 ## What happens when you render again
 
 | You did this in FMOD | ReaFMOD |
@@ -140,4 +159,4 @@ You can mix text and wildcards: `SFX/$parenttrack/$region`.
 | Changed the folder or the name in an Event row | makes new events there. The old ones stay until you delete them in FMOD |
 | Deleted a region or track | leaves the old one in FMOD. ReaFMOD never deletes a sound or an event |
 
-Your rows are saved in the REAPER project. Everybody who opens it has the same setup.
+Your rows are saved in the REAPER project. Everybody who opens it has the same setup, also without your presets.

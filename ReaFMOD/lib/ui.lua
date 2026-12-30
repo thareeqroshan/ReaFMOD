@@ -824,6 +824,88 @@ local function connection()
   return ok or not more
 end
 
+-- The preset that is open, and behind it the list of all of them
+local presets, naming -- what the open list shows, and the name somebody types for a new one: { v, fresh }
+local function preset_list(width)
+  local d = ImGui.GetWindowDrawList(ctx)
+  local function line(label, on, hint, w)
+    local x, y = ImGui.GetCursorScreenPos(ctx)
+    local hit = choice(label, w or width, 24)
+    if on then ImGui.DrawList_AddLine(d, x + 7, y + 12, x + 11, y + 16, K.text, 1.8) ImGui.DrawList_AddLine(d, x + 11, y + 16, x + 18, y + 7, K.text, 1.8) end
+    local room = width - 34 - (hint and ImGui.CalcTextSize(ctx, hint) + 34 or 0)
+    ImGui.DrawList_AddText(d, x + 26, middle(y, 24), K.text, cut(label, room))
+    if hint then ImGui.DrawList_AddText(d, x + width - 34 - ImGui.CalcTextSize(ctx, hint), middle(y, 24), K.grey, hint) end
+    if hit then ImGui.CloseCurrentPopup(ctx) end
+    return hit
+  end
+  local open_one
+  if line("No preset", not C.preset) then C.choose(nil) end
+  for i, p in ipairs(presets) do
+    ImGui.PushID(ctx, i)
+    if p.open then open_one = p end
+    local other = p.saved and not p.open
+    if line(p.n, p.open, not p.saved and "only in this project" or p.differs and "changed in this project" or nil, other and width - 26) then C.choose(p.n) end
+    if other then
+      local y = ImGui.GetCursorPosY(ctx)
+      ImGui.SameLine(ctx, 0, 2) ImGui.SetCursorPosY(ctx, y - 29)
+      local hit = small("×", "Delete this preset", K.grey)
+      ImGui.SetCursorPosY(ctx, y)
+      if hit then
+        r.defer(function() if r.MB(("Delete the preset %s?\n\nIt will be gone in all your projects. Nothing changes in FMOD."):format(p.n), "ReaFMOD", 1) == 1 then C.forget(p.n) end end)
+        ImGui.CloseCurrentPopup(ctx)
+      end
+    end
+    ImGui.PopID(ctx)
+  end
+  ImGui.Separator(ctx)
+  if line("Save as new preset…") then naming = { v = open_one and not open_one.saved and C.preset or "", fresh = true } end
+  if open_one and open_one.saved and open_one.differs and line("Go back to the saved preset") then C.choose(C.preset, true) end
+end
+
+local function preset(full)
+  local y, tall = ImGui.GetCursorPosY(ctx), ImGui.GetFrameHeight(ctx)
+  local left, right = math.min(256, (full - 22) * .35) + 20, 170 -- like the boxes of the rows
+  local w = full - left - right
+  ImGui.AlignTextToFramePadding(ctx) text("Preset", K.text, bold)
+  ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, left, y)
+  ImGui.BeginDisabled(ctx, C.busy)
+  if naming then
+    ImGui.SetNextItemWidth(ctx, w)
+    if naming.fresh then ImGui.SetKeyboardFocusHere(ctx) naming.fresh = nil end
+    naming.v = select(2, ImGui.InputTextWithHint(ctx, "##name", "Name of the preset", naming.v))
+    local enter, escape = ImGui.IsItemDeactivated(ctx) and ImGui.IsKeyPressed(ctx, ImGui.Key_Enter), ImGui.IsItemDeactivated(ctx) and ImGui.IsKeyPressed(ctx, ImGui.Key_Escape)
+    local name, there = naming.v:match("^%s*(.-)%s*$"), false
+    for _, p in ipairs(presets) do there = there or p.saved and p.n == name end
+    ImGui.SameLine(ctx, 0, 8)
+    ImGui.BeginDisabled(ctx, name == "")
+    if ImGui.Button(ctx, there and "Replace" or "Save", 90, 0) or enter then
+      if name ~= "" then C.keep(name) naming = nil else naming.fresh = true end
+    end
+    ImGui.EndDisabled(ctx) ImGui.SameLine(ctx, 0, 4)
+    if small("×", "Cancel") or escape then naming = nil end
+  else
+    local x, sy = ImGui.GetCursorScreenPos(ctx)
+    ImGui.PushStyleColor(ctx, ImGui.Col_Text, 0)
+    local pressed = ImGui.Button(ctx, "Preset", w, 0)
+    ImGui.PopStyleColor(ctx)
+    if pressed then presets = C.presets() if presets then ImGui.OpenPopup(ctx, "presets") end end
+    local d = ImGui.GetWindowDrawList(ctx)
+    ImGui.DrawList_AddText(d, x + 8, middle(sy, tall), C.preset and K.text or K.grey, cut(C.preset or "No preset", w - 36))
+    ImGui.DrawList_AddTriangleFilled(d, x + w - 20, sy + tall / 2 - 2, x + w - 10, sy + tall / 2 - 2, x + w - 15, sy + tall / 2 + 4, K.dim)
+    if C.preset and C.differs() then
+      ImGui.SameLine(ctx, 0, 8)
+      if ImGui.Button(ctx, "Save", 90, 0) then C.keep(C.preset) end
+      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, ("You changed %s in this project. Save the rows and the render settings for all your projects."):format(C.preset)) end
+    end
+    ImGui.SetNextWindowPos(ctx, x, sy + tall + 2)
+    ImGui.PushStyleColor(ctx, ImGui.Col_PopupBg, K.deep) ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 4, 5)
+    if ImGui.BeginPopup(ctx, "presets") then preset_list(math.max(w, 314) - 8) ImGui.EndPopup(ctx) end
+    ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx)
+  end
+  ImGui.EndDisabled(ctx)
+  ImGui.SetCursorPosY(ctx, y + tall + 8)
+end
+
 local function notes()
   local seen, out = {}, {}
   local function note(s, color) if not seen[s] then seen[s] = true out[#out + 1] = { s, color } end end
@@ -861,6 +943,7 @@ end
 local function body()
   local full = ImGui.GetContentRegionAvail(ctx)
   local there = connection()
+  ImGui.Indent(ctx, 10) preset(full) ImGui.Unindent(ctx, 10)
   -- what REAPER renders
   local s = C.session
   local n, y = s and #s.files or 0, ImGui.GetCursorPosY(ctx)

@@ -1,14 +1,9 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.5.0
+-- @version 0.6.0
 -- @changelog
---   Events, parameters, buses and banks show their folder in FMOD in front of the name. Click it to choose another one, or type it: Player/Grass
---   Folders have a list of their own, so the list under a name has only names and wildcards
---   The Event Folder line is gone: the folder is in the Event row now
---   A new parameter goes into the same folder as its event. Click the folder in front of its name for another one
---   Parameters, buses and banks that are in FMOD already are used where they are, also after you renamed or moved them there
---   New audio files go into a folder in Assets with the same name as the folder of their event
---   Fixed: going to another project tab during a render could replace the rows of that project
+--   Presets: save the rows together with REAPER's render settings, and choose them again in every project
+--   Each project remembers its own changes to a preset. Save puts them into the preset for all projects
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

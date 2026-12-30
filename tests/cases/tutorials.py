@@ -11,9 +11,10 @@ local function walk(rows,fn,level) for _,x in ipairs(rows) do fn(x,level or 0) w
 local function row(n,nth) local r,i=nil,0 walk(C.rows,function(x) if W.rows[x.t].n==n then i=i+1 if i==(nth or 1) then r=x end end end) return r or error("no row "..n) end
 local function name(x) return select(2,W.split(x)) end
 function add(n,v,to,nth) -- + Add, or the + of a row; then search, choose, type
+ local had={} walk(C.rows,function(x) had[x.id]=true end)
  if to then local r,k=row(to,nth),0 local at walk(C.rows,function(x) if W.rows[x.t].add then k=k+1 if x==r then at=k end end end) press("+",at) else press("+ Add") end
  PAUSE(.3) fill("search",n) PAUSE(.2) press(n) PAUSE(.3)
- U.close() local new local last=0 walk(C.rows,function(x) if tonumber(x.id)>last then last=tonumber(x.id) new=x end end) if v and new.v~=v then box(new,v) end end
+ U.close() local new walk(C.rows,function(x) if not had[x.id] then new=new or x end end) if v and new.v~=v then box(new,v) end end
 function box(x,v) if type(x)=="string" then x=row(x) end local k,at=0,nil walk(C.rows,function(y) if name(y)==name(x) and not W.rows[y.t].plain then k=k+1 if y==x then at=k end end end) fill(name(x),v,at) PAUSE(.3) end
 function list(n,typed) U.show(row(n),typed) PAUSE(1.5) end -- the list under a box, as if somebody typed there
 function unlist() U.close() PAUSE(.2) end

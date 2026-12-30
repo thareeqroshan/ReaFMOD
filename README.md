@@ -42,6 +42,8 @@ To look things up: [Rows and wildcards](docs/rows.md) and [Something is not work
 5. Look at **Preview**. Every line says if it is **New**, **Updated** or **No change**, and what will be different.
 6. Press **Render to FMOD**.
 
+Save it as a [preset](docs/rows.md#presets) to use it again. A preset has the rows and REAPER's render settings, for all your projects.
+
 These rows make footsteps that follow the surface. The parameter and its labels come from the names in REAPER:
 
 ```text
