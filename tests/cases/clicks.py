@@ -1,5 +1,6 @@
 """Clicks in the boxes and lists with the real mouse, so nobody can use the PC for half a minute. Every click checks first that the window under the mouse is ReaFMOD's. argv: version"""
-import sys; from applab import *; from reaperlab import idle, u, W, C
+import sys; from applab import *; from reaperlab import idle, u, W, C, HIDDEN
+if HIDDEN: sys.exit('This test needs the real mouse.')
 if idle()<300 and '--now' not in sys.argv: sys.exit('Someone is using this PC. Try later, or add --now.')
 FILE=LAB/'reaper/cfg/ReaFMOD presets.json'; FILE.unlink(missing_ok=True); a=App(sys.argv[1],'Clicks',window=True); PAUSE='local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>%s end) '; X,Y=200,60; ESC,TAB=0x1B,0x09
 u.WindowFromPoint.restype=W.HWND; u.WindowFromPoint.argtypes=[W.POINT]; was=W.POINT(); u.GetCursorPos(C.byref(was)); last=None

@@ -8,7 +8,7 @@
 -- Three rules cover everything: a wildcard splits, the same name joins, and a row only sees what it can use
 -- (Destination Marker sees markers, Loop Region sees regions, everything else sees the rendered files).
 --
--- A row that cannot work gets row.bad, a few words for its end, and row.why, a sentence that is also in the list of problems.
+-- A row that cannot work gets row.bad, a few words for its end, and row.why, a sentence that is also in the list of problems. row.read is the text they are about.
 local words = require "words"
 local P = {}
 
@@ -476,7 +476,7 @@ function P.build(rows, session, at)
   local nodes = {}
   for _, event in ipairs(rows) do
     local home = words.home(event)
-    P.each({ event }, function(row) row.count, row.bad, row.whole, row.from, row.home = nil, nil, nil, {}, home end)
+    P.each({ event }, function(row) row.read, row.count, row.bad, row.whole, row.from, row.home = row.v, nil, nil, nil, {}, home end)
   end
   for _, row in ipairs(rows) do
     check(row)

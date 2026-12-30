@@ -1,11 +1,9 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.7.0
+-- @version 0.7.1
 -- @changelog
---   Help > Report a problem and Request a feature: describe it in ReaFMOD, choose what to attach, see it in the preview, and continue on GitHub in your browser. ReaFMOD itself sends nothing
---   After an error in ReaFMOD, a Report button appears next to Render to FMOD
---   Help shows the version of ReaFMOD
---   The tutorials say where to get their example sessions
+--   Enter right behind a finished wildcard keeps it: $track no longer becomes $tracknumber
+--   A condition is not marked as a mistake while you are still typing it
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD

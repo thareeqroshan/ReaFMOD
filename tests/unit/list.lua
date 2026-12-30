@@ -32,6 +32,7 @@ env = tracks() env.gives = gives case("$region is one, and could go on", "GroupT
 env = tracks() env.why = "REAPER has no $foo." case("not a wildcard", "GroupTrack", "$foo", "$foo", env, { "!REAPER has no $foo." })
 case("a condition starts with a parameter", "condition", "", nil, parameters(), { "[In FMOD]", "RPM -> /RPM = …", "Speed -> /Speed = …", "Surface -> Player/Surface = … (in Player)" })
 case("part of a parameter", "condition", "sp", "sp", parameters { home = "Vehicles" }, { "sp -> sp = … (New)", "[In FMOD]", "Speed -> /Speed = …" })
+case("a space, and the = comes next", "condition", "Grip ", "Grip ", parameters { wild = WILD }, { "Grip  -> Grip  = … (New)" })
 case("then a value", "condition", "Player/Surface = ", "Surface = ", parameters { wild = WILD }, { "[From REAPER]", "$track -> Player/Surface = $track (grass, stone, wood, …)", "$region -> Player/Surface = $region (step)", "$regionnumber -> Player/Surface = $regionnumber (01, 02)", "[Labels of Surface]", "grass -> Player/Surface = grass", "stone -> Player/Surface = stone" })
 case("opened again: other values of the one in the folder of the event", "condition", "Surface = grass", nil, parameters { home = "Player" }, { "[Labels of Surface]", "grass -> Surface = grass", "stone -> Surface = stone" })
 case("a new value", "condition", "Surface = sn", "Surface = sn", parameters(), { "sn -> Surface = sn (New)" })
@@ -53,6 +54,10 @@ case("what is typed comes before what is selected in FMOD", "Event", "Foot", "Fo
 case("labels of a parameter in another folder", "condition", "Surface = ", nil, parameters { home = "Vehicles" }, { "[Labels of Surface]", "grass -> Surface = grass", "stone -> Surface = stone" })
 case("but not when somebody chose a folder", "condition", "Other/Surface = ", nil, parameters { home = "Vehicles" }, {})
 case("$REGION is $region", "LoopRegion", "$REGION", "$REGION", { files = {}, markers = { { name = "Calm", number = 1, region = true }, { name = "hit", number = 5 } }, wild = { "$region", "$regionnumber" } }, { "[From REAPER]", "$regionnumber (1)" })
+for _, c in ipairs { { "$tr", nil }, { "$track", true }, { "$track-", true }, { "$", nil }, { "$TRACK", true } } do -- before it is known what the text gives, Enter must not make it longer
+  local s = L.list({ t = "GroupTrack", v = c[1] }, c[1], { files = files, wild = { "$track", "$tracknumber", "$region" }, gives = {} })
+  if #s > 0 and (s[1].can or nil) == c[2] then ok = ok + 1 else bad = bad + 1 print("FAIL Enter behind " .. c[1]) end
+end
 case("many", "GroupTrack", "", nil, { names = many, title = "In Footsteps", wild = {} }, { "[In Footsteps]", "e01", "e02", "e03", "e04", "e05", "e06", "e07", "e08", "+32 more. Type to find them." })
 
 -- names in folders: the list under the name has names, first those in the same folder

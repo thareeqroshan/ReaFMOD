@@ -71,7 +71,7 @@ end
 --   home = these names are in folders, and this is the one of the event. A folder ends with "/": "Vehicles/"
 --   parameter = the text of the sheet this box needs a value for, number = the box takes a number, gives, why = what the row gives now, or why it cannot,
 --   single = lists of files, when each of them has to give the same one thing
--- Returns sections: { title, items, rest } or { title, gives } or { says }. An item is { label, text = what the row says then, hint, at = a folder that
+-- Returns sections: { title, items, rest, can = the typed text is finished without these } or { title, gives } or { says }. An item is { label, text = what the row says then, hint, at = a folder that
 --   ends the hint, new, folder, deep = how many folders it is in, open = false or true for a folder with others in it, path = its key in env.open,
 --   on = it is what the row says, more = the text goes on }
 function L.list(row, q, env)
@@ -92,7 +92,8 @@ function L.list(row, q, env)
   end
   local function put(title, items, rest) if #items > 0 then out[#out + 1] = { title = title, items = items, rest = rest } end end
 
-  local open_end = t == "" or t:find("%$%a*$") or t:find("[^%w]$") and not env.number -- "Step-" can go on with a wildcard, "Step" is still being typed
+  -- "Step-" can go on with a wildcard, "Step" is still being typed. Behind "Surface " comes the =
+  local open_end = t == "" or t:find("%$%a*$") or t:find("[^%w]$") and not env.number and not (cond and not parameter and t:find("%s$"))
   local function use(w, before)
     if not open_end then return false end
     if #L.results(w, env) == 0 then return t:find("%$%a*$") ~= nil and not env.number end
@@ -101,6 +102,10 @@ function L.list(row, q, env)
     return true
   end
   local longer, partial, exact = wildcards(t, env, use, function(s, hint) return { label = s, text = join(row, folder, pre .. s), hint = hint } end)
+  local function from_reaper() -- "$tr" needs one of these, and Enter takes the first. "$track" is finished: it can go on, but Enter keeps it
+    put("From REAPER", longer)
+    if #longer > 0 then out[#out].can = t ~= "" and (not partial or exact) end
+  end
   if not q and (env.why or wild(text) and env.gives and #env.gives > 0) then -- opened again: first what is in the box
     if env.why then out[1] = { says = env.why } else
       local n = #env.gives
@@ -111,7 +116,7 @@ function L.list(row, q, env)
     if not partial or exact or #longer == 0 then
       if env.why then out[1] = { says = env.why } elseif env.gives and #env.gives > 0 then out[1] = { title = env.number and "Value" or "Gives", gives = env.gives } end
     end
-    put("From REAPER", longer)
+    from_reaper()
     return out
   end
 
@@ -144,9 +149,9 @@ function L.list(row, q, env)
   if typed and not one and env.names and not (parameter and tonumber(t)) then -- what is typed comes first: Enter takes it as it is
     put(nil, { { label = t, text = join(row, folder, pre .. t .. (more and " = " or "")), hint = "New", new = true, more = more } })
   end
-  if parameter and not typed then put("From REAPER", longer) longer = {} end
+  if parameter and not typed then from_reaper() longer = {} end
   put(title, found, rest > 0 and ("%d more. Type to find them."):format(rest) or nil)
-  put("From REAPER", longer)
+  from_reaper()
   return out
 end
 

@@ -160,12 +160,12 @@ local function above(row)
   return select(2, go(C.rows, nil, nil, ""))
 end
 
--- Somebody is still typing here: "$tr", "Surface =", "Shared/" and an empty box are not finished, so they are no mistake yet
+-- Somebody is still typing here: "$tr", "Surf", "Surface =", "Shared/" and an empty box are not finished, so they are no mistake yet
 local function unfinished(row)
   if not box or box.id ~= row.id then return false end
   local v = box.folder and box.q or row.v
   local w = v:match("%$%a*$")
-  return w ~= nil and session.starts(w) or row.v:find("[=/]%s*$") ~= nil or not row.v:find("%S")
+  return w ~= nil and session.starts(w) or row.v:find("[=/]%s*$") ~= nil or not row.v:find("%S") or row.t == "condition" and box.q ~= nil and not row.v:find("=")
 end
 
 -- Everything the list under this box needs to know, see list.lua
@@ -240,7 +240,7 @@ local function suggestions(row, x0, name_w, enter)
     lines = lines + (s.title and 1 or 0) + (s.high or 0) + (s.rest and 1 or 0) + #(s.gives or {}) + #(s.items or {})
     for _, x in ipairs(s.items or {}) do items[#items + 1], s.tree = x, s.tree or x.path end
   end
-  if box.at == 0 and box.q and box.q:find("[^/%s]%s*$") and sections[1] and sections[1].items then box.at = 1 end -- something was typed: the first line is the one
+  if box.at == 0 and box.q and box.q:find("[^/%s]%s*$") and sections[1] and sections[1].items and not sections[1].can then box.at = 1 end -- something was typed: the first line is the one
   local at, first = box.at, 0
   for i, x in ipairs(items) do if at == 0 and x.on then at, first = i, 1 end end -- the arrow keys go on from the folder that the row has
   if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow) then at = math.min(#items, at + 1) box.at, box.moved = at, true end
@@ -1107,7 +1107,10 @@ end
 local function notes()
   local seen, out = {}, {}
   local function note(s, color) if not seen[s] then seen[s] = true out[#out + 1] = { s, color } end end
-  if box then plan.each(C.rows, function(row) if unfinished(row) then local _, why = C.wrong(row) if why then seen[why] = true end end end) end
+  plan.each(C.rows, function(row) -- not about a text that somebody is typing, or that has changed since
+    local _, why = C.wrong(row)
+    if why and unfinished(row) then seen[why] = true elseif row.bad and row.read ~= row.v then seen[row.why] = true end
+  end)
   for _, s in ipairs(C.problems or {}) do note(s, K.red) end
   if C.status and C.status.bad then for _, s in ipairs(C.result and C.result.problems or {}) do note(s, K.red) end end
   if C.look then
