@@ -3,15 +3,26 @@
 -- The window and the automated tests both drive this file.
 local r, json = reaper, require "json"
 local bridge, session, plan, wav, words = require "bridge", require "session", require "plan", require "wav", require "words"
--- rows and folder: what is in the window, nodes and problems: what they give, see plan.lua, look: what FMOD said about it, see fmod.js
-local C = { rows = {}, folder = { id = "folder", t = "folder", v = "", rows = {} }, nodes = {}, problems = {}, session = nil, fmod = nil, look = nil, status = nil, busy = false, at = {} }
+-- rows: what is in the window, nodes and problems: what they give, see plan.lua, look: what FMOD said about it, see fmod.js
+local C = { rows = {}, nodes = {}, problems = {}, session = nil, fmod = nil, look = nil, status = nil, busy = false, at = {} }
 
 local SEC = "ReaFMOD"
 local next_id, thread, fingerprint, last_read, changed_at, looked, look_again = 1, nil, nil, 0, 0, false, 0
 
 -- ---------- setup, saved in the REAPER project ----------
 
-local function stored(key) local ok, s = r.GetProjExtState(0, SEC, key) return ok == 0 and "" or s end
+-- C.project is the project the rows belong to. The user can go to another tab at any time, also during a render.
+local function closed() return not r.ValidatePtr(C.project, "ReaProject*") end
+local function stored(key)
+  if closed() then return "" end
+  local ok, s = r.GetProjExtState(C.project, SEC, key)
+  return ok == 0 and "" or s
+end
+local function store(key, s)
+  r.SetProjExtState(C.project, SEC, key, s)
+  r.MarkProjectDirty(C.project)
+end
+local function there() return not closed() and stored("rows") == C.stored end -- otherwise nothing may be saved: these are the rows of another project
 local function load_json(key)
   local s = stored(key)
   if s == "" then return nil end
@@ -33,9 +44,9 @@ end
 function C.save()
   local still = C.rendered == session.fingerprint() -- saving the rows is no change of the sounds
   C.unsaved = false
-  C.stored = json.encode { next_id = next_id, folder = C.folder.v, rows = clean(C.rows) }
-  r.SetProjExtState(0, SEC, "rows", C.stored)
-  r.MarkProjectDirty(0)
+  if not there() then return end
+  C.stored = json.encode { next_id = next_id, rows = clean(C.rows) }
+  store("rows", C.stored)
   if still then C.rendered = session.fingerprint() end
 end
 
@@ -54,10 +65,10 @@ local function other_project()
 end
 
 function C.load()
-  C.unsaved = false
+  if C.unsaved then C.save() end
+  C.project = r.EnumProjects(-1)
   local s = load_json("rows")
-  C.project, C.stored, C.default = r.EnumProjects(-1), stored("rows"), default_name()
-  C.folder.v = s and s.folder or ""
+  C.stored, C.default = stored("rows"), default_name()
   if s then
     next_id, C.rows = s.next_id, s.rows
     plan.each(C.rows, function(row) row.rows = row.rows or {} end)
@@ -66,14 +77,14 @@ function C.load()
 end
 
 -- What ReaFMOD made in this FMOD project earlier, so it can be found and updated without undoing your changes
-local function memory() local all = load_json("links") or {} return all[C.fmod.id] or {}, all end
-local function remember(new, drop)
-  local mem, all = memory()
-  for _, k in ipairs(drop or {}) do mem[k] = nil end
-  for k, v in pairs(new) do mem[k] = v end
+local function memory() return (load_json("links") or {})[C.fmod.id] or {} end
+local function remember(mem, res)
+  for _, k in ipairs(res.drop or {}) do mem[k] = nil end
+  for k, v in pairs(res.mem) do mem[k] = v end
+  if not there() then return end
+  local all = load_json("links") or {}
   all[C.fmod.id] = mem
-  r.SetProjExtState(0, SEC, "links", json.encode(all))
-  r.MarkProjectDirty(0)
+  store("links", json.encode(all))
 end
 
 -- ---------- what is in FMOD ----------
@@ -86,11 +97,11 @@ local function hello()
 end
 
 -- The names for the list under a box. They are asked for in the background, at most once a second, and the last answer stays until then.
--- kind: names in words.lua. event: the id of an event in FMOD, for the names in it, and to put what it uses first
+-- kind: names in words.lua. event: the id of an event in FMOD, for the names in it
 local names, asked = {}, {}
 function C.choices(kind, event)
   local key = kind .. "|" .. (event or "")
-  if not C.busy and C.fmod and r.time_precise() - (asked[key] or -9) >= 1 and C.run(function() names[key] = bridge.call(kind == "folder" and "folders" or "choices", { type = kind, event = event }) end, true) then asked[key] = r.time_precise() end
+  if not C.busy and C.fmod and r.time_precise() - (asked[key] or -9) >= 1 and C.run(function() names[key] = bridge.call("choices", { type = kind, event = event }) end, true) then asked[key] = r.time_precise() end
   return names[key]
 end
 
@@ -123,9 +134,9 @@ end
 function C.changed() changed_at = r.time_precise() fingerprint = nil looked = false end
 
 local given = {}
-local function build_plan() return plan.build(C.rows, C.session, C.folder, function(k) return C.at[k] end) end
+local function build_plan() return plan.build(C.rows, C.session, function(k) return C.at[k] end) end
 local function replan()
-  local texts, has = plan.texts(C.rows, C.folder.v), {}
+  local texts, has = plan.texts(C.rows), {}
   for _, x in ipairs(texts) do has[x] = true end
   if C.helping or not C.session or #C.session.files <= 300 then for _, x in ipairs(session.wildcards) do if not has[x] then texts[#texts + 1] = x end end end -- for the lists: what they give
   C.session = session.read(texts)
@@ -137,7 +148,7 @@ end
 local function look()
   local typed = {}
   plan.each(C.rows, function(row) typed[row.id] = row.v end)
-  local res = bridge.call("look", { project = C.fmod.project, nodes = #C.nodes > 0 and plan.pack(C.nodes) or json.empty_array, mem = (memory()) })
+  local res = bridge.call("look", { project = C.fmod.project, nodes = #C.nodes > 0 and plan.pack(C.nodes) or json.empty_array, mem = memory() })
   local at, moved = {}, false
   for k, n in pairs(res.nodes) do at[k] = n.at end
   for k, v in pairs(at) do moved = moved or C.at[k] ~= v end
@@ -153,7 +164,7 @@ function C.wrong(row)
   if x and C.look.typed[row.id] == row.v then return x[1], x[2] end
 end
 function C.red()
-  local n = C.wrong(C.folder) and 1 or 0
+  local n = 0
   plan.each(C.rows, function(row) if C.wrong(row) then n = n + 1 end end)
   return n
 end
@@ -193,7 +204,7 @@ function C.gives(row)
     if n.row == row or n.also and n.also[row] then
       if n.t == "parameter" then add(n.n, s and (x.made and "new" or "same"))
       elseif n.c then add(n.c.min == n.c.max and n.c.min or n.c.min .. " to " .. n.c.max, label(root, n.c.p, n.c.min)) elseif n.files or n.t == "ProgrammerSound" then add(n.n ~= "" and n.n or into.n or "Action Sheet", s, x and x.on, n.k)
-      else add(n.own or n.n, s, x and x.on) end
+      else add(n.n, s, x and x.on) end
     end
     if n.on and n.on.row == row then add(n.on.whole or n.on.min or n.on.p, label(root, n.on.p, n.on.min)) end
     for _, e in ipairs(n.set) do if e.row == row then
@@ -234,17 +245,21 @@ function C.spot(n, labels, first, last)
   return a, to + (on.cross or 0), on.fade or 0, on.cross or 0
 end
 
--- The event in FMOD that a row belongs to: its id and its name
-function C.event_of(row)
-  for _, top in ipairs(C.rows) do
-    local mine = top == row
-    plan.each(top.rows, function(x) mine = mine or x == row end)
-    if mine then
-      for _, n in ipairs(C.nodes) do if n.row == top then local x = C.look and C.look.nodes[n.k] if x and x.id then return x.id, n.own or n.n end end end
-      return nil
-    end
+-- The Event row that a row belongs to
+local function top(row)
+  for _, x in ipairs(C.rows) do
+    local mine = x == row
+    plan.each(x.rows, function(y) mine = mine or y == row end)
+    if mine then return x end
   end
 end
+-- Its event in FMOD: the id and the name
+function C.event_of(row)
+  local mine = top(row)
+  for _, n in ipairs(C.nodes) do if n.row == mine then local x = C.look and C.look.nodes[n.k] if x and x.id then return x.id, words.leaf(n.n) end end end
+end
+-- The folder of its event, where a parameter goes that has no folder of its own
+function C.home(row) return words.rows[row.t].names == "parameter" and words.home(top(row)) or "" end
 
 function C.update()
   bridge.update()
@@ -375,7 +390,7 @@ local unread = {} -- files that were written, but FMOD did not get to read them 
 local function place_files(s)
   local root, todo = C.fmod.assets:gsub("\\", "/"):gsub("/$", ""), {}
   for _, f in ipairs(s.files) do
-    local path = root .. "/" .. f.file
+    local path = root .. "/" .. f.to
     f.unread = unread[path]
     if not same_audio(read_file(path), f.data) then
       local test = io.open(path, "rb")
@@ -427,8 +442,10 @@ function C.render(done)
     if C.fmod.unsaved then error("This FMOD project is not saved yet. Save it once in FMOD Studio.", 0) end
     replan()
     if look() then replan() end
+    if other_project() then error("Another project is in front in REAPER now. Nothing was changed.", 0) end
     if C.red() > 0 then error((C.problems[1] or C.look.problems[1]) .. " Nothing was changed.", 0) end
     local s = C.session
+    for _, f in ipairs(s.files) do f.to = C.look.files[f.file] or f.file end
     if #s.files > 0 then
       render_files(s)
       measure(s)
@@ -441,14 +458,14 @@ function C.render(done)
     local total = { byHand = {}, gone = {}, problems = problems, new = 0, updated = 0, others = C.linked(), inside = C.inside(), written = written, files = #s.files }
     local before, changed = C.look.nodes, {} -- to say which events are different now
     each_node(nodes, function(n, root) for _, f in ipairs(n.files or {}) do if f.src.written then changed[root.k] = true end end end)
-    local pack = plan.pack(nodes)
+    local pack, mem = plan.pack(nodes), memory()
     for i = 1, #pack, 5 do -- a few events at a time, so FMOD's window does not freeze
       C.progress = ("Event %d of %d"):format(i, #pack)
       local part = { table.unpack(pack, i, math.min(i + 4, #pack)) }
-      local mem, own = memory(), {}
-      for k, v in pairs(mem) do for _, n in ipairs(part) do if k == n.k or k:sub(1, #n.k + 1) == n.k .. "/" then own[k] = v end end end
+      local own = {}
+      for k, v in pairs(mem) do for _, n in ipairs(part) do if k == n.k or k:sub(1, #n.k + 1) == n.k .. "/" or k:find("^%a+:") then own[k] = v end end end
       local res = bridge.call("build", { project = C.fmod.project, nodes = part, mem = own }, 120)
-      remember(res.mem, res.drop)
+      remember(mem, res)
       for _, n in ipairs(part) do
         if res.made[n.k] then total.new = total.new + 1
         elseif res.made[n.k] == false and (changed[n.k] or before[n.k] and before[n.k].s == "up") then total.updated = total.updated + 1 end
@@ -458,17 +475,25 @@ function C.render(done)
       for _, v in ipairs(res.problems) do total.problems[#total.problems + 1] = v end
     end
     unread = {}
+    plan.each(C.rows, function(row) -- the new parameters are in a folder now and stay there, also when the event goes to another one
+      local folder, text = words.split(row)
+      if words.rows[row.t].names == "parameter" and not folder then row.v = words.join(row, C.home(row), text) end
+    end)
+    C.save()
     for _, f in ipairs(s.files) do f.data, f.w_info, f.written, f.unread = nil, nil, nil, nil end
     C.result = total
     C.status = { text = C.describe(total), bad = #total.problems > 0 }
-    C.progress, names = "Checking", {} -- the window says at once how it is now
-    replan()
-    fingerprint = session.fingerprint()
-    C.rendered, C.printed = fingerprint, fingerprint
-    local fine, moved = pcall(look)
-    if fine and moved then replan() end
-    C.progress, looked = nil, fine
-    if not fine then C.look = nil end
+    C.progress, names, looked = "Checking", {}, false -- the window says at once how it is now
+    if not other_project() then
+      replan()
+      fingerprint = session.fingerprint()
+      C.rendered, C.printed = fingerprint, fingerprint
+      local fine, moved = pcall(look)
+      if fine and moved then replan() end
+      looked = fine
+    end
+    C.progress = nil
+    if not looked then C.look = nil end
     if done then done(total) end
   end)
 end

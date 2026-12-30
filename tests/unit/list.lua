@@ -4,49 +4,122 @@ local L = require "list"
 local ok, bad = 0, 0
 local files = {} for _, t in ipairs { "grass", "stone", "wood", "mud" } do for n = 1, 2 do files[#files + 1] = { w = { ["$track"] = t, ["$region"] = "step", ["$regionnumber"] = "0" .. n } } end end
 local WILD = { "$track", "$region", "$regionnumber" }
-local PARAMETERS = { { n = "Surface", h = "grass, stone", l = { "grass", "stone" } }, { n = "Speed", h = "0 to 10" }, { n = "RPM", h = "1000 to 9000" } }
-local function case(name, t, v, q, env, want)
+local PARAMETERS = { { n = "Player/", folder = true }, { n = "Player/Surface", l = { "grass", "stone" } }, { n = "RPM" }, { n = "Speed" } }
+local function parameters(more) local e = { names = PARAMETERS, title = "In FMOD", home = "", wild = {} } for k, v in pairs(more or {}) do e[k] = v end return e end
+local function case(name, t, v, q, env, want, folders)
   env.files, env.wild = env.files or files, env.wild or WILD
   local o = {}
-  for _, s in ipairs(L.list({ t = t, v = v }, q, env)) do
+  for _, s in ipairs(L[folders and "folders" or "list"]({ t = t, v = v }, q, env)) do
     if s.says then o[#o + 1] = "!" .. s.says end
     if s.title then o[#o + 1] = "[" .. s.title .. "]" end
     for _, x in ipairs(s.gives or {}) do o[#o + 1] = x.n .. "=" .. x.s end
-    for _, x in ipairs(s.items or {}) do o[#o + 1] = x.label .. (x.text ~= x.label and " -> " .. x.text .. (x.more and "…" or "") or "") .. (x.hint ~= "" and " (" .. x.hint .. ")" or "") end
+    for _, x in ipairs(s.items or {}) do o[#o + 1] = (x.on and "* " or "") .. ("> "):rep(x.deep or 0) .. x.label .. (x.folder and "/" or "") .. (x.text ~= x.label and " -> " .. x.text .. (x.more and "…" or "") or "") .. (x.hint ~= "" and " (" .. x.hint .. (x.at or "") .. ")" or "") end
     if s.rest then o[#o + 1] = "+" .. s.rest end
   end
   local got = table.concat(o, "\n    ")
   want = table.concat(want, "\n    ")
   if got == want then ok = ok + 1 else bad = bad + 1 print(("FAIL %s\n  got\n    %s\n  want\n    %s"):format(name, got, want)) end
 end
-local tracks = function() return { names = { { n = "grass" }, { n = "stone" } }, title = "Audio Tracks in Footsteps" } end
-case("just opened", "GroupTrack", "x", nil, tracks(), { "[Audio Tracks in Footsteps]", "grass", "stone", "[From REAPER]", "$track (grass, stone, wood, …)", "$region (step)", "$regionnumber (01, 02)" })
-case("part of a name", "GroupTrack", "gr", "gr", tracks(), { "[Audio Tracks in Footsteps]", "grass", "New: gr -> gr" })
-case("the whole name", "GroupTrack", "Grass", "Grass", { names = { { n = "grass" } }, title = "In FMOD", wild = {} }, { "[In FMOD]", "grass" })
-case("text before a wildcard", "GroupTrack", "Step-", "Step-", tracks(), { "New: Step- -> Step-", "[From REAPER]", "Step-$track (Step-grass, Step-stone, Step-wood, …)", "Step-$region (Step-step)", "Step-$regionnumber (Step-01, Step-02)" })
+local tracks = function() return { names = { { n = "grass" }, { n = "stone" } }, title = "In Footsteps" } end
+case("just opened", "GroupTrack", "x", nil, tracks(), { "[In Footsteps]", "grass", "stone", "[From REAPER]", "$track (grass, stone, wood, …)", "$region (step)", "$regionnumber (01, 02)" })
+case("part of a name", "GroupTrack", "gr", "gr", tracks(), { "gr (New)", "[In Footsteps]", "grass" })
+case("the whole name", "GroupTrack", "Grass", "Grass", { names = { { n = "a grass" }, { n = "grass" } }, title = "In Footsteps", wild = {} }, { "[In Footsteps]", "grass", "a grass" })
+case("text before a wildcard", "GroupTrack", "Step-", "Step-", tracks(), { "Step- (New)", "[From REAPER]", "Step-$track (Step-grass, Step-stone, Step-wood, …)", "Step-$region (Step-step)", "Step-$regionnumber (Step-01, Step-02)" })
 case("part of a wildcard", "GroupTrack", "$re", "$re", tracks(), { "[From REAPER]", "$region (step)", "$regionnumber (01, 02)" })
 local gives = { { n = "grass-7", s = "New" }, { n = "stone", s = "in FMOD" } }
 local env = tracks() env.gives = gives case("a finished text", "GroupTrack", "$track-7", "$track-7", env, { "[Gives]", "grass-7=New", "stone=in FMOD" })
 env = tracks() env.gives = gives case("$region is one, and could go on", "GroupTrack", "$region", "$region", env, { "[Gives]", "grass-7=New", "stone=in FMOD", "[From REAPER]", "$regionnumber (01, 02)" })
 env = tracks() env.why = "REAPER has no $foo." case("not a wildcard", "GroupTrack", "$foo", "$foo", env, { "!REAPER has no $foo." })
-local params = function() return { names = PARAMETERS, title = "Parameters in FMOD" } end
-case("a condition starts with a parameter", "condition", "", nil, { names = PARAMETERS, title = "Parameters in FMOD", wild = {} }, { "[Parameters in FMOD]", "Surface -> Surface = … (grass, stone)", "Speed -> Speed = … (0 to 10)", "RPM -> RPM = … (1000 to 9000)" })
-case("part of a parameter", "condition", "sp", "sp", { names = PARAMETERS, title = "Parameters in FMOD", wild = {} }, { "[Parameters in FMOD]", "Speed -> Speed = … (0 to 10)", "New: sp -> sp = … (makes a new parameter)" })
-case("then a value", "condition", "Surface = ", "Surface = ", params(), { "[From REAPER]", "$track -> Surface = $track (grass, stone, wood, …)", "$region -> Surface = $region (step)", "$regionnumber -> Surface = $regionnumber (01, 02)", "[Labels of Surface in FMOD]", "grass -> Surface = grass", "stone -> Surface = stone" })
-case("opened again: other values", "condition", "Surface = grass", nil, { names = PARAMETERS, wild = {} }, { "[Labels of Surface in FMOD]", "grass -> Surface = grass", "stone -> Surface = stone" })
-case("a new value", "condition", "Surface = sn", "Surface = sn", { names = PARAMETERS, wild = {} }, { "New: sn -> Surface = sn" })
-case("a parameter sheet is a parameter", "sheet", "rp", "rp", { names = PARAMETERS, title = "Parameters in FMOD", wild = {} }, { "[Parameters in FMOD]", "RPM (1000 to 9000)", "New: rp -> rp (makes a new parameter)" })
-case("the place on it", "position", "", nil, { names = PARAMETERS, parameter = "RPM", wild = { "$regionnumber" } }, { "[From REAPER]", "$regionnumber (01, 02)" })
-case("a typed place", "position", "1000", "1000", { names = PARAMETERS, parameter = "RPM", wild = {} }, {})
-case("a label", "position", "gr", "gr", { names = PARAMETERS, parameter = "Surface", wild = {} }, { "[Labels of Surface in FMOD]", "grass", "New: gr -> gr" })
+case("a condition starts with a parameter", "condition", "", nil, parameters(), { "[In FMOD]", "RPM -> /RPM = …", "Speed -> /Speed = …", "Surface -> Player/Surface = … (in Player)" })
+case("part of a parameter", "condition", "sp", "sp", parameters { home = "Vehicles" }, { "sp -> sp = … (New)", "[In FMOD]", "Speed -> /Speed = …" })
+case("then a value", "condition", "Player/Surface = ", "Surface = ", parameters { wild = WILD }, { "[From REAPER]", "$track -> Player/Surface = $track (grass, stone, wood, …)", "$region -> Player/Surface = $region (step)", "$regionnumber -> Player/Surface = $regionnumber (01, 02)", "[Labels of Surface]", "grass -> Player/Surface = grass", "stone -> Player/Surface = stone" })
+case("opened again: other values of the one in the folder of the event", "condition", "Surface = grass", nil, parameters { home = "Player" }, { "[Labels of Surface]", "grass -> Surface = grass", "stone -> Surface = stone" })
+case("a new value", "condition", "Surface = sn", "Surface = sn", parameters(), { "sn -> Surface = sn (New)" })
+case("the place on a sheet", "position", "", nil, parameters { parameter = "RPM", wild = { "$regionnumber" } }, { "[From REAPER]", "$regionnumber (01, 02)" })
+case("a typed place", "position", "1000", "1000", parameters { parameter = "RPM" }, {})
+case("a label", "position", "gr", "gr", parameters { parameter = "Player/Surface" }, { "gr (New)", "[Labels of Surface]", "grass" })
 case("an Action Sheet", "ActionSheet", "Concurrent", nil, {}, { "Concurrent", "Consecutive" })
-case("opened again: what it gives, then other names", "GroupTrack", "$track", nil, (function() local e = tracks() e.gives = {} for i = 1, 7 do e.gives[i] = { n = "t" .. i, s = "new" } end return e end)(), { "[Gives]", "t1=new", "t2=new", "t3=new", "t4=new", "+3 more", "[Audio Tracks in Footsteps]", "grass", "stone", "[From REAPER]", "$track (grass, stone, wood, …)", "$region (step)", "$regionnumber (01, 02)" })
-case("one bank for each track, so not $regionnumber", "bank", "", nil, { names = { { n = "Player" } }, title = "Banks in FMOD", single = { { files[1], files[2] }, { files[3], files[4] } } }, { "[Banks in FMOD]", "Player", "[From REAPER]", "$track (grass, stone, wood, …)", "$region (step)" })
+case("opened again: what it gives, then other names", "GroupTrack", "$track", nil, (function() local e = tracks() e.gives = {} for i = 1, 7 do e.gives[i] = { n = "t" .. i, s = "new" } end return e end)(), { "[Gives]", "t1=new", "t2=new", "t3=new", "t4=new", "+3 more", "[In Footsteps]", "grass", "stone", "[From REAPER]", "$track (grass, stone, wood, …)", "$region (step)", "$regionnumber (01, 02)" })
+case("one bank for each track, so not $regionnumber", "bank", "", nil, { names = { { n = "Player" } }, title = "In FMOD", home = "", single = { { files[1], files[2] }, { files[3], files[4] } } }, { "[In FMOD]", "Player", "[From REAPER]", "$track (grass, stone, wood, …)", "$region (step)" })
 case("a number offers numbers", "crossfade", "", nil, { number = true }, { "[From REAPER]", "$regionnumber (01, 02)" })
 case("a typed number is just that", "crossfade", "500", "500", { number = true, wild = {} }, {})
 case("Position", "position", "", nil, { number = true, special = { { "$position", "same as in the region" }, { "$start", "same as in the project" } } }, { "[From REAPER]", "$position (same as in the region)", "$start (same as in the project)", "$regionnumber (01, 02)" })
 case("on or off", "loop", "on", nil, {}, { "on", "off" })
 case("regions", "LoopRegion", "", nil, { files = {}, markers = { { name = "Calm", number = 1, region = true }, { name = "hit", number = 5 }, { name = "Tense", number = 2, region = true } }, wild = { "$region", "$regionnumber" } }, { "[From REAPER]", "$region (Calm, Tense)", "$regionnumber (1, 2)" })
 local many = {} for i = 1, 40 do many[i] = { n = ("e%02d"):format(i) } end
-case("many", "Event", "", nil, { names = many, title = "Events in FMOD", wild = {} }, { "[Events in FMOD]", "e01", "e02", "e03", "e04", "e05", "e06", "e07", "e08", "+32 more. Type to find them." })
+case("many", "GroupTrack", "", nil, { names = many, title = "In Footsteps", wild = {} }, { "[In Footsteps]", "e01", "e02", "e03", "e04", "e05", "e06", "e07", "e08", "+32 more. Type to find them." })
+
+-- names in folders: the list under the name has names, first those in the same folder
+case("opened", "sheet", "Load", nil, parameters { home = "Player" }, { "[In FMOD]", "Surface -> Player/Surface (in Player)", "RPM -> /RPM", "Speed -> /Speed" })
+case("one that is there", "sheet", "Player/Surface", nil, parameters(), { "[In FMOD]", "* Surface -> Player/Surface (in Player)", "RPM -> /RPM", "Speed -> /Speed" })
+case("a wildcard stays in the folder", "sheet", "Player/", nil, parameters { wild = { "$region" } }, { "[In FMOD]", "Surface -> Player/Surface (in Player)", "RPM -> /RPM", "Speed -> /Speed", "[From REAPER]", "$region -> Player/$region (step)" })
+case("a new name in a folder", "sheet", "Player/Load", "Load", parameters { home = "Vehicles" }, { "Load -> Player/Load (New)" })
+case("a name goes next to the event", "sheet", "Load", "Load", parameters { home = "Vehicles" }, { "Load (New)" })
+case("or in no folder", "sheet", "/Load", "Load", parameters { home = "Vehicles" }, { "Load -> /Load (New)" })
+case("the whole name finds it in any folder", "sheet", "surface", "surface", parameters { home = "Vehicles" }, { "[In FMOD]", "Surface -> Player/Surface (in Player)" })
+case("an event is only in its own folder", "Event", "Steps", "Steps", { names = { { n = "Player/", folder = true }, { n = "Player/Steps", now = true } }, title = "In FMOD", home = "", wild = {} }, { "Steps (New)", "[In FMOD]", "Steps -> Player/Steps (selected in FMOD)" })
+case("what is selected in FMOD comes first", "Event", "$region", nil, { names = { { n = "A/" , folder = true }, { n = "A/One" }, { n = "A/Two", now = true } }, title = "In FMOD", home = "", wild = {} }, { "[In FMOD]", "Two -> A/Two (selected in FMOD)", "One -> A/One (in A)" })
+
+-- and the list under the folder has folders
+local function folders(name, t, v, q, env, want) case(name, t, v, q, env, want, true) end
+local TREE = { { n = "Player/", folder = true }, { n = "Player/Steps/", folder = true }, { n = "Player/Surface" }, { n = "UI/", folder = true, now = true }, { n = "RPM" } }
+local function tree(home) return { names = TREE, home = home, wild = { "$track" } } end
+folders("a parameter", "sheet", "Load", nil, tree("Vehicles"), { "* Same as the event/ -> Load (Vehicles)", "No folder/ -> /Load", "Player/ -> Player/Load", "> Steps/ -> Player/Steps/Load", "UI/ -> UI/Load (selected in FMOD)", "+Or type a new folder" })
+folders("not the same folder twice", "sheet", "/Load", nil, tree("UI"), { "Same as the event/ -> Load (UI)", "* No folder/ -> /Load", "Player/ -> Player/Load", "> Steps/ -> Player/Steps/Load", "+Or type a new folder" })
+folders("its event is in no folder", "sheet", "Player/Load", nil, tree(""), { "No folder/ -> /Load", "* Player/ -> Player/Load", "> Steps/ -> Player/Steps/Load", "UI/ -> UI/Load (selected in FMOD)", "+Or type a new folder" })
+folders("an event without a name yet", "Event", "", nil, tree(""), { "* No folder/ -> …", "Player/ -> Player/…", "> Steps/ -> Player/Steps/…", "UI/ -> UI/… (selected in FMOD)", "+Or type a new folder" })
+folders("typed", "Event", "ste/Jump", "ste", tree(""), { "ste/ -> ste/Jump (New)", "[In FMOD]", "Steps/ -> Player/Steps/Jump (in Player)" })
+folders("typed one that is there", "Event", "x/Jump", "player", tree(""), { "[In FMOD]", "Player/ -> Player/Jump" })
+folders("a new one in another one", "condition", "Surface = grass", "Player/New", tree("UI"), { "New/ -> Player/New/Surface = grass (New in Player)" })
+folders("half a wildcard", "Event", "SFX/$t/Jump", "SFX/$t", tree(""), { "[From REAPER]", "SFX/$track/ -> SFX/$track/Jump (SFX/grass, SFX/stone, SFX/wood, …)" })
+folders("a wildcard", "Event", "$track/Jump", "$track", tree(""), { "$track/ -> $track/Jump (grass, stone, wood, …)" })
+folders("a bus is in a bus", "output", "SFX", nil, { names = { { n = "Master Bus" }, { n = "Music" }, { n = "SFX" }, { n = "SFX/Cars" } }, home = "", wild = {} }, { "* Master Bus/ -> SFX", "Music/ -> Music/SFX", "SFX/ -> SFX/SFX", "> Cars/ -> SFX/Cars/SFX", "+Or type a new bus" })
+local big = {} for i = 1, 60 do big[#big + 1] = { n = ("A%02d/"):format(i), folder = true } big[#big + 1] = { n = ("A%02d/In/"):format(i), folder = true } end
+local want = { "* No folder/ -> x" } for i = 1, 60 do want[#want + 1] = ("A%02d/ -> A%02d/x"):format(i, i) end want[#want + 1] = "+60 more. Type to find them."
+folders("a big project: the outer ones", "Event", "x", nil, { names = big, home = "", wild = {} }, want)
+
+-- a "/" in the name box
+local words = require "words"
+local function typed(t, v, text, home, own, want, name)
+  local a, b = words.typed({ t = t, v = v }, text, home, own)
+  if a == want and b == name then ok = ok + 1 else bad = bad + 1 print(("FAIL typed %q in %q: %s, %s"):format(text, v, tostring(a), b)) end
+end
+typed("sheet", "Load", "Load2", "Vehicles", nil, nil, "Load2")
+typed("sheet", "Load", "Shared/", "Vehicles", nil, "Shared", "")
+typed("sheet", "Vehicles/Load", "Shared/Load", "Vehicles", nil, "Shared", "Load") -- it looks like "same as the event"
+typed("sheet", "Vehicles/", "Deep/", "Vehicles", true, "Vehicles/Deep", "")
+typed("sheet", "Shared/Load", "Deep/Load", "Vehicles", nil, "Shared/Deep", "Load")
+typed("sheet", "Shared/Load", "/Load", "Vehicles", nil, "", "Load")
+typed("condition", "Load = 1", "Load = a/b", "Vehicles", nil, nil, "Load = a/b")
+typed("condition", "Load = 1", "Shared/Load = a/b", "Vehicles", nil, "Shared", "Load = a/b")
+typed("Event", "Player/Steps", "event:/UI\\Click", "", nil, "UI", "Click")
+typed("Event", "Player/Steps", "Deep/Click", "", nil, "Player/Deep", "Click")
+typed("Event", "Steps", "Player/Steps", "", nil, "Player", "Steps")
+typed("output", "SFX", "SFX/Cars", "", nil, "SFX", "Cars")
+
+-- what the box says when somebody is done with it
+local function done(t, v, want, more)
+  local e = parameters(more) e.files = files
+  local got = L.done({ t = t, v = v }, e)
+  if got == want then ok = ok + 1 else bad = bad + 1 print(("FAIL done with %q\n  got  %s\n  want %s"):format(v, got, want)) end
+end
+local V = { home = "Vehicles" }
+done("sheet", "Load", "Load", V) -- goes with its event
+done("sheet", "surface", "Player/Surface", V)
+done("sheet", "Other/surface", "Player/Surface", V)
+done("sheet", "rpm", "/RPM", V)
+done("sheet", "/Load", "/Load", V)
+done("sheet", "Other/Load", "Other/Load", V)
+done("sheet", "Player/", "Player/", V)
+done("sheet", "", "", V)
+done("sheet", "$region_$track", "$region_$track", V)
+done("volume", "$track_Volume", "Mix/$track_Volume", { home = "Vehicles", names = { { n = "Mix/wood_Volume" } } })
+done("condition", "Load = $track", "Load = $track", V)
+done("condition", "surface = a/b", "Player/Surface = a/b", V)
+done("condition", "Player/Surface = grass", "Player/Surface = grass", V)
+done("Event", "Click", "Click", { names = { { n = "UI/Click" } } })
+done("Event", "ui/click", "UI/Click", { names = { { n = "UI/Click" } } })
+done("output", "cars", "SFX/Cars", { names = { { n = "SFX" }, { n = "SFX/Cars" } } })
+done("position", "1000", "1000", { home = "", parameter = "RPM" })
+done("GroupTrack", "a/b", "a/b", { home = false })
 print(ok .. " ok, " .. bad .. " failed")

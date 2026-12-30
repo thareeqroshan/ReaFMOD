@@ -24,22 +24,32 @@ The end of a row tells you what it gives, before you render:
 
 ## Typing in a box
 
-Click into a box and a list opens under it. It shows what fits there: names from your FMOD project, and wildcards with what they give for your files. What is selected in FMOD Studio, or used by this event, comes first.
+Click into a box and a list opens under it. It shows what fits there: names from your FMOD project, and wildcards with what they give for your files.
 
-- Type to search. Arrow keys and Enter choose, or click.
-- A name that is not in FMOD yet is offered as **New**.
+- Type a name and press Enter. If it is not in FMOD yet, the list says **New**.
+- The list also finds what you have. Click it, or use the arrow keys and Enter.
 - You can mix text and wildcards: type `Step-$` and choose, or type `$track-7`. The list shows what comes out.
 
-## Where events go
+## Where things go
 
-**Event Folder**, above the rows, is a folder in FMOD's Events browser. All your events go into it.
+Events, parameters and banks are in folders in FMOD, and a bus is in another bus. The box shows this folder in front of the name, with a folder icon.
 
-- Type a folder, such as `Player` or `Player/Steps`. ReaFMOD makes it if it is not there yet.
-- Click into the box to choose one of your folders. The folder you have selected in FMOD Studio is at the top of the list.
-- Leave it empty for the top level.
+- Click the folder to choose another one. The list shows the folders in your FMOD project. For a new one, type its name, such as `Player` or `Player/Steps`.
+- You can also type it in front of the name: `Player/Grass`. The folder goes to its place as soon as you type the `/`.
+- Only the icon means **No folder**.
 - Wildcards work here too: `SFX/$parenttrack` makes a folder for each parent track.
+- A long folder is shortened: `…/Steps`. Point at it to see all of it.
 
-The **Event** row can go deeper: with `Player` as the Event Folder, `Steps/$region` puts the events into `Player/Steps`. To put one Event row somewhere else, start it with `event:/`, as in FMOD: `event:/UI/$region` ignores the Event Folder.
+Some folders are there already, in grey, and you do not have to choose them:
+
+| In | A new one goes |
+| --- | --- |
+| a parameter | into the same folder as its event. When you choose another folder for the event, the parameter goes along, until it is in FMOD |
+| **Output Bus** | into the **Master Bus** |
+
+If a parameter, a bus or a bank with this name is in your project, ReaFMOD uses it where it is, and the box shows its folder. It never moves anything. When you rename or move something in FMOD, it finds it there.
+
+**Audio files** go into the folder of their event, inside FMOD's Assets: the files of `Player/Jump` go into `Assets/Player`. A file that the event plays already is replaced where it is. If the file name in REAPER's render settings has a folder, this one counts.
 
 ## The order of rows
 
@@ -70,7 +80,7 @@ The names are FMOD's own. What is not in the list, such as effects, modulation o
 
 | Row | In | Its box | What it does |
 | --- | --- | --- | --- |
-| **Event** | | `$region` | One event per name, in the Event Folder. `/` makes folders inside it |
+| **Event** | | `$region` | One event per name. The folder is in front of the name |
 | **Timeline** | Event | | The sounds start at a time |
 | **Parameter Sheet** | Event | a parameter, such as `RPM` | The sounds start at a value of this parameter. If it is not in FMOD yet, ReaFMOD makes it, with the labels or the range that the rows need |
 | **Action Sheet** | Event | `Concurrent` or `Consecutive` | The sounds play together, or one after the other, as soon as the event starts |
@@ -112,6 +122,7 @@ You can mix text and wildcards: `SFX/$parenttrack/$region`.
 | You did this in FMOD | ReaFMOD |
 | --- | --- |
 | Renamed an event or track, or moved an event to another folder | finds it there and updates its audio |
+| Renamed or moved a parameter, bus, bank or audio file | uses it where it is now |
 | Changed a setting that a row also sets | keeps yours |
 | Added anything by hand | leaves it alone |
 | Deleted an instrument, marker or sound inside an event | does not bring it back while your rows stay the same |
@@ -126,7 +137,7 @@ You can mix text and wildcards: `SFX/$parenttrack/$region`.
 | Changed the text in an Audio Track or instrument row | renames what it made |
 | Added rows that put sounds on another sheet, track or instrument | moves the sounds there, with everything you set on them. Its own tracks and instruments that are empty after that go away |
 | Removed rows, so that they say less | leaves the sounds where they are |
-| Changed the Event Folder or an event name | makes new events there. The old ones stay until you delete them in FMOD |
+| Changed the folder or the name in an Event row | makes new events there. The old ones stay until you delete them in FMOD |
 | Deleted a region or track | leaves the old one in FMOD. ReaFMOD never deletes a sound or an event |
 
 Your rows are saved in the REAPER project. Everybody who opens it has the same setup.

@@ -35,10 +35,13 @@ Look at the number at the end of the row. A wildcard makes one of these for ever
 This row cannot work like this. The red words next to it and the message at the bottom of the window say why. **Render to FMOD** waits until it is fixed.
 
 **The events go to the wrong place**
-Look at **Event Folder** at the top. Click into its box to choose a folder from your FMOD project. Under **Preview** you see each event in the folder where it will be.
+The **Event** row shows the folder in front of the name. Click it and choose a folder from your FMOD project. Under **Preview** you see each event in the folder where it will be.
 
 **It says New, but the event is already in FMOD**
-It is in another folder. Choose its folder in **Event Folder**.
+It is in another folder. Click into the box of the **Event** row, type the name, and choose it from the list.
+
+**A parameter is in FMOD twice**
+They are in different folders, and the row shows which one it uses. Click the folder in front of the name and choose the other one.
 
 **Two events have this name**
 They are in the same folder in FMOD, so ReaFMOD cannot tell them apart. Rename one of them in FMOD Studio.

@@ -12,9 +12,9 @@ Four loops. Each region is called after the RPM of its loop. This name does all 
 
 ## Steps
 
-1. Run **ReaFMOD**, type `Vehicles` into **Event Folder**, and change the **Event** row to `Engine`.
+1. Run **ReaFMOD** and change the **Event** row to `Vehicles/Engine`.
 
-2. Press **+ Add**, choose **Parameter Sheet**, and type `RPM`. If your project has no parameter called `RPM`, ReaFMOD makes it, with the range the loops need.
+2. Press **+ Add**, choose **Parameter Sheet**, and type `RPM`. If your project has no parameter called `RPM`, ReaFMOD makes it, with the range the loops need. It goes into the same folder as the event: `Vehicles`, in grey in front of the name.
 
 3. With the small **+** in the **Parameter Sheet** row, add an **Audio Track** and type `Loops`. With the small **+** in the **Audio Track** row, add a **Single Instrument**. This gives one instrument per loop.
 
@@ -35,8 +35,7 @@ Four loops. Each region is called after the RPM of its loop. This name does all 
 ## Your rows
 
 ```text
-Event Folder                Vehicles
-Event                       Engine
+Event                       Vehicles/Engine
   Parameter Sheet           RPM
     Audio Track             Loops
       Single Instrument

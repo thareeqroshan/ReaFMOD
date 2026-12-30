@@ -24,7 +24,7 @@ local function open_window()
   -- DOCK = -1: the window sits in REAPER's docker. SIZES counts the sizes it had there, because a docker starts very small
   function I.Begin(ctx, ...) seen, boxes, near = {}, 0, 0 if not used then sticky = nil end used = false
     if DOCK then real.SetNextWindowDockID(ctx, DOCK) local v, o = real.Begin(ctx, ...) if v then DOCKED = real.IsWindowDocked(ctx) local w, h = real.GetWindowSize(ctx) SIZES = SIZES or {} SIZES[("%dx%d"):format(w, h)] = true end return v, o end
-    real.SetNextWindowPos(ctx, 3000, 60) real.SetNextWindowSize(ctx, WIDTH or 780, HEIGHT or 760) return real.Begin(ctx, ...) end
+    real.SetNextWindowPos(ctx, AT or 3000, 60) real.SetNextWindowSize(ctx, WIDTH or 780, HEIGHT or 760) return real.Begin(ctx, ...) end
   function I.IsWindowHovered(...) return NEAR ~= nil or real.IsWindowHovered(...) end
   function I.IsMouseHoveringRect(...) near = near + 1 if NEAR then return near == NEAR end return real.IsMouseHoveringRect(...) end
   -- KEYS: real key presses, so the boxes take the cursor. Otherwise not: a box with the cursor in it keeps its own copy of the text, so fill() could not change it
@@ -34,7 +34,6 @@ local function open_window()
   function I.InputTextWithHint(ctx, id, hint, v, ...)
     if id ~= "##q" then
       local a, b = real.InputTextWithHint(ctx, id, hint, v, ...)
-      if typed and id == "##folder" and typed[1] == "Event Folder" then b = typed[2] typed = nil return b ~= v, b end
       if typed and id == "##v" and typed[1] == v then boxes = boxes + 1 if boxes == typed[3] then b = typed[2] typed = nil return true, b end end
       return a, b
     end

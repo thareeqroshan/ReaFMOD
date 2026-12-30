@@ -37,16 +37,15 @@ To look things up: [Rows and wildcards](docs/rows.md) and [Something is not work
 
 1. Open your project in FMOD Studio and in REAPER, and run **ReaFMOD** from REAPER's action list.
 2. Set what to render in REAPER's own render settings, as always.
-3. **Event Folder** is where your events go in FMOD, for example `SFX`. Click into the box to choose one of your folders, or type a new one.
-4. **Event** is what they are called. `$region` makes one event per region.
-5. Press **+** for the next thing, in the same order as in FMOD: an event has a timeline, parameter sheets or an action sheet, a sheet has tracks, and a track has instruments. Stop where you have what you need. The event alone works too.
-6. Look at **Preview**. Every line says if it is **New**, **Updated** or **No change**, and what will be different.
-7. Press **Render to FMOD**.
+3. **Event** says where your events go in FMOD and what they are called: `Player/$region` makes one event per region, in the folder `Player`. The box shows the folder in front of the name. Click it to choose one of yours.
+4. Press **+** for the next thing, in the same order as in FMOD: an event has a timeline, parameter sheets or an action sheet, a sheet has tracks, and a track has instruments. Stop where you have what you need. The event alone works too.
+5. Look at **Preview**. Every line says if it is **New**, **Updated** or **No change**, and what will be different.
+6. Press **Render to FMOD**.
 
 These rows make footsteps that follow the surface. The parameter and its labels come from the names in REAPER:
 
 ```text
-Event                       Footsteps
+Event                       Player/Footsteps
   Timeline
     Audio Track             $track
       Multi Instrument

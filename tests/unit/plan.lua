@@ -19,7 +19,7 @@ local function check(name, got, want) got, want = show(got), show(want) if got =
 local function build(rows, files, more, at)
   more = more or {}
   for _, f in ipairs(files) do f.w = {} for _, x in ipairs(plan.texts(rows, "")) do f.w[x] = f.say(x) end end
-  return plan.build(rows, { files = files, markers = more.markers or {}, tempos = more.tempos or {}, trims_start = more.trims }, R("folder", ""), at)
+  return plan.build(rows, { files = files, markers = more.markers or {}, tempos = more.tempos or {}, trims_start = more.trims }, at)
 end
 local function tree(nodes) local o = {} for i, n in ipairs(nodes) do local s = n.t .. ":" .. tostring(n.n or "-") if n.files then s = s .. "x" .. #n.files end o[i] = #n["in"] > 0 and { s, tree(n["in"]) } or s end return o end
 local function set(n, k) for _, s in ipairs(n.set) do if s.k == k then return s.v end end end

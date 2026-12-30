@@ -9,7 +9,6 @@ local W = {}
 
 local instrument = { "position", "condition", "loop", "only" }
 W.rows = {
-  folder = { n = "Event Folder", icon = "folder", names = "folder", empty = true },
   Event = { n = "Event", icon = "event", v = "$region", names = "Event", add = { "timeline", "sheet", "ActionSheet", "output", "bank", "only" } },
   timeline = { n = "Timeline", icon = "timeline", sheet = true, once = true, plain = true, add = { "GroupTrack", "LoopRegion", "NamedMarker", "TempoMarker", "only" } },
   sheet = { n = "Parameter Sheet", icon = "curve", sheet = true, names = "parameter", add = { "GroupTrack", "crossfade", "only" } },
@@ -33,6 +32,40 @@ W.rows = {
   parameter = { n = "Parameter" }, -- has no row: an event gets every parameter its rows use
 }
 for t, x in pairs(W.rows) do x.t = t end
+
+-- Names of the whole project are in folders. A box shows the folder in front of the name, and its text has both: "Shared/RPM" is RPM in the
+-- folder Shared, "SFX/Cars" the bus Cars in the bus SFX. A parameter without a folder goes where its event is, and "/RPM" is in no folder.
+-- All other names belong to one event.
+W.paths = { Event = true, parameter = true, bus = true, bank = true }
+W.none, W.master = "No folder", "Master Bus" -- every other bus is in the master bus
+function W.tidy(path) return (path:gsub("^%s*%w+:/", ""):gsub("\\", "/"):gsub("%s*/[/%s]*", "/"):gsub("^[/%s]+", "")) end -- also what FMOD copies: "event:/UI/click"
+function W.leaf(path) return path:match("^.*/([^/]+)/?$") or path:match("^[^/]*") end
+function W.dir(path) return path:match("^(.*)/[^/]+/?$") or "" end
+
+-- The folder of a row and the text behind it. No folder at all: the one of its event. "Shared/Surface = a/b" is Shared, and Surface = a/b
+function W.split(row)
+  local names, path, rest = W.rows[row.t].names, row.v, ""
+  if not W.paths[names] then return nil, row.v end
+  if row.t == "condition" then path, rest = row.v:match("^([^=]*)(.*)$") end
+  if not path:find("[/\\]") then return names ~= "parameter" and "" or nil, row.v end
+  path = W.tidy(path)
+  return path:match("^(.*)/") or "", path:match("[^/]*$") .. rest
+end
+function W.join(row, folder, text)
+  if not folder or folder == "" and W.rows[row.t].names ~= "parameter" then return text end
+  return folder .. "/" .. text
+end
+-- The same two parts while somebody types a name. With a "/", what is before it goes behind the folder in front: "Steps/" makes Player into Player/Steps.
+-- It replaces a folder that nobody chose, and a text such as "/RPM" or "event:/UI/click" says all of it. own: the folder was typed just now
+function W.typed(row, v, home, own)
+  local folder = W.split(row)
+  local into, rest = W.split { t = row.t, v = v }
+  if rest == v then return folder, v end
+  local all = v:find("^%s*[/\\]") or v:find("^%s*%w+:/") or not folder or folder == "" or folder == home and not own
+  return all and into or folder .. "/" .. into, rest
+end
+-- The folder for the new parameters of an event, as far as it is the same for everything that this Event row gives
+function W.home(event) return W.tidy(event.v:match("^[^$]*")):match("^(.*)/") or "" end
 
 function W.plural(w) return w .. (w:find("s$") and "es" or "s") end
 function W.count(n, w) return n .. " " .. (n == 1 and w or W.plural(w)) end
