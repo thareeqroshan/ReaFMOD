@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="ReaFMOD" commit="fc9bed3531ea01e0c6ca965a6b0495980a29467a">
+<index version="1" name="ReaFMOD" commit="24b44f14503e0e268082b0271204bca13830ab63">
   <category name="ReaFMOD">
     <reapack name="ReaFMOD.lua" type="script" desc="ReaFMOD">
       <metadata>
@@ -220,6 +220,25 @@ Fixed: a line in a list could not be read with the mouse on it]]></changelog>
         <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/words.lua</source>
         <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/bridge.eel</source>
         <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/fc9bed3531ea01e0c6ca965a6b0495980a29467a/ReaFMOD/lib/fmod.js</source>
+      </version>
+      <version name="0.6.2" author="tRoshan" time="2026-12-30T15:27:34Z">
+        <changelog><![CDATA[Faster in big projects. With 500 files and 2,000 events in FMOD, the first look at the project takes less than a second instead of ten, and rendering again takes 8 seconds instead of 31
+FMOD Studio's window goes on reacting during a big render, and ReaFMOD shows which file FMOD is reading
+The window stays quick with hundreds of events, and long lists open faster
+Moving a fader in REAPER does not ask FMOD any more
+Fixed: an old message could stay when you pressed Render again]]></changelog>
+        <source main="main">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/ReaFMOD.lua</source>
+        <source file="lib/bridge.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/bridge.lua</source>
+        <source file="lib/core.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/core.lua</source>
+        <source file="lib/json.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/json.lua</source>
+        <source file="lib/list.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/list.lua</source>
+        <source file="lib/plan.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/plan.lua</source>
+        <source file="lib/session.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/session.lua</source>
+        <source file="lib/ui.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/ui.lua</source>
+        <source file="lib/wav.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/wav.lua</source>
+        <source file="lib/words.lua">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/words.lua</source>
+        <source file="lib/bridge.eel">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/bridge.eel</source>
+        <source file="lib/fmod.js">https://github.com/thareeqroshan/ReaFMOD/raw/24b44f14503e0e268082b0271204bca13830ab63/ReaFMOD/lib/fmod.js</source>
       </version>
     </reapack>
   </category>
