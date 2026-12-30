@@ -42,7 +42,7 @@ Something wrong, or something missing? Choose **Help > Report a problem…** or 
 2. Set what to render in REAPER's own render settings, as always.
 3. **Event** says where your events go in FMOD and what they are called: `Player/$region` makes one event per region, in the folder `Player`. The box shows the folder in front of the name. Click it to choose one of yours.
 4. Press **+** for the next thing, in the same order as in FMOD: an event has a timeline, parameter sheets or an action sheet, a sheet has tracks, and a track has instruments. Stop where you have what you need. The event alone works too.
-5. Look at **Preview**. Every line says if it is **New**, **Updated** or **No change**, and what will be different.
+5. Look at **Preview**. Every line shows if it is **New**, **Updated** or **Unchanged**, and what will be different.
 6. Press **Render to FMOD**.
 
 These rows make footsteps that follow the surface. The parameter and its labels come from the names in REAPER:
@@ -61,7 +61,7 @@ Event                       Player/Footsteps
 
 A preset keeps the rows together with REAPER's render settings. Make one for footsteps and one for music. Choosing it switches both, and you only have to press **Render to FMOD**.
 
-![The list of presets, with Footsteps, which was changed in this project, and Music](docs/images/tutorials/presets-1.png)
+![The list of presets, with Footsteps, which is modified in this project, and Music](docs/images/tutorials/presets-1.png)
 
 - Every REAPER project on your computer has the same list.
 - Each project remembers its own changes. The preset itself changes only when you press **Save**.

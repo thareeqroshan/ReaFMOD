@@ -30,4 +30,4 @@ For FMOD, use a new, empty project: **File > New**, then save it once.
 4. **Wildcards do the sorting.** `$region` in the Event row makes one event for each region name. Files that give the same name end up in the same event.
 5. **A preset keeps all of it for the next time**, the rows and the render settings.
 
-**Preview**, in the bottom half of the window, always shows what you will get. Nothing changes in FMOD until you press **Render to FMOD**.
+**Preview**, in the bottom half of the window, always shows the result. Nothing changes in FMOD until you press **Render to FMOD**.

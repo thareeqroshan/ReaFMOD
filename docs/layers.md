@@ -8,7 +8,7 @@ You render three variations of a jump as separate layers. In FMOD, every layer g
 
 ![Three tracks, whoosh, cloth and land, with three regions called jump](images/tutorials/jump-session.png)
 
-Three tracks, and three regions called `jump`. The region render matrix renders every track of every region, so this gives 9 files.
+Three tracks, and three regions called `jump`. The region render matrix renders every track of every region, which makes 9 files.
 
 ## Steps
 
@@ -52,7 +52,7 @@ This is where it saves you the most time.
 
 ![The status line says that one event was updated and one change from FMOD was kept](images/tutorials/again-1.png)
 
-The new cloth is in the event. Your name, your volume and your new place for `land` are still there. **Preview** says so before you render, too: `keeps your Position`. ReaFMOD only changes what it made and what you did not touch since.
+The new cloth is in the event. Your name, your volume and your new place for `land` are still there. **Preview** shows this before you render: `Position kept`. ReaFMOD only changes what it made and what you did not touch since.
 
 ## Good to know
 

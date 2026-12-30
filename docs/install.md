@@ -37,7 +37,7 @@ ReaFMOD talks to FMOD Studio on your own computer, through FMOD's Script Server.
 
 At the top of the window you see a green dot and **Connected to** with the name of your FMOD project. If not, the same place tells you what to do.
 
-**Dock** at the top right puts the window into REAPER's docker, and **Undock** makes it a window of its own again. ReaFMOD opens the same way the next time.
+**Dock** at the top right docks the window in REAPER, and **Undock** turns it back into a separate window. ReaFMOD opens the same way the next time.
 
 In the action list you can also give ReaFMOD a shortcut, or put it on a toolbar.
 

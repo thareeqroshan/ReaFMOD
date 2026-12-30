@@ -18,7 +18,7 @@ You make one event that plays the right footstep for the surface the game report
 
 4. With the small **+** in the **Multi Instrument** row, add a **Parameter Condition**, and type `Surface = $region`. `Surface` is the name of the parameter. If your project does not have it, ReaFMOD makes it in the folder of your event, which you see in grey in front of the name. Click it for another folder.
 
-   ![The list under the box shows that $region gives grass, stone and wood](images/tutorials/surfaces-list.png)
+   ![The list under the box shows grass, stone and wood as the results of $region](images/tutorials/surfaces-list.png)
 
    Every instrument now plays only when `Surface` has its name. The names of the regions become the labels of the parameter, so there is no list to type.
 
@@ -42,7 +42,7 @@ Event                       Player/Footsteps
 
 ## Good to know
 
-- A new surface needs one thing: regions with its name in REAPER. The row says `+ snow` before you render, and the label, the track and its condition are made for you.
+- A new surface needs one thing: regions with its name in REAPER. The row shows `New: snow` before you render, and the label, the track and its condition are created for you.
 - Your game can use the number of a label: `grass` is 0, `stone` is 1. These numbers stay the same. ReaFMOD puts new labels at the end, and never moves or removes one.
 - You can also put the surfaces on a parameter sheet: **Parameter Sheet** `Surface` in place of the Timeline, and **Position** `$region` in place of the condition. The sounds then follow `Surface` while the event plays.
 - Conditions also take numbers: `Speed = 3`, or a range: `Speed = 3 to 5`.

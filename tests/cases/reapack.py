@@ -17,7 +17,7 @@ got=sorted(str(p.relative_to(CFG/'Scripts/ReaFMOD')).replace('\\','/') for p in 
 check('all files are installed',got,sorted('ReaFMOD/'+str(p.relative_to(REPO/'ReaFMOD')).replace('\\','/') for p in (REPO/'ReaFMOD').rglob('*') if p.is_file()))
 check('and are the same',len(got)>0 and all((CFG/'Scripts/ReaFMOD'/g).read_bytes()==(REPO/g).read_bytes() for g in got))
 kb=(CFG/'reaper-kb.ini').read_text(encoding='utf-8',errors='replace'); print(kb.strip()); check('one action in the action list',len(re.findall(r'^SCR.*ReaFMOD',kb,re.M)),1); cmd='_'+re.search(r'(RS[0-9a-f]+).*ReaFMOD',kb)[1]
-R,r=run('first','say("x") reaper.Main_OnCommand(reaper.NamedCommandLookup("%s"),0)'%cmd,2); w=[x for x in R.windows() if 'ReaFMOD needs' in str(x)]; print(w); check('tells about ReaImGui',len(w),1); R.kill()
+R,r=run('first','say("x") reaper.Main_OnCommand(reaper.NamedCommandLookup("%s"),0)'%cmd,2); w=[x for x in R.windows() if 'ReaFMOD requires' in str(x)]; print(w); check('tells about ReaImGui',len(w),1); R.kill()
 shutil.copy2(RS/'UserPlugins/reaper_imgui-x64.dll',CFG/'UserPlugins'); API='Scripts/ReaTeam Extensions/API'; (CFG/API).mkdir(parents=True); shutil.copy2(RS/API/'imgui.lua',CFG/API) # what ReaPack installs for ReaImGui
 p=fresh(v,'ReaPack'); proc,_=launch(v,p,60)
 try:

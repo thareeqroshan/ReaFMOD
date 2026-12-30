@@ -15,7 +15,7 @@ try:
             if t=='position' and 'Sheet("RPM' in sheet: row='C.row("position","$regionnumber")'
             if t=='crossfade': row+=',Track("All",Multi("",C.row("position","$regionnumber")))'
             r=a.lua('local o={} C.rows={Event("T%d",%s)} settle() local x=render() settle() plan.each(C.rows,function(row) o[#o+1]=C.wrong(row) end) return {x.problems or x.failed,C.expect(),o,x.new}'%(n,inside%row),120)
-            if r!=[{},'No changes',{},1]: check('%s in %s'%(t,host),r)
+            if r!=[{},'Up to date',{},1]: check('%s in %s'%(t,host),r)
     made=a.js('return ["GroupTrack","SingleSound","MultiSound","SoundScatterer","ProgrammerSound","ActionSheet","ParameterCondition","NamedMarker","LoopRegion","TempoMarker"].filter(function(t){return !M[t].findInstances().some(function(o){return o.isValid})}).concat(M.Event.findInstances().filter(function(e){return e.mixerInput.output.name==="Steps"||e.banks.length}).length)'); check('they are in FMOD',made,[2])
     check('%d offered, all made and found again'%n,n>50); check('nothing broken in FMOD',a.js('return M.Event.findInstances().filter(function(e){return !e.isValid}).length'),0); check('bank build',a.build(),0)
 finally: a.close(); done()

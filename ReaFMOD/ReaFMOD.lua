@@ -1,9 +1,8 @@
 -- @description ReaFMOD
 -- @author tRoshan
--- @version 0.7.1
+-- @version 0.7.2
 -- @changelog
---   Enter right behind a finished wildcard keeps it: $track no longer becomes $tracknumber
---   A condition is not marked as a mistake while you are still typing it
+--   Clearer, more consistent wording in the whole window. "Only files named" is now "File Filter"
 -- @links
 --   Tutorials https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md
 --   GitHub https://github.com/thareeqroshan/ReaFMOD
@@ -32,9 +31,9 @@ local dir = debug.getinfo(1, "S").source:match("@(.*[\\/])")
 package.path = dir .. "lib/?.lua;" .. package.path
 
 if not reaper.ImGui_GetBuiltinPath then
-  local text = "ReaFMOD needs one more thing: ReaImGui, which draws its window.\n\n"
+  local text = "ReaFMOD requires ReaImGui.\n\n"
   if reaper.ReaPack_BrowsePackages then
-    reaper.MB(text .. "ReaPack opens now and shows it. Right-click \"ReaImGui: ReaScript binding for Dear ImGui\", choose Install, press Apply, and restart REAPER.", "ReaFMOD", 0)
+    reaper.MB(text .. "ReaPack opens next. Right-click \"ReaImGui: ReaScript binding for Dear ImGui\", choose Install, click Apply, and restart REAPER.", "ReaFMOD", 0)
     reaper.ReaPack_BrowsePackages("ReaImGui")
   else
     reaper.MB(text .. "Install ReaPack from reapack.com first, then ReaImGui from Extensions > ReaPack > Browse packages.", "ReaFMOD", 0)

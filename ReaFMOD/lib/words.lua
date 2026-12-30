@@ -28,7 +28,7 @@ W.rows = {
   volume = { n = "Volume Automation", icon = "curve", v = "$track_Volume", names = "parameter" },
   output = { n = "Output Bus", icon = "dial", names = "bus", once = true },
   bank = { n = "Bank", icon = "dial", names = "bank", once = true },
-  only = { n = "Only files named", icon = "dial", v = "*" },
+  only = { n = "File Filter", icon = "dial", v = "*" },
   parameter = { n = "Parameter" }, -- has no row: an event gets every parameter its rows use
 }
 for t, x in pairs(W.rows) do x.t = t end

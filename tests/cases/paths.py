@@ -2,7 +2,7 @@
 import sys; from applab import *; a=App(sys.argv[1],'Paths'); print('=====',sys.argv[1])
 def rows(s): a.lua('C.rows={%s} C.changed() settle()'%s)
 def render(): r=a.lua('return render()',120); a.lua('settle()'); return [r.get('problems',r),a.lua('return C.expect()')]
-FINE=[{},'No changes']
+FINE=[{},'Up to date']
 def all(t): return a.js('return M.%s.findInstances().filter(function(x){return x.isValid&&x.entity==="%s"}).map(function(x){return x.getPath().replace(/^\\w+:\\//,"")}).sort()'%(t,t))
 def files(): return sorted(str(f.relative_to(a.assets)).replace('\\','/') for f in a.assets.rglob('*.wav'))
 def uses(event): return a.js('var e=E("%s")[0];return [e.parameters.map(function(p){return p.preset.presetOwner.getPath().slice(11)}),e.mixerInput.output.getPath().slice(5),e.banks.map(function(b){return b.getPath().slice(6)}),e.groupTracks.reduce(function(l,t){return l.concat(t.modules)},[]).reduce(function(l,m){return l.concat(m.sounds||[m])},[]).map(function(x){return x.audioFile.assetPath}).sort()]'%event)
@@ -17,7 +17,7 @@ try:
     print('-- another event with the same things'); rows(CAR%'Bike'); check('they are there',[x for x in marks() if x.startswith(('Vehicles/RPM','SFX','Cars'))],['Vehicles/RPM:same','SFX/Cars:same','Cars/Player:same']); check('rendered',render(),FINE); check('one of each',[all('ParameterPreset'),all('Bank')],[['Vehicles/RPM'],['Cars/Player','Master']])
     print('-- moved and renamed in FMOD: a third event finds them')
     a.js(FOLDER%('ParameterPresetFolder','Shared','masterParameterPresetFolder')+'var p=M.ParameterPreset.findInstances()[0];p.folder=f;p.name="Revs";'+FOLDER%('BankFolder','Old','masterBankFolder')+'M.Bank.findInstances().filter(function(b){return b.name==="Player"})[0].folder=f;M.MixerGroup.findInstances().filter(function(b){return b.name==="Cars"})[0].output=P.workspace.mixer.masterBus;return 1')
-    a.lua('settle()'); check('nothing to do for the event that has them',a.lua('return C.expect()'),'No changes'); rows(CAR%'Bus'); check('still the same ones',[x for x in marks() if x.startswith(('Vehicles/RPM','SFX','Cars'))],['Vehicles/RPM:same','SFX/Cars:same','Cars/Player:same']); check('rendered',render(),FINE)
+    a.lua('settle()'); check('nothing to do for the event that has them',a.lua('return C.expect()'),'Up to date'); rows(CAR%'Bus'); check('still the same ones',[x for x in marks() if x.startswith(('Vehicles/RPM','SFX','Cars'))],['Vehicles/RPM:same','SFX/Cars:same','Cars/Player:same']); check('rendered',render(),FINE)
     check('used where they are now',uses('Bus')[:3],[['Shared/Revs'],'Cars',['Old/Player']]); check('no second one',[all('ParameterPreset'),all('Bank')],[['Shared/Revs'],['Master','Old/Player']])
     print('-- the same name in a folder that somebody chose is another one'); a.js('P.workspace.addGameParameter({name:"Load",type:P.parameterType.User,min:0,max:5});return 1')
     rows('Event("Other/Boat",Sheet("Load",Track("Engine",Single(C.row("position","$region")))))'); check('no folder: the one that is there',([x[-9:] for x in marks() if 'Load' in x],sheet()),(['Load:same'],['Load','']))
@@ -25,7 +25,7 @@ try:
     print('-- files that somebody moved and renamed in FMOD are replaced there'); a.js('return P.save()'); a.fmod.kill(); a.fmod.wait(); (a.assets/'Boats/Deep').mkdir(parents=True); (a.assets/'Other/engine_1000.wav').rename(a.assets/'Boats/Deep/engine_1000.wav') # a script cannot do this in FMOD, so the project is changed while it is closed
     (a.assets/'Other/engine_3000.wav').rename(a.assets/'Other/high.wav')
     for f in (a.proj.parent/'Metadata/AudioFile').glob('*.xml'): t=f.read_text(encoding='utf-8'); 'Other/engine_' in t and f.write_text(t.replace('Other/engine_1000.wav','Boats/Deep/engine_1000.wav').replace('Other/engine_3000.wav','Other/high.wav'),encoding='utf-8')
-    a.fmod,_=launch(a.version,a.proj,60); a.c=Client(timeout=30); a.c.until(b'\0'); a.lua('wait(function() return not C.fmod end,30) ready() settle()',90); check('nothing to do',a.lua('return C.expect()'),'No changes')
+    a.fmod,_=launch(a.version,a.proj,60); a.c=Client(timeout=30); a.c.until(b'\0'); a.lua('wait(function() return not C.fmod end,30) ready() settle()',90); check('nothing to do',a.lua('return C.expect()'),'Up to date')
     a.lua('reaper.SetMediaItemInfo_Value(reaper.GetTrackMediaItem(reaper.GetTrack(0,0),0),"D_VOL",.3) C.changed() settle()'); check('rendered',render(),FINE); print(files()); check('they stay where they are, and nothing comes back',(uses('Boat')[3],[x for x in files() if x.startswith('Other/')]),(['Boats/Deep/engine_1000.wav','Other/high.wav'],['Other/high.wav']))
     print('-- an event made by hand, with its files somewhere else'); wav(a.assets/'Library/engine_1000.wav',.5)
     a.js('var root=P.filePath.replace(/[^\\/\\\\]*$/,"")+"Assets/";var x=P.importAudioFile(root+"Library/engine_1000.wav"),e=P.create("Event");e.name="Hand";'+FOLDER%('EventFolder','Made','masterEventFolder')+'e.folder=f;var t=e.addGroupTrack("Engine"),s=t.addSound(e.timeline,"SingleSound",0,1);s.audioFile=x;return 1'); size=(a.assets/'Library/engine_1000.wav').stat().st_size

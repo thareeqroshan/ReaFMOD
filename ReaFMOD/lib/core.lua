@@ -124,14 +124,14 @@ end
 local FILE = r.GetResourcePath() .. "/ReaFMOD presets.json"
 local function read_presets()
   local fine, all = pcall(json.decode, read_file(FILE) or "{}")
-  if not fine then error("Your presets cannot be read. They are in " .. FILE, 0) end
+  if not fine then error("Cannot read the presets file " .. FILE, 0) end
   return all, load_json("presets") or {}
 end
 local function write_presets(all, own)
   local text = json.encode(all)
   local ok, why = write_new(FILE, function() local s = text text = nil return s end)
   if ok then ok, why = use_new(FILE) end
-  if not ok then error("Your presets cannot be saved: " .. why, 0) end
+  if not ok then error("Cannot save the presets: " .. why, 0) end
   store("presets", json.encode(own))
 end
 
@@ -183,7 +183,7 @@ end
 local function hello()
   local f = bridge.call("hello")
   f.unsaved = (f.project or "") == "" or nil
-  f.name = (f.project or ""):match("([^/\\]*)%.fspro$") or "New project, not saved yet"
+  f.name = (f.project or ""):match("([^/\\]*)%.fspro$") or "Unsaved project"
   C.fmod = f
 end
 
@@ -203,7 +203,7 @@ function C.ask_names() asked, ask_for, C.news = {}, {}, C.news + 1 end -- a list
 local function message(err)
   err = tostring(err)
   local where = err:match("[%w_]+%.lua:%d+: .*") or err:match("^attempt to .*") or err:match("^bad argument .*")
-  return where and "Something went wrong in ReaFMOD: " .. where or err
+  return where and "Unexpected error: " .. where or err
 end
 
 for _, k in ipairs { "presets", "choose", "keep", "forget" } do -- what the window calls directly
@@ -476,7 +476,7 @@ end
 -- used: the files that the rows put somewhere. REAPER renders all of them, but the others do not go to FMOD
 local function render_files(s, used, base)
   r.RecursiveCreateDirectory(base, 0)
-  if not clear(base) then error("Could not empty the folder " .. base, 0) end
+  if not clear(base) then error("Cannot clear the folder " .. base, 0) end
   local folder, add = session.str("RENDER_FILE"), math.floor(session.num("RENDER_ADDTOPROJ"))
   local ok, err = pcall(function()
     session.str("RENDER_FILE", base)
@@ -491,8 +491,8 @@ local function render_files(s, used, base)
     f.path = base .. "/" .. f.file
     if not r.file_exists(f.path) then missing[#missing + 1], f.path = f.file, nil end
   end
-  if #missing == #s.files then error("REAPER rendered nothing. Nothing was changed in FMOD.", 0) end
-  if #missing > 0 and add & 2 == 0 then error(("REAPER did not render %d of %d files. Nothing was changed in FMOD."):format(#missing, #s.files), 0) end
+  if #missing == #s.files then error("REAPER rendered no files. FMOD was not changed.", 0) end
+  if #missing > 0 and add & 2 == 0 then error(("REAPER rendered only %d of %d files. FMOD was not changed."):format(#s.files - #missing, #s.files), 0) end
   for i = #s.files, 1, -1 do if not s.files[i].path or not used[s.files[i]] then table.remove(s.files, i) end end
 end
 
@@ -528,7 +528,7 @@ local function shift_files(s)
     local cut = math.floor((t - f.offset) * f.w_info.rate + 0.5)
     if cut ~= 0 then
       local ok, why = write_new(f.path, wav.shift(f.w_info, cut))
-      if not ok then error(("Could not write %s: %s. Nothing was changed in FMOD."):format(f.path, why), 0) end
+      if not ok then error(("Cannot write %s: %s. FMOD was not changed."):format(f.path, why), 0) end
       f.path, f.length = f.path .. ".new", (f.w_info.frames - cut) / f.w_info.rate
     end
   end end
@@ -546,7 +546,7 @@ local function place_files(s)
       if not r.file_exists(path) then new = new + 1
       else
         local test = io.open(path, "r+b")
-        if not test then error(f.file .. " cannot be replaced. It is read-only (not checked out?) or FMOD is playing it. Nothing was changed.", 0) end
+        if not test then error(("Cannot replace %s. The file is read-only (not checked out) or playing in FMOD. No files were changed."):format(f.file), 0) end
         test:close()
       end
       todo[#todo + 1] = { path = path, f = f }
@@ -559,11 +559,11 @@ local function place_files(s)
       local folder = x.path:match("^(.*)/")
       if not made[folder] then made[folder] = true r.RecursiveCreateDirectory(folder, 0) end
       local fine, why = write_new(x.path, wav.pieces(x.f.path))
-      if not fine then error(("Could not write %s: %s. Nothing was changed."):format(x.path, why), 0) end
+      if not fine then error(("Cannot write %s: %s. No files were changed."):format(x.path, why), 0) end
     end
     for i, x in ipairs(todo) do
       local fine, why = use_new(x.path)
-      if not fine then error(("%s cannot be replaced: %s. Is FMOD playing it?"):format(x.f.file, why), 0) end
+      if not fine then error(("Cannot replace %s: %s. The file may be playing in FMOD."):format(x.f.file, why), 0) end
       done, x.f.written, unread[x.path] = i, true, true
     end
   end)
@@ -574,21 +574,21 @@ end
 
 -- Is FMOD Studio there, with which project, and if not, what to do about it. Without the third value there is nothing to do but wait.
 function C.link()
-  if bridge.state ~= "up" and not bridge.trying() then return false, "FMOD Studio is not open", "Open your project in FMOD Studio.\nAlready open? In FMOD Studio, turn on Edit > Preferences > Interface > Enable Script Server and restart it." end
-  if bridge.waiting() > 8 and not C.busy then return false, "FMOD Studio is busy", "This can take a moment. If FMOD Studio shows a message, close it." end
+  if bridge.state ~= "up" and not bridge.trying() then return false, "FMOD Studio not connected", "Open a project in FMOD Studio.\nIf it is already open, turn on Edit > Preferences > Interface > Enable Script Server and restart FMOD Studio." end
+  if bridge.waiting() > 8 and not C.busy then return false, "FMOD Studio is busy", "If a dialog is open in FMOD Studio, close it." end
   if not C.fmod then return false, "Connecting to FMOD Studio…" end
-  if C.fmod.unsaved then return false, "Connected, but this FMOD project is not saved yet", "Save it once in FMOD Studio, or open another project there." end
+  if C.fmod.unsaved then return false, "FMOD project not saved", "Save the project in FMOD Studio to continue." end
   return true, "Connected to " .. C.fmod.name, "port 3663"
 end
 
 -- The third value says that the top of the window already explains it
 function C.can_render()
-  if C.busy then return false, "Working…" end
+  if C.busy then return false, "Processing…" end
   local ok, text, todo = C.link()
   if not ok then return false, text .. (todo and ". " .. todo:gsub("\n", " ") or ""), true end
   local red = C.red()
-  if red > 0 then return false, red == 1 and "Fix the red row to render" or ("Fix the %d red rows to render"):format(red) end
-  if not C.session or #C.nodes == 0 then return false, C.session and #C.session.files > 0 and "No file fits these rows" or "REAPER's render settings give no files.", not (C.session and #C.session.files > 0) end
+  if red > 0 then return false, ("Resolve %s to render"):format(words.count(red, "error")) end
+  if not C.session or #C.nodes == 0 then return false, C.session and #C.session.files > 0 and "No files match these rows" or "No files to render", not (C.session and #C.session.files > 0) end
   return true
 end
 
@@ -599,11 +599,11 @@ function C.render(done)
   return C.run(function()
     C.progress = "Rendering" coroutine.yield() coroutine.yield()
     hello() -- the project may have changed since the last look
-    if C.fmod.unsaved then error("This FMOD project is not saved yet. Save it once in FMOD Studio.", 0) end
+    if C.fmod.unsaved then error("FMOD project not saved. Save the project in FMOD Studio to continue.", 0) end
     replan()
     if look() then replan() end
-    if other_project() then C.load() error("Another project is in front in REAPER now. Nothing was changed.", 0) end
-    if C.red() > 0 then error((C.problems[1] or C.look.problems[1]) .. " Nothing was changed.", 0) end
+    if other_project() then C.load() error("The active REAPER project has changed. Rendering was canceled.", 0) end
+    if C.red() > 0 then error((C.problems[1] or C.look.problems[1]) .. " Rendering was canceled.", 0) end
     local s, used, nodes, problems, new_files, changed_files = C.session, {}, C.nodes, C.problems, 0, 0
     each_node(nodes, function(n) for _, f in ipairs(n.files or {}) do used[f.src] = true f.src.to = C.look.files[f.f] or f.f end end)
     if next(used) then
@@ -611,7 +611,7 @@ function C.render(done)
       local fine, err = pcall(function()
         render_files(s, used, base)
         hello() -- a render can take a while
-        if C.fmod.project ~= project then error("Another project is open in FMOD Studio now. Nothing was changed.", 0) end
+        if C.fmod.project ~= project then error("A different project is open in FMOD Studio. Rendering was canceled.", 0) end
         measure(s)
         shift_files(s)
         nodes, problems = build_plan() -- the start times are fixed now, and lengths changed if silence was cut
@@ -626,7 +626,7 @@ function C.render(done)
     each_node(nodes, function(n, root) for _, f in ipairs(n.files or {}) do if f.src.written then changed[root.k] = true end end end)
     local fresh = {}
     for _, f in ipairs(s.files) do if f.written or f.unread then fresh[#fresh + 1] = { f = f.to, new = true } end end
-    in_parts("FMOD reads file", fresh, function(part) bridge.call("read", { project = C.fmod.project, files = part }, 120) end)
+    in_parts("Importing file", fresh, function(part) bridge.call("read", { project = C.fmod.project, files = part }, 120) end)
     unread = {}
     local pack, mem, own, whole = plan.pack(nodes), memory(), {}, {} -- own: what we know about each event, whole: about things of the whole project
     learned = { C.fmod.id, mem }
@@ -635,7 +635,7 @@ function C.render(done)
       if k:find("^%a+:") then whole[k] = v end
       for to in (k .. "/"):gmatch("()/") do local mine = own[k:sub(1, to - 1)] if mine then mine[k] = v end end
     end
-    in_parts("Event", pack, function(part, more)
+    in_parts("Updating event", pack, function(part, more)
       local known = {}
       for k, v in pairs(whole) do known[k] = v end
       for _, n in ipairs(part) do for k, v in pairs(own[n.k]) do known[k] = v end end
@@ -710,23 +710,23 @@ function C.expect()
     if s == "new" then new = new + 1 elseif s == "up" then updated = updated + 1 end
   end
   local s = C.sum(new, updated, C.linked(), C.inside())
-  return s ~= "" and s or "No changes"
+  return s ~= "" and s or "Up to date"
 end
 
 function C.describe(t)
   local count, out = words.count, {}
-  if #t.problems > 0 then out[1] = "Not everything worked" end
+  if #t.problems > 0 then out[1] = "Completed with errors" end
   local s, files = C.sum(t.new, t.updated, t.others, t.inside), {}
   if s ~= "" then files[1] = s end
   if t.new_files > 0 then files[#files + 1] = count(t.new_files, "new file") end
   if t.changed_files > 0 then files[#files + 1] = count(t.changed_files, "file") .. " updated" end
-  out[#out + 1] = #files > 0 and table.concat(files, ", ") or #out == 0 and "No changes" or nil
+  out[#out + 1] = #files > 0 and table.concat(files, ", ") or #out == 0 and "Up to date" or nil
   local hand, gone = 0, 0
   for _, v in pairs(t.byHand) do hand = hand + #v end
   for _, v in pairs(t.gone) do gone = gone + #v end
-  if hand > 0 then out[#out + 1] = "Kept " .. count(hand, "change") .. " you made in FMOD" end
-  if gone > 0 then out[#out + 1] = "Left out " .. gone .. " you removed in FMOD" end
-  if s ~= "" then out[#out + 1] = "Save the project in FMOD to keep it." end
+  if hand > 0 then out[#out + 1] = "Kept " .. count(hand, "change") .. " made in FMOD" end
+  if gone > 0 then out[#out + 1] = "Skipped " .. count(gone, "item") .. " removed in FMOD" end
+  if s ~= "" then out[#out + 1] = "Save the FMOD project to keep the changes." end
   return table.concat(out, ". ")
 end
 

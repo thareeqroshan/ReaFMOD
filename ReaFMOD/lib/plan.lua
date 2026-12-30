@@ -59,7 +59,7 @@ function P.texts(rows)
   return out
 end
 
-local function matches(f, row) -- "Only files named"
+local function matches(f, row) -- a File Filter
   local p = {}
   for i, x in ipairs(P.parts(row)) do p[i] = (f.w[x] or x):lower():gsub("[%^%$%(%)%%%.%[%]%+%-%?]", "%%%0") end
   p = "^" .. table.concat(p, ".*") .. "$"
@@ -172,7 +172,7 @@ function P.build(rows, session, at)
 
   local function timeline(row, name) -- it looks like a parameter in FMOD, but it is none
     if leaf(name):lower():match("^%s*(.-)%s*$") ~= "timeline" then return false end
-    problem(row, "no parameter", label(row) .. " needs a parameter, and Timeline is not one.")
+    problem(row, "Reserved name", "Timeline is a reserved name in FMOD. Use another parameter name.")
     return true
   end
 
@@ -184,27 +184,27 @@ function P.build(rows, session, at)
     local c = row.t == "condition" and P.condition(v)
     row.place = row.t == "position" and sheet and sheet.t == "sheet" or nil -- a value of the parameter, not a time
     if k.plain then -- it has no text
-    elseif blank(v) then if not k.empty then problem(row, "empty", row.place and ("%s is empty. It needs a value of %s."):format(label(row), leaf(sheet.v)) or label(row) .. " is empty.") end
+    elseif blank(v) then if not k.empty then problem(row, "Required", row.place and ("%s requires a value of %s."):format(label(row), leaf(sheet.v)) or label(row) .. " cannot be empty.") end
     elseif k.choices then
       local a, b = k.choices[1], k.choices[2]
-      if v ~= a and v ~= b then problem(row, a .. " or " .. b, ("%s can be %s or %s."):format(label(row), a, b)) end
-    elseif row.t == "condition" and not c then problem(row, 'no "="', label(row) .. " needs a parameter and a value, such as Surface = grass.")
-    elseif c and blank(c.name) then problem(row, "no parameter", label(row) .. " needs a parameter before the =.")
-    elseif c and blank(c.min) then problem(row, "no value", ("%s needs a value for %s."):format(label(row), c.name))
-    elseif row.t == "crossfade" and not number(v) then problem(row, "not a number", label(row) .. " needs a number.")
-    elseif row.place and (v == "$position" or v == "$start") then problem(row, "not on a sheet", ("%s is a time, for the Timeline. On a parameter sheet, Position is a value of %s."):format(v, leaf(sheet.v)))
-    elseif row.t == "TempoMarker" and v ~= "$tempo" then problem(row, "only $tempo", label(row) .. " takes the tempo from REAPER, with $tempo.") end
+      if v ~= a and v ~= b then problem(row, "Invalid value", ("%s accepts %s or %s."):format(label(row), a, b)) end
+    elseif row.t == "condition" and not c then problem(row, "Missing =", label(row) .. " requires a parameter and a value, for example Surface = grass.")
+    elseif c and blank(c.name) then problem(row, "Missing parameter", label(row) .. " requires a parameter before the = sign.")
+    elseif c and blank(c.min) then problem(row, "Missing value", ("%s requires a value for %s."):format(label(row), c.name))
+    elseif row.t == "crossfade" and not number(v) then problem(row, "Must be a number", label(row) .. " requires a number.")
+    elseif row.place and (v == "$position" or v == "$start") then problem(row, "Timeline only", ("%s is a time and works on the Timeline only. On a Parameter Sheet, Position is a value of %s."):format(v, leaf(sheet.v)))
+    elseif row.t == "TempoMarker" and v ~= "$tempo" then problem(row, "Use $tempo", label(row) .. " accepts only $tempo.") end
     if over then
       local w = P.for_marker({}, kind(over).wild)(v):match("%$%a+")
       if w then
         local region = kind(over).logic == "region"
         local real = f and f.w[v] and not f.w[v]:find(w, 1, true) -- a wildcard REAPER has, only not for this
-        problem(row, real and ("no %s here"):format(w:sub(2)) or "no " .. w, real and ("%s cannot use %s. A %s has %s."):format(label(row), w, region and "region" or "marker", region and "$region and $regionnumber" or "$marker, $markernumber, $region and $regionnumber") or ("REAPER has no %s."):format(w))
+        problem(row, real and "Not available" or "Unknown wildcard", real and ("%s is not available in %s. Available wildcards: %s."):format(w, label(row), region and "$region, $regionnumber" or "$marker, $markernumber, $region, $regionnumber") or ("%s is not a REAPER wildcard."):format(w))
       end
     elseif f and not (row.t == "position" and v == "$position") then
       for _, x in ipairs(P.parts(row)) do for w in x:gmatch("%$%a+") do if (f.w[x] or ""):find(w, 1, true) then
-        if w == "$position" then problem(row, "only $position", "$position works in a Position box, and without other text.")
-        else problem(row, "no " .. w, ("REAPER has no %s."):format(w)) end
+        if w == "$position" then problem(row, "Invalid $position", "$position works only in a Position row and without other text.")
+        else problem(row, "Unknown wildcard", ("%s is not a REAPER wildcard."):format(w)) end
       end end end
     end
     for _, x in ipairs(row.rows) do check(x, over, sheet) end
@@ -214,11 +214,11 @@ function P.build(rows, session, at)
   local function named(row, groups)
     local out, without = {}, 0
     for _, g in ipairs(groups) do if blank(g.name:match("[^/]*$")) then without = without + #g.files else out[#out + 1] = g end end
-    if #out < #groups and not blank(row.v) and not row.bad then problem(row, "no name", without > 0 and ("%s has no name for %s."):format(label(row), words.count(without, "file")) or ("%s has no name."):format(label(row))) end
+    if #out < #groups and not blank(row.v) and not row.bad then problem(row, "Missing name", without > 0 and ("%s has no name for %s."):format(label(row), words.count(without, "file")) or ("%s has no name."):format(label(row))) end
     return out
   end
 
-  local function only(row, files) -- "Only files named". The second value says that there is such a row
+  local function only(row, files) -- its File Filters. The second value says that there is such a row
     local some_only
     for _, c in ipairs(row.rows) do if c.t == "only" and not blank(c.v) then
       local keep = {}
@@ -234,7 +234,7 @@ function P.build(rows, session, at)
   local function single(row, files)
     local all, seen = {}, {}
     for _, f in ipairs(files) do local s = of(row.v, f) if not seen[s] then seen[s] = true all[#all + 1] = s end end
-    if #all > 1 then problem(row, #all .. " results", (label(row) .. " can be only one, and this gives %s."):format(some(all))) end
+    if #all > 1 then problem(row, "One name only", (label(row) .. " accepts one name. This text results in %s."):format(some(all))) end
     return all[1] or row.v
   end
 
@@ -253,7 +253,7 @@ function P.build(rows, session, at)
     local n = { k = node.k .. "/" .. row.id .. ":" .. name, t = "condition", n = name, c = { p = whole(row, say(c.name)), min = say(c.min), max = say(c.max), whole = c.whole and say(c.whole) }, set = {}, ["in"] = {}, row = row }
     if timeline(row, n.c.p) then return end
     table.insert(uses(ev, n.c.p), { c = n.c, row = row })
-    if blank(n.c.min) and not blank(c.min) then problem(row, "no name", ("%s has no value for %s."):format(label(row), leaf(n.c.p))) end
+    if blank(n.c.min) and not blank(c.min) then problem(row, "Missing value", ("%s has no value for %s."):format(label(row), leaf(n.c.p))) end
     node["in"][#node["in"] + 1] = n
     row.count = (row.count or 0) + 1
   end
@@ -264,7 +264,7 @@ function P.build(rows, session, at)
     local f = files[1]
     if blank(a) or not f and row.v:find("$", 1, true) then return end
     a, b, whole = of(a, f), of(b, f), whole and of(a, f) .. " to " .. of(b, f)
-    if blank(a) then problem(row, "no name", ("%s has no value for %s."):format(label(row), leaf(node.on.p))) return end
+    if blank(a) then problem(row, "Missing value", ("%s has no value for %s."):format(label(row), leaf(node.on.p))) return end
     if not whole then -- a region called "1000 to 3500" says both ends, "walk to run" is a name
       local x, y, all = ends(a)
       if all and number(x) and number(y) then a, b, whole = x, y, all end
@@ -286,13 +286,13 @@ function P.build(rows, session, at)
     local v, pending = row.v, nil
     if v == "$position" then
       node.position = true
-      if session.trims_start then problem(row, "no timing", "REAPER's render settings trim leading silence, so $position cannot know the timing.") end
-      for _, f in ipairs(files) do if not f.wav then problem(row, "needs WAV", "$position needs WAV files.") break end end
+      if session.trims_start then problem(row, "Timing unavailable", "$position is not available while REAPER's render settings trim leading silence.") end
+      for _, f in ipairs(files) do if not f.wav then problem(row, "Requires WAV", "$position requires WAV files.") break end end
       v, pending = heard(files)
     elseif v == "$start" then v = (min(files, function(f) return f.start end) or ev.from) - ev.from
     elseif not blank(v) then
       v = of(v, files[1])
-      if not number(v) and not row.bad then problem(row, "not a number", ('%s needs a number, and this gives "%s".'):format(label(row), v)) end
+      if not number(v) and not row.bad then problem(row, "Must be a number", ('%s requires a number. This text results in "%s".'):format(label(row), v)) end
       v = number(v)
     end
     if type(v) == "number" then put(node, "start", v, label(row), { row = row, pending = pending }) end
@@ -412,7 +412,7 @@ function P.build(rows, session, at)
             has[u.c.min], needs.labels, needs.r = true, needs.labels or {}, needs.r or u.row.id
             table.insert(needs.labels, u.c.min)
           end
-          if u.cross then problem(u.cross.row, "has labels", ("%s needs a parameter with numbers, and %s has labels."):format(label(u.cross.row), leaf(p.name))) end
+          if u.cross then problem(u.cross.row, "Numbers only", ("%s requires a parameter with numbers. %s uses labels."):format(label(u.cross.row), leaf(p.name))) end
         elseif u.sheet then
           u.from, u.to = math.min(lo, hi), lo ~= hi and math.max(lo, hi) or nil
           u.c.range, on[#on + 1] = u.to and true, u
@@ -495,7 +495,7 @@ function P.build(rows, session, at)
         elseif c.t ~= "only" then -- a bus or a bank
           c.from[#c.from + 1] = x.files
           local v = tidy(single(c, x.files))
-          if not blank(v) then put(node, c.t, v, label(c), { row = c }) elseif not c.bad then problem(c, "no name", label(c) .. " has no name.") end
+          if not blank(v) then put(node, c.t, v, label(c), { row = c }) elseif not c.bad then problem(c, "Missing name", label(c) .. " has no name.") end
         end
       end
       if #sheets == 0 then sheets[1] = { t = at and at(node.k) == "ActionSheet" and "ActionSheet" or "timeline", rows = {}, from = {}, auto = true } end
@@ -523,7 +523,7 @@ function P.build(rows, session, at)
             local n, placed = 0, false
             for _, t in ipairs(node["in"]) do for _, m in ipairs(t["in"]) do if m.on and m.on.p == y.name then n, placed = n + 1, placed or m.on.min end end end
             c.whole = c.whole or n > 1 and not placed or nil
-            if cross and n > 0 and not placed then problem(cross.row, "no place", ("%s needs instruments with a Position on %s."):format(label(cross.row), leaf(y.name))) end
+            if cross and n > 0 and not placed then problem(cross.row, "Requires Position", ("%s requires instruments with a Position on %s."):format(label(cross.row), leaf(y.name))) end
           end end
         end
       end

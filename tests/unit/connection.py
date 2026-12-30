@@ -60,8 +60,8 @@ NOW='return {C.fmod and C.fmod.name or "-",(select(2,C.link()))}'
 try:
     lua('WAV="%s/" %s'%(str(W).replace('\\','/'),SETUP),60); lua('track("Hero",{1,3.1}) region("jump",1,2) region("land",3,4) matrix() settings("$region",8,3) C.load()')
     check('does not say that FMOD is closed before it can know',lua('return (select(2,C.link()))'),'Connecting to FMOD Studio…'); shot('link-0')
-    time.sleep(4); check('FMOD is not open',lua(NOW),['-','FMOD Studio is not open']); shot('link-1')
-    F=FMOD(); lua('wait(function() return C.fmod end)'); time.sleep(1.5); check('a new FMOD project',lua(NOW)[1],'Connected, but this FMOD project is not saved yet')
+    time.sleep(4); check('FMOD is not open',lua(NOW),['-','FMOD Studio not connected']); shot('link-1')
+    F=FMOD(); lua('wait(function() return C.fmod end)'); time.sleep(1.5); check('a new FMOD project',lua(NOW)[1],'FMOD project not saved')
     shot('link-2'); lua('C.load()'); F.open('D:/Game/Real.fspro'); time.sleep(5); check('FMOD finishes opening the project: ReaFMOD follows',lua(NOW),['Real','Connected to Real'])
     shot('link-4'); a=F.asked; time.sleep(4); print('questions in 4 quiet seconds:',F.asked-a); check('does not keep FMOD busy',F.asked-a<12)
     F.open('D:/Game/Other.fspro'); time.sleep(5); check('another project',lua(NOW)[0],'Other')
@@ -76,5 +76,5 @@ try:
             shot('state-problem'); BIG='C.rows={Event("Music/Level",Timeline(Track("$track"),C.row("LoopRegion","$region",{C.row("condition","Section = $region")}),C.row("NamedMarker","$marker")),C.row("bank","Music"))} settle()'
             lua('HEIGHT=760 NEAR=3 '+BIG); time.sleep(.6); print(picture('state-big')); lua('WIDTH=480 NEAR=nil'); time.sleep(.6); print(picture('state-narrow')); lua('WIDTH=nil C.rows={C.row("Event","$region")} settings("",32,4) C.changed()'); time.sleep(2); shot('state-nofiles'); lua('settings("$region",8,3) C.changed()'); time.sleep(1)
             for name,code in (('folder-1','C.rows[1].v="$region" C.changed() settle()'),('folder-2','press("Folder") PAUSE()'),('folder-3','press("Steps") settle()'),('folder-5','U.show(C.rows[1]) PAUSE()'),('folder-4','press("+ Add") PAUSE()')): lua('function PAUSE() local t=reaper.time_precise() wait(function() return reaper.time_precise()-t>.8 end) end HEIGHT=520 '+code+' PAUSE()'); print(name,picture(name)); name=='folder-2' and print('list',capture(R.pid,'',str(T/'out/folder-list.png')))
-            lua('C.status={text="2 events updated. Save the project in FMOD to keep it."}'); time.sleep(.5); print(picture('state-done'))
+            lua('C.status={text="2 events updated. Save the FMOD project to keep the changes."}'); time.sleep(.5); print(picture('state-done'))
 finally: R.kill(); done()
