@@ -9,6 +9,10 @@ def click(x,y): # in the window
     p=W.DWORD(); h=u.WindowFromPoint(W.POINT(X+x,Y+y)); u.GetWindowThreadProcessId(h,C.byref(p))
     if p.value!=a.reaper.pid: raise RuntimeError('another window is there')
     u.SetCursorPos(X+x,Y+y); last=(X+x,Y+y); time.sleep(.25); u.mouse_event(2,0,0,0,0); time.sleep(.09); u.mouse_event(4,0,0,0,0); a.lua(PAUSE%.6)
+def hover(x,y,name): # points at it without a click. Returns how much white text there is in this line, and in the one under it
+    import struct, zlib
+    global last; u.SetCursorPos(X+x,Y+y); last=(X+x,Y+y); a.lua(PAUSE%.6); w,_=a.shot(name); b=(LAB/'out'/(name+'.png')).read_bytes(); p=zlib.decompress(b[41:41+struct.unpack('>I',b[33:37])[0]])
+    return [sum(min(p[r*(w*3+1)+1+c*3:r*(w*3+1)+4+c*3])>200 for r in range(at-9,at+9) for c in range(310,460)) for at in (y,y+23)]
 v=lambda i=1: a.lua('return C.rows[1]'+('.v' if i==1 else '.rows[1].v')); listed=lambda: [x[1] for x in a.lua('return U.listed()') if x[0]=='>']
 PRESET,EVENT,SHEET,FRONT,NAME=85,177,212,290,500; line=lambda y,n: y+36+(n-1)*23 # the middle of a line in the list under a row
 try:
@@ -20,7 +24,7 @@ try:
         if p.value==a.reaper.pid and u.IsWindowVisible(h) and b.value=='ReaFMOD': find.append(h)
         return True
     u.EnumWindows(T(cb),0); u.SetWindowPos(find[0],W.HWND(-1),0,0,0,0,0x13); time.sleep(.5); r=W.RECT(); u.GetWindowRect(find[0],C.byref(r)); check('the window is where the mouse goes',(r.left,r.top),(X,Y))
-    click(FRONT,EVENT); a.shot('c_front'); check('a click on the folder opens the folders',listed(),['No folder/','Player/','UI/']); click(400,line(EVENT,2)); check('a click on one takes it',(v(),listed()),('Player/$region',[]))
+    click(FRONT,EVENT); a.shot('c_front'); check('a click on the folder opens the folders',listed(),['No folder/','Player/','UI/']); q=hover(400,line(EVENT,2),'c_hover'); print(q); check('the name can be read with the mouse on it',q[0]>30); click(400,line(EVENT,2)); check('a click on one takes it',(v(),listed()),('Player/$region',[]))
     click(NAME,EVENT); check('a click on the name opens the names',listed()[:1],['Footsteps']); check('nothing has changed yet',v(),'Player/$region')
     click(FRONT,EVENT); check('from the name to the folder',listed()[:1],['No folder/']); click(NAME,EVENT); check('and back',listed()[:1],['Footsteps']); click(FRONT,EVENT); a.keys('Deep/Down'); check('typed a folder',listed(),['Down/']); click(400,650); check('a click somewhere else keeps it',(v(),listed()),('Deep/Down/$region',[]))
     click(FRONT,EVENT); a.keys('pla'); click(400,line(EVENT,3)); check('typed a part, and clicked what it finds',v(),'Player/$region')

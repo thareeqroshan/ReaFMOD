@@ -252,14 +252,16 @@ local function suggestions(row, x0, name_w, enter)
         local cx, cy = ImGui.GetCursorScreenPos(ctx)
         if n == box.at or x.on and box.at == 0 then ImGui.DrawList_AddRectFilled(d, cx + 3, cy, cx + width - 3, cy + h, 0x3A4A57FF, 3) if box.moved then ImGui.SetScrollHereY(ctx, .5) box.moved = nil end end
         local left = 10 + (x.deep or 0) * 16 + (s.tree and 16 or 0)
-        if x.folder then icon("folder", cx + left, cy + 2) end
-        row_of(x.label, x.new and K.blue or K.text, x.new and bold or nil, x.hint .. (x.at and short(x.at, width * .55 - ImGui.CalcTextSize(ctx, x.hint)) or ""), nil, x.folder and left + 25 or left)
         if x.path then -- the arrow opens it, the name takes it
           if ImGui.InvisibleButton(ctx, "Open " .. x.label .. "##" .. n, left - 2, h) then box.open[x.path], box.at, focus = not x.open, 0, box end
           arrow(d, cx + left - 17, cy + 4, x.open, ImGui.IsItemHovered(ctx) and K.text or K.dim)
           ImGui.SameLine(ctx, 0, 0)
         end
         if choice(x.label .. "##" .. n, x.path and width - left + 2 or width, h) then pick = x end
+        ImGui.SetCursorScreenPos(ctx, cx, cy) -- the text goes over the colour that the line has under the mouse
+        if x.folder then icon("folder", cx + left, cy + 2) end
+        row_of(x.label, x.new and K.blue or K.text, x.new and bold or nil, x.hint .. (x.at and short(x.at, width * .55 - ImGui.CalcTextSize(ctx, x.hint)) or ""), nil, x.folder and left + 25 or left)
+        ImGui.SetCursorScreenPos(ctx, cx, cy + h)
       end
       if s.rest then row_of(s.rest, K.grey) ImGui.Dummy(ctx, 1, h) end
     end
@@ -1023,7 +1025,7 @@ function U.frame()
   C.help(box ~= nil)
   ImGui.SetNextWindowSize(ctx, 760, 700, ImGui.Cond_FirstUseEver)
   ImGui.SetNextWindowSizeConstraints(ctx, 480, 320, 4000, 4000)
-  local colors = { { ImGui.Col_WindowBg, K.window }, { ImGui.Col_TitleBg, K.bar }, { ImGui.Col_TitleBgActive, K.bar }, { ImGui.Col_FrameBg, K.field }, { ImGui.Col_FrameBgHovered, 0x303030FF }, { ImGui.Col_FrameBgActive, 0x303030FF }, { ImGui.Col_Button, K.button }, { ImGui.Col_ButtonHovered, 0x3A3A3AFF }, { ImGui.Col_ButtonActive, 0x555555FF }, { ImGui.Col_Border, K.black }, { ImGui.Col_Text, K.text }, { ImGui.Col_HeaderHovered, K.hover }, { ImGui.Col_Header, K.hover }, { ImGui.Col_ScrollbarBg, 0 }, { ImGui.Col_TextSelectedBg, 0x3F6FA8FF } }
+  local colors = { { ImGui.Col_WindowBg, K.window }, { ImGui.Col_TitleBg, K.bar }, { ImGui.Col_TitleBgActive, K.bar }, { ImGui.Col_FrameBg, K.field }, { ImGui.Col_FrameBgHovered, 0x303030FF }, { ImGui.Col_FrameBgActive, 0x303030FF }, { ImGui.Col_Button, K.button }, { ImGui.Col_ButtonHovered, 0x3A3A3AFF }, { ImGui.Col_ButtonActive, 0x555555FF }, { ImGui.Col_Border, K.black }, { ImGui.Col_Text, K.text }, { ImGui.Col_HeaderHovered, 0x3A3A3AFF }, { ImGui.Col_HeaderActive, 0x555555FF }, { ImGui.Col_ScrollbarBg, 0 }, { ImGui.Col_TextSelectedBg, 0x3F6FA8FF } }
   for _, c in ipairs(colors) do ImGui.PushStyleColor(ctx, c[1], c[2]) end
   local vars = { { ImGui.StyleVar_WindowPadding, 10, 6 }, { ImGui.StyleVar_FramePadding, 8, 5 }, { ImGui.StyleVar_FrameRounding, 4 }, { ImGui.StyleVar_ChildRounding, 5 }, { ImGui.StyleVar_WindowRounding, 7 }, { ImGui.StyleVar_ItemSpacing, 6, 4 }, { ImGui.StyleVar_PopupRounding, 5 } }
   for _, v in ipairs(vars) do ImGui.PushStyleVar(ctx, v[1], v[2], v[3]) end
