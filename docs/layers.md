@@ -4,7 +4,7 @@
 
 You render three variations of a jump as separate layers. In FMOD, every layer gets its own track and starts exactly where it starts in REAPER. After that, you change something and render again.
 
-**Session:** `examples/Jump/Jump.RPP`
+**Session:** `examples/Jump/Jump.RPP`, from the [example sessions](README.md#get-the-example-sessions)
 
 ![Three tracks, whoosh, cloth and land, with three regions called jump](images/tutorials/jump-session.png)
 

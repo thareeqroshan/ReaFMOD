@@ -3,7 +3,7 @@
 local r = reaper
 package.path = r.ImGui_GetBuiltinPath() .. "/?.lua;" .. package.path
 local ImGui = require "imgui" "0.9"
-local C, words, session, list_for, plan = require "core", require "words", require "session", require "list", require "plan"
+local C, words, session, list_for, plan, report = require "core", require "words", require "session", require "list", require "plan", require "report"
 local U = {}
 
 local ctx = ImGui.CreateContext("ReaFMOD")
@@ -11,7 +11,17 @@ local font, bold, mono = ImGui.CreateFont("sans-serif", 14), ImGui.CreateFont("s
 ImGui.Attach(ctx, font) ImGui.Attach(ctx, bold) ImGui.Attach(ctx, mono)
 local to_end = ImGui.CreateFunctionFromEEL("CursorPos = strlen(#Buf); SelectionStart = CursorPos; SelectionEnd = CursorPos;") -- the text goes on where it ends
 local to_name = ImGui.CreateFunctionFromEEL("InputTextCallback_DeleteChars(0, folder);") -- takes the folder out of a name
-ImGui.Attach(ctx, to_end) ImGui.Attach(ctx, to_name)
+-- A long line goes on in the next one, after a space. ReaImGui does not do that by itself
+local wrap = ImGui.CreateFunctionFromEEL([[
+  i = start = 0; space = -1;
+  while (i < strlen(#Buf)) (
+    c = str_getchar(#Buf, i);
+    c == 10 ? (start = i + 1; space = -1) : c == 32 ? (space = i);
+    c != 32 && i - start >= columns && space >= 0 ? (InputTextCallback_InsertChars(space + 1, "\n"); start = space + 2; space = -1; i += 1);
+    i += 1;
+  );
+]])
+ImGui.Attach(ctx, to_end) ImGui.Attach(ctx, to_name) ImGui.Attach(ctx, wrap)
 
 local K = { -- colours, close to FMOD Studio's own. Every text has a contrast of 4.5 or more, also under the mouse
   window = 0x424846FF, bar = 0x2C302FFF, black = 0x000000FF, row = 0x3C3C3CFF, over = 0x434343FF, deep = 0x1B1B1BFF, field = 0x262626FF, front = 0x4A504DFF, mark = 0x2F3D49FF, track = 0x5A5A5AFF, lane = 0x444444FF, grid = 0x3A3A3AFF,
@@ -46,7 +56,7 @@ local function choice(label, width, h)
 end
 local function edited() dirty_at, C.unsaved = r.time_precise(), true C.status = nil C.changed() end
 
-local TUTORIALS = "https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/README.md"
+local DOCS = "https://github.com/thareeqroshan/ReaFMOD/blob/main/docs/"
 local function open_page(url)
   if r.CF_ShellExecute then return r.CF_ShellExecute(url) end -- from SWS, when it is there
   local on = r.GetOS()
@@ -123,6 +133,13 @@ local function small(label, tip, color, width)
   local hit = ImGui.Button(ctx, label, width or 24, 0)
   ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx, 2)
   if tip and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, tip) end
+  return hit
+end
+
+local function yellow_button(label, width)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Button, K.yellow) ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered, 0xFFDF6BFF) ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive, 0xE5BC2BFF) ImGui.PushStyleColor(ctx, ImGui.Col_Text, K.black) ImGui.PushFont(ctx, bold)
+  local hit = ImGui.Button(ctx, label, width, 34)
+  ImGui.PopFont(ctx) ImGui.PopStyleColor(ctx, 4)
   return hit
 end
 
@@ -893,6 +910,83 @@ local function go_there() -- before the window is drawn again
   into = nil
 end
 
+-- ---------- a report for GitHub ----------
+
+local form -- the one that is open: { feature = true or nil, title, what, on = { [name of a part] = true }, fresh, sent, key, text, url, over }
+local function new_form(feature, title) form = { feature = feature, title = title or "", what = "", on = { Versions = true, Log = not feature or nil }, fresh = true } box, add = nil, nil end
+
+local function help_button()
+  local x, y = ImGui.GetCursorScreenPos(ctx)
+  if small("Help", nil, K.dim, 44) then ImGui.OpenPopup(ctx, "help") end
+  ImGui.SetNextWindowPos(ctx, x + 48, y + 26, nil, 1, 0)
+  ImGui.PushStyleColor(ctx, ImGui.Col_PopupBg, K.deep) ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 10, 8)
+  if ImGui.BeginPopup(ctx, "help") then
+    if ImGui.Selectable(ctx, "Tutorials") then open_page(DOCS .. "README.md") end
+    if ImGui.Selectable(ctx, "Something is not working") then open_page(DOCS .. "help.md") end
+    ImGui.Separator(ctx)
+    if ImGui.Selectable(ctx, "Report a problem…") then new_form() end
+    if ImGui.Selectable(ctx, "Ask for a feature…") then new_form(true) end
+    ImGui.Separator(ctx)
+    text("ReaFMOD " .. report.version, K.grey)
+    ImGui.EndPopup(ctx)
+  end
+  ImGui.PopStyleVar(ctx) ImGui.PopStyleColor(ctx)
+end
+
+local function draw_form(full)
+  local f, room = form, select(2, ImGui.GetContentRegionAvail(ctx))
+  local key = table.concat({ f.title, f.what, C.news, #C.log }, "\0")
+  for _, p in ipairs(report.parts) do key = key .. (f.on[p.n] and "1" or "0") end
+  if f.key ~= key then
+    f.key = key
+    f.text, f.url, f.over = report.make(f.title, f.what:gsub(" \n", " "):match("^%s*(.-)%s*$"), f.on) -- without the ends of lines that wrap made
+  end
+  local says, color = "Everybody can read it on GitHub. Your browser opens with this text, and nothing is sent until you submit it there. You need a GitHub account.", K.dim
+  if f.over > 0 then says, color = ("This is %d characters too long for GitHub. Make it shorter, or add less to it."):format(f.over), K.red
+  elseif f.sent then says, color = "GitHub is open in your browser. Look at it there, and submit it.", K.green end
+  local foot = math.max(52, 16 + select(2, ImGui.CalcTextSize(ctx, says, nil, nil, false, full - 246)))
+  if ImGui.BeginChild(ctx, "form", 0, room - foot) then
+    ImGui.Indent(ctx, 10)
+    local w = ImGui.GetContentRegionAvail(ctx) - 10
+    text(f.feature and "Ask for a feature" or "Report a problem", K.text, bold)
+    ImGui.SetNextItemWidth(ctx, w)
+    if f.fresh then ImGui.SetKeyboardFocusHere(ctx) f.fresh = nil end
+    f.title = select(2, ImGui.InputTextWithHint(ctx, "##title", "Title", f.title))
+    ImGui.Dummy(ctx, 1, 2)
+    text(f.feature and "What do you want to do, and what is missing?" or "What did you do, and what happened?", K.dim)
+    ImGui.PushFont(ctx, mono)
+    ImGui.Function_SetValue(wrap, "columns", (w - 34) // ImGui.CalcTextSize(ctx, "0"))
+    f.what = select(2, ImGui.InputTextMultiline(ctx, "##what", f.what, w, 110, ImGui.InputTextFlags_CallbackEdit, wrap))
+    ImGui.PopFont(ctx)
+    ImGui.Dummy(ctx, 1, 2)
+    text("Add to it", K.text, bold)
+    for _, p in ipairs(report.parts) do
+      local hit, on = ImGui.Checkbox(ctx, p.n, f.on[p.n] or false)
+      if hit then f.on[p.n] = on or nil end
+      ImGui.SameLine(ctx, 150) ImGui.AlignTextToFramePadding(ctx) fit(p.says, w - 140, K.grey)
+    end
+    ImGui.Dummy(ctx, 1, 2)
+    text("This is all that GitHub gets", K.text, bold)
+    ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.deep)
+    if ImGui.BeginChild(ctx, "all", w, math.max(140, select(2, ImGui.GetContentRegionAvail(ctx)) - 4), ImGui.ChildFlags_Border) then
+      ImGui.PushTextWrapPos(ctx, 0) text(f.text:gsub("%*%*([%w ]+)%*%*\n```text\n", "%1\n"):gsub("\n```", ""), K.dim, mono) ImGui.PopTextWrapPos(ctx)
+      ImGui.EndChild(ctx)
+    end
+    ImGui.PopStyleColor(ctx)
+    ImGui.Unindent(ctx, 10)
+    ImGui.EndChild(ctx)
+  end
+  ImGui.Dummy(ctx, 1, 2) ImGui.Indent(ctx, 10)
+  local y = ImGui.GetCursorPosY(ctx)
+  ImGui.PushTextWrapPos(ctx, full - 236) text(says, color) ImGui.PopTextWrapPos(ctx) ImGui.Unindent(ctx, 10)
+  ImGui.SetCursorPos(ctx, full - 214, y + 4)
+  if ImGui.Button(ctx, f.sent and "Close" or "Cancel", 80, 34) then form = nil end
+  ImGui.SameLine(ctx, 0, 8)
+  ImGui.BeginDisabled(ctx, f.over > 0 or not f.title:find("%S"))
+  if yellow_button("Open GitHub", 118) then f.sent = true open_page(f.url) end
+  ImGui.EndDisabled(ctx)
+end
+
 -- The first line: is FMOD Studio there, with which project, and if not, what to do
 local function connection()
   local ok, s, more = C.link()
@@ -911,7 +1005,7 @@ local function connection()
   if ok then ImGui.SameLine(ctx, 0, 8) text(more, K.grey) end
   ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, full - 104, top - 4) dock_button()
   ImGui.SameLine(ctx) ImGui.SetCursorPos(ctx, full - 44, top - 4)
-  if small("Help", "Tutorials and answers", K.dim, 44) then open_page(TUTORIALS) end
+  help_button()
   if lines > 0 then
     ImGui.SetCursorPosY(ctx, top + h + 5) ImGui.Indent(ctx, 16)
     ImGui.PushTextWrapPos(ctx, full - 10) text(more, K.dim) ImGui.PopTextWrapPos(ctx)
@@ -1044,6 +1138,7 @@ end
 local function body()
   local full = ImGui.GetContentRegionAvail(ctx)
   local there = connection()
+  if form then return draw_form(full) end
   ImGui.Indent(ctx, 10) preset(full) ImGui.Unindent(ctx, 10)
   -- what REAPER renders
   local s = C.session
@@ -1065,7 +1160,9 @@ local function body()
   local room = select(2, ImGui.GetContentRegionAvail(ctx))
   local list = box and notes() or once("notes", notes) -- somebody is typing: a row that is not finished says nothing yet
   local line, color = summary()
-  local foot = math.max(52, 16 + select(2, ImGui.CalcTextSize(ctx, line, nil, nil, false, full - 190))) + math.min(4, #list) * ImGui.GetTextLineHeightWithSpacing(ctx)
+  local mistake = C.status and C.status.text:match("^Something went wrong in ReaFMOD: ([^\n]*)")
+  local right = mistake and 278 or 158 -- the buttons at the bottom
+  local foot = math.max(52, 16 + select(2, ImGui.CalcTextSize(ctx, line, nil, nil, false, full - right - 32))) + math.min(4, #list) * ImGui.GetTextLineHeightWithSpacing(ctx)
   if ImGui.BeginChild(ctx, "scroll", 0, room - foot) then
     ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, K.row) ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 6, 5)
     if ImGui.BeginChild(ctx, "rows", 0, 0, ImGui.ChildFlags_AutoResizeY and (ImGui.ChildFlags_Border | ImGui.ChildFlags_AutoResizeY) or 0) then
@@ -1111,14 +1208,17 @@ local function body()
   ImGui.Unindent(ctx, 10)
   ImGui.Dummy(ctx, 1, 2) ImGui.Indent(ctx, 10)
   local fy = ImGui.GetCursorPosY(ctx)
-  ImGui.PushTextWrapPos(ctx, full - 180) ImGui.SetCursorPosY(ctx, fy + 2) text(line, color) ImGui.PopTextWrapPos(ctx)
+  ImGui.PushTextWrapPos(ctx, full - right - 22) ImGui.SetCursorPosY(ctx, fy + 2) text(line, color) ImGui.PopTextWrapPos(ctx)
   ImGui.Unindent(ctx, 10)
-  ImGui.SetCursorPos(ctx, full - 158, fy)
+  ImGui.SetCursorPos(ctx, full - right, fy)
+  if mistake then
+    if ImGui.Button(ctx, "Report this…", 112, 34) then new_form(nil, mistake) end
+    ImGui.SameLine(ctx, 0, 8)
+  end
   local ready = C.can_render()
   ImGui.BeginDisabled(ctx, not ready)
-  ImGui.PushStyleColor(ctx, ImGui.Col_Button, K.yellow) ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered, 0xFFDF6BFF) ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive, 0xE5BC2BFF) ImGui.PushStyleColor(ctx, ImGui.Col_Text, K.black) ImGui.PushFont(ctx, bold)
-  if ImGui.Button(ctx, "Render to FMOD", 150, 34) then if C.unsaved then C.save() end C.render() end
-  ImGui.PopFont(ctx) ImGui.PopStyleColor(ctx, 4) ImGui.EndDisabled(ctx)
+  if yellow_button("Render to FMOD", 150) then if C.unsaved then C.save() end C.render() end
+  ImGui.EndDisabled(ctx)
 end
 
 local shown_rows, was_over, was_front -- the rows in the last picture, and if the mouse and the keyboard were in the window then

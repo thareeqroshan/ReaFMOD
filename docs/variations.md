@@ -4,7 +4,7 @@
 
 You turn twelve footsteps into three events, each with four variations.
 
-**Session:** `examples/Footsteps/Footsteps.RPP`
+**Session:** `examples/Footsteps/Footsteps.RPP`, from the [example sessions](README.md#get-the-example-sessions)
 
 ![A REAPER track with short regions called grass, stone and wood](images/tutorials/footsteps-session.png)
 

@@ -636,7 +636,7 @@
     put: function (k, i, s) { (this.buf[k] = this.buf[k] || [])[i] = s; return 'ok'; },
     call: function (name, k) { var s = this.buf[k].join(''); delete this.buf[k]; return JSON.stringify(this[name](JSON.parse(s))); },
 
-    hello: function () { return { project: P.filePath, id: P.workspace.id, assets: P.filePath ? assetsDir() : '' }; },
+    hello: function () { var v = studio.version; return { version: [v.productVersion, ('0' + v.majorVersion).slice(-2), ('0' + v.minorVersion).slice(-2)].join('.'), project: P.filePath, id: P.workspace.id, assets: P.filePath ? assetsDir() : '' }; },
     choices: function (job) { return choices(job.type, job.event); },
 
     look: function (job) { // what a render would do. bad: {row: [a few words, a sentence]}, shared: [[file, other event that plays it]], files: {file: its path in Assets}

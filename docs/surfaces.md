@@ -4,7 +4,7 @@
 
 You make one event that plays the right footstep for the surface the game reports.
 
-**Session:** `examples/Footsteps/Footsteps.RPP`, the same as in tutorial 1
+**Session:** `examples/Footsteps/Footsteps.RPP`, the same as in tutorial 1, from the [example sessions](README.md#get-the-example-sessions)
 
 ## Steps
 
