@@ -1,26 +1,12 @@
-# 6. A bus and a bank for your event
+# 6. Routing
 
-[← Tutorials](README.md) · Next: [Presets for your next project](presets.md)
+[← Tutorials](README.md) · [Presets →](presets.md)
 
-You take the jump from tutorial 2, send it to a bus, and put it into a bank, so it is ready for the game.
+The [jump event](layers.md) routed to the `SFX/Player` bus and assigned to the `Player` bank.
 
-**Session:** `examples/Jump/Jump.RPP`, from the [example sessions](README.md#get-the-example-sessions)
+**Session** · `examples/Jump/Jump.RPP` · [Example sessions](README.md#get-the-example-sessions)
 
-## Steps
-
-1. Set up the rows from [tutorial 2](layers.md): **Event** `Player/$region`, **Timeline**, **Audio Track** `$track`.
-
-2. Press **+ Add**, choose **Output Bus**, and type `SFX/Player`. This is the bus `Player` in the bus `SFX`, so `SFX` goes in front of the name, like a folder. The list shows the buses you have. A bus that is not in FMOD yet is marked **New**, and ReaFMOD creates it.
-
-3. Press **+ Add**, choose **Bank**, and type `Player`. This works the same way.
-
-   ![All rows for the jump, with its bus and its bank](images/tutorials/mixer-1.png)
-
-4. Press **Render to FMOD**.
-
-   ![The event in FMOD Studio. It no longer says unassigned, because it is in a bank](images/tutorials/mixer-2.png)
-
-## Your rows
+## Rows
 
 ```text
 Event                       Player/$region
@@ -30,9 +16,20 @@ Event                       Player/$region
   Bank                      Player
 ```
 
-## Good to know
+## Setup
 
-- You can search for a name directly in **+ Add**: type `pla` and choose the bus `SFX/Player`, and the **Output Bus** row is ready.
-- One session with many events can fill several buses or banks: `SFX/$parenttrack` sends every event to the bus with the name of its folder track.
-- Effects on the bus are your work in FMOD Studio, where you can hear them. They stay when you render again.
-- If you send the event to another bus in FMOD, it stays there.
+1. Start with the **Event**, **Timeline** and **Audio Track** rows from [Layered jumps](layers.md).
+2. Choose **+ Add → Output Bus** and enter `SFX/Player`. This places the `Player` bus under `SFX`.
+3. Choose **+ Add → Bank** and enter `Player`. **New** marks any bus or bank that ReaFMOD will create.
+
+   ![The jump mapping with an output bus and a bank](images/tutorials/mixer-1.png)
+
+4. Click **Render to FMOD** and check the event’s output and bank assignment in FMOD Studio.
+
+   ![The jump event assigned to the Player bank](images/tutorials/mixer-2.png)
+
+## Routing options
+
+- Searching for `pla` in **+ Add** lists existing matches. Selecting `SFX/Player` adds the **Output Bus** row with that path.
+- `SFX/$parenttrack` uses each REAPER folder track’s name as a bus name under `SFX`.
+- Re-rendering preserves effects and routing changes made in FMOD Studio.

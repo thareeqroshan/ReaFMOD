@@ -1,40 +1,16 @@
-# 4. Music that follows the game
+# 4. Adaptive music
 
-[← Tutorials](README.md) · Next: [A car engine](engine.md)
+[← Tutorials](README.md) · [Engine loops →](engine.md)
 
-You make a music event with three sections that loop until the game asks for the next one, and with a volume for every instrument group.
+A music event with three looping sections and separate volume controls for drums, bass and melody.
 
-**Session:** `examples/Music/Music.RPP`, from the [example sessions](README.md#get-the-example-sessions)
+**Session** · `examples/Music/Music.RPP` · [Example sessions](README.md#get-the-example-sessions)
 
-![Three music tracks with the regions Calm, Tense and Battle, and the markers Start, Build and Drop](images/tutorials/music-session.png)
+![Three stems, the Calm, Tense and Battle regions, and the Start, Build and Drop markers](images/tutorials/music-session.png)
 
-Three tracks, rendered as stems over the whole length. The regions `Calm`, `Tense` and `Battle` are the sections, and there are three markers.
+REAPER renders each track as a full-length stem. Regions mark the sections and markers identify their start points.
 
-## Steps
-
-1. Run **ReaFMOD** and change the **Event** row to `Music/Level`.
-
-2. Press **+ Add** and choose **Timeline**. With the small **+** in the **Timeline** row, add an **Audio Track**. Leave `$track` as it is.
-
-3. With the same **+**, add a **Loop Region**. Its box says `$region`: one loop region in FMOD for each region in REAPER, at the same time.
-
-   ![The event with three tracks and the loop regions Calm, Tense and Battle](images/tutorials/music-1.png)
-
-4. Press the small **+** in the **Loop Region** row, choose **Parameter Condition**, and type `Section = $region`.
-
-   This makes a parameter called `Section` with the labels `Calm`, `Tense` and `Battle`. Every section now loops only while `Section` has its name. After that, the music goes on to the next one.
-
-5. With the **+** in the **Timeline** row, add a **Destination Marker**. `$marker` brings all REAPER markers.
-
-6. Press the small **+** in the **Audio Track** row and choose **Volume Automation**. Its box says `$track_Volume`: a parameter for each track that fades it from silent (0) to full (1).
-
-   ![All rows, with markers, loop regions and automation in the preview](images/tutorials/music-2.png)
-
-7. Press **Render to FMOD**. In FMOD Studio, press play and change `Section`.
-
-   ![The music event in FMOD Studio](images/tutorials/music-3.png)
-
-## Your rows
+## Rows
 
 ```text
 Event                       Music/Level
@@ -46,9 +22,36 @@ Event                       Music/Level
     Destination Marker      $marker
 ```
 
-## Good to know
+## Setup
 
-- The order of the rows matters for one thing only: if several markers or regions could jump at the same point, FMOD uses the topmost one, and the upper row in ReaFMOD goes on the upper logic track.
-- Move a region or marker in REAPER and render again: it moves in FMOD too. If you moved it in FMOD yourself, it stays where you put it.
-- **Tempo Marker** with `$tempo` brings REAPER's tempo and time signature changes.
-- Make transitions in FMOD, where you can hear them. ReaFMOD leaves them alone when you render again.
+1. Set **Event** to `Music/Level` and choose **+ Add → Timeline**.
+2. Under **Timeline**, add **Audio Track** with `$track` and **Loop Region** with `$region`.
+
+   ![Three tracks and three loop regions in the preview](images/tutorials/music-1.png)
+
+3. Under **Loop Region**, add **Parameter Condition** with `Section = $region`. The region names become labels on the `Section` parameter.
+4. Under **Timeline**, add **Destination Marker** with `$marker`.
+5. Under **Audio Track**, add **Volume Automation** with `$track_Volume`. Each track gets a parameter ranging from silence (0) to full level (1).
+
+   ![The preview with markers, loop conditions and volume automation](images/tutorials/music-2.png)
+
+6. Click **Render to FMOD**. In FMOD Studio, start playback and change `Section`.
+
+   ![The Music/Level event in FMOD Studio](images/tutorials/music-3.png)
+
+## Playback
+
+Each section loops while its name matches `Section`. When the condition stops matching, playback continues past the loop end.
+
+| Section | Time | Destination marker |
+| --- | --- | --- |
+| Calm | 0–4 s | Start |
+| Tense | 4–8 s | Build |
+| Battle | 8–12 s | Drop |
+
+## Editing the timeline
+
+- For competing jumps at the same time, FMOD uses the uppermost logic track. Higher rows in ReaFMOD map to higher logic tracks.
+- Changes to region and marker positions in REAPER carry over on the next render unless the position was edited in FMOD Studio.
+- **Tempo Marker** with `$tempo` imports tempo and time signature changes.
+- Transitions added in FMOD Studio stay in place on subsequent renders.

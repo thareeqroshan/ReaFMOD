@@ -1,48 +1,43 @@
-# 1. Footsteps with variations
+# 1. Footstep variations
 
-[← Tutorials](README.md) · Next: [A jump in layers](layers.md)
+[← Tutorials](README.md) · [Layered jumps →](layers.md)
 
-You turn twelve footsteps into three events, each with four variations.
+Twelve footsteps grouped into three events. Each event has four variations.
 
-**Session:** `examples/Footsteps/Footsteps.RPP`, from the [example sessions](README.md#get-the-example-sessions)
+**Session** · `examples/Footsteps/Footsteps.RPP` · [Example sessions](README.md#get-the-example-sessions)
 
-![A REAPER track with short regions called grass, stone and wood](images/tutorials/footsteps-session.png)
+![Four regions each for grass, stone and wood](images/tutorials/footsteps-session.png)
 
-There is one region per footstep. The regions are called `grass`, `stone` and `wood`, four of each. The render settings are ready: every region becomes one file.
+## Event names
 
-## Steps
+The session renders one file per region. The default **Event** row uses the file name pattern, `footstep_$region_$regionnumber`. Each region number is different, so the preview shows twelve events.
 
-1. Open an FMOD project and the session, and run **ReaFMOD**.
+![The default file name pattern produces twelve events](images/tutorials/variations-1.png)
 
-   There is one row, `Event`, with the same name as your files. So right now you would get one event per file: 12 files, 12 events.
+Set **Event** to `Footsteps/$region`. The folder is `Footsteps`. The region name supplies the event name.
 
-   ![ReaFMOD with one Event row and twelve events](images/tutorials/variations-1.png)
-
-2. Change the box of the **Event** row to `Footsteps/$region`. `Footsteps` is a folder in FMOD's Events browser, and `$region` is what your events are called.
-
-   When you type the `/`, the folder goes in front of the name, next to the folder icon. ReaFMOD makes it if your project does not have it. To choose a folder you already have, click the icon.
-
-   `$region` is REAPER's wildcard for the region name. Type `$` and the list shows all wildcards, each with its result for your files.
-
-   Four files are now called `grass`, so they share one event. Several sounds in the same place become a **Multi Instrument**.
-
-   ![Three events called grass, stone and wood, each with a Multi Instrument of four sounds](images/tutorials/variations-2.png)
-
-3. Look at **Preview**. It shows the result before you render. Everything is **New**, because nothing of it is in FMOD yet. Press **Render to FMOD**.
-
-4. Look at the result in FMOD Studio, press play a few times, and save the project there.
-
-   ![The event grass in FMOD Studio, with four sounds in its playlist](images/tutorials/variations-3.png)
-
-## Your rows
+## Rows
 
 ```text
 Event                       Footsteps/$region
 ```
 
-## Good to know
+## Result
 
-- **A wildcard splits, the same name joins.** That is all there is to it. The name `Footsteps/all` in the **Event** row would put all twelve files into one event.
-- `$region/$regionnumber` would make a folder per surface with one event per file.
-- The audio files go into a folder with the same name, inside FMOD's **Assets**.
-- ReaFMOD never deletes events. If you render the 12 single events first and then change the row, the first 12 stay in FMOD until you delete them there.
+**Preview** now shows `grass`, `stone` and `wood`. Each event has a Multi Instrument with four files in its playlist.
+
+![Three events in the Footsteps folder, each with four variations](images/tutorials/variations-2.png)
+
+Click **Render to FMOD**, audition the events in FMOD Studio and save the project.
+
+![The grass event and its playlist in FMOD Studio](images/tutorials/variations-3.png)
+
+## Other groupings
+
+| Event row | Result |
+| --- | --- |
+| `Footsteps/all` | One event with all twelve files |
+| `Footsteps/$region` | One event per surface |
+| `$region/$regionnumber` | One folder per surface and one event per file |
+
+A change to the event path creates new events. Earlier events remain in FMOD Studio.
