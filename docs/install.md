@@ -1,52 +1,56 @@
-# Install ReaFMOD
+# Installation
 
-[← Tutorials](README.md)
+[Tutorials](README.md) · [Troubleshooting](help.md)
 
-You need REAPER 7 and FMOD Studio 2.03 or 2.04.
+ReaFMOD requires REAPER 7, ReaImGui and FMOD Studio 2.03 or 2.04 on the same computer.
 
-## 1. ReaPack
+## ReaPack
 
-ReaPack is REAPER's free package manager. If your **Extensions** menu already shows **ReaPack**, go to step 2.
+[ReaPack](https://reapack.com) appears under **Extensions** after installation and a REAPER restart.
 
-If not, get it from [reapack.com](https://reapack.com), install it as described there, and restart REAPER.
+1. In REAPER, open **Extensions → ReaPack → Import repositories…**.
+2. Paste the repository URL and click **OK**.
 
-## 2. ReaFMOD
-
-1. In REAPER, choose **Extensions > ReaPack > Import repositories…**
-2. Paste this address and press **OK**:
-
-   ```
+   ```text
    https://github.com/thareeqroshan/ReaFMOD/raw/main/index.xml
    ```
-3. Choose **Extensions > ReaPack > Browse packages…** and type `ReaFMOD` in the filter.
-4. Right-click **ReaFMOD** and choose **Install**.
-5. Change the filter to `ReaImGui`, right-click **ReaImGui: ReaScript binding for Dear ImGui**, and choose **Install**. It draws ReaFMOD's window. If it is already installed, skip this.
-6. Press **Apply**, then restart REAPER.
 
-## 3. FMOD Studio
-
-ReaFMOD talks to FMOD Studio on your own computer, through FMOD's Script Server.
-
-- **FMOD Studio 2.03.13 or older:** nothing to do. It is always on.
-- **FMOD Studio 2.03.14 or newer:** choose **Edit > Preferences…**, open the **Interface** tab, turn on **Enable Script Server**, and restart FMOD Studio.
-
-## 4. Start it
-
-1. Open your project in FMOD Studio.
-2. In REAPER, open **Actions > Show action list…**, find **ReaFMOD**, and press **Run**.
-
-At the top of the window you see a green dot and **Connected to** with the name of your FMOD project. If not, the same place tells you what to do.
-
-**Dock** at the top right docks the window in REAPER, and **Undock** turns it back into a separate window. ReaFMOD opens the same way the next time.
-
-In the action list you can also give ReaFMOD a shortcut, or put it on a toolbar.
-
-Next: [Footsteps with variations](variations.md)
-
-## Updates
-
-**Extensions > ReaPack > Synchronize packages** brings the newest version. Your rows are saved in each REAPER project, and your presets in REAPER's resource folder, so an update does not touch them.
+3. Open **Extensions → ReaPack → Browse packages…**.
+4. Filter by `ReaFMOD`. Right-click **ReaFMOD** and select **Install**.
+5. Filter by `ReaImGui`. If needed, install **ReaImGui: ReaScript binding for Dear ImGui**.
+6. Click **Apply** and restart REAPER.
 
 ## Without ReaPack
 
-[Download this zip](https://github.com/thareeqroshan/ReaFMOD/archive/refs/heads/main.zip), copy its folder `ReaFMOD` into REAPER's `Scripts` folder (**Options > Show REAPER resource path**), and load `ReaFMOD.lua` in the action list with **New action… > Load ReaScript…**. ReaImGui is still needed.
+1. Install [ReaImGui](https://github.com/cfillion/reaimgui) and restart REAPER.
+2. Extract the [repository ZIP](https://github.com/thareeqroshan/ReaFMOD/archive/refs/heads/main.zip).
+3. In REAPER, open **Options → Show REAPER resource path**. Copy the extracted `ReaFMOD` folder containing `ReaFMOD.lua` and `lib` into `Scripts`.
+4. In **Actions → Show action list…**, choose **New action… → Load ReaScript…** and select `ReaFMOD.lua`.
+
+## FMOD Studio
+
+ReaFMOD connects to Studio’s local Script Server.
+
+| Version | Setup |
+| --- | --- |
+| 2.03.13 and earlier in the 2.03 series | The server is always on. |
+| 2.03.14 and later, including 2.04 | Turn on **Edit → Preferences… → Interface → Enable Script Server** and restart Studio. |
+
+## Starting ReaFMOD
+
+1. Open a saved project in FMOD Studio.
+2. In REAPER, open **Actions → Show action list…**, select **ReaFMOD** and click **Run**.
+
+A green dot and **Connected to** followed by the project name confirm the connection. The action list also supports a keyboard shortcut or toolbar button.
+
+**Dock** and **Undock** switch between a docked panel and a separate window. REAPER remembers the setting.
+
+## First render
+
+Open `Jump.RPP` from the [example sessions](README.md#get-the-example-sessions) and follow [Layered jumps](layers.md). For other projects, set the source, bounds and file name pattern in **Render settings…**.
+
+After rendering, save the FMOD Studio project to keep the events and the REAPER project to keep the mappings and links.
+
+## Updates
+
+**Extensions → ReaPack → Synchronize packages** checks for updates. Rows stay in the REAPER project. [Presets](presets.md) stay in the REAPER resource folder.

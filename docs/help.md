@@ -1,142 +1,174 @@
 # Troubleshooting
 
-[← Tutorials](README.md)
-
-Find the message or problem you see. If it is not listed, [report it](#still-stuck).
+[Installation](install.md) · [Rows and wildcards](rows.md) · [Reports](#reports)
 
 ## Starting
 
-**ReaFMOD requires ReaImGui**
-Install ReaImGui from ReaPack and restart REAPER. See [Install](install.md).
+### ReaFMOD requires ReaImGui
 
-**FMOD Studio not connected**
-- Check that a project is open in FMOD Studio, on the same computer.
-- FMOD Studio 2.03.14 or newer: turn on **Edit > Preferences… > Interface > Enable Script Server** and restart FMOD Studio.
-- If two versions of FMOD Studio are open, close the one you do not need.
+Install **ReaImGui** from ReaPack and restart REAPER.
 
-**Connecting to FMOD Studio… does not finish**
-FMOD Studio is still loading the project. ReaFMOD connects as soon as it is ready.
+### FMOD Studio not connected
 
-**FMOD Studio is busy**
-FMOD Studio is loading or building, or a dialog is open. Close the dialog in FMOD Studio.
+- Open a project in FMOD Studio on the same computer as REAPER.
+- In Studio 2.03.14 or later, enable **Edit → Preferences… → Interface → Enable Script Server** and restart Studio.
+- If two versions of Studio are running, close the unused instance.
 
-**FMOD project not saved**
-A new FMOD project has no folder for audio files until it is saved. Save it once in FMOD Studio.
+### Connecting to FMOD Studio…
 
-**No files to render**
-Press **Render settings…** and check the source, the bounds and the file name. For the region render matrix, assign tracks to the regions in REAPER's **Region Render Matrix**.
+ReaFMOD waits for Studio to finish loading the project.
+
+### FMOD Studio is busy
+
+Studio may be loading a project, building banks or waiting for a dialog to close.
+
+### FMOD project not saved
+
+Save the project in Studio to establish the asset folder.
+
+### No files to render
+
+Check the source, bounds and file name in **Render settings…**. For a matrix render, assign tracks to regions in REAPER’s **Region Render Matrix**.
 
 ## Before rendering
 
-**The number of events, tracks or instruments is wrong**
-Check the number at the end of the row. A wildcard creates one item for every different name. Fewer than expected: several files have the same name. More than expected: the wildcard is different for every file, such as `$regionnumber`.
+### Unexpected event, track or instrument count
 
-**No files match these rows**
-REAPER has files to render, but no row uses them. Check the text in **File Filter**, and that there is an **Event** row.
+The count at the end of a row reflects the distinct names it generates. For example, `$region` groups regions with the same name. `$regionnumber` separates them.
 
-**A box has a red frame**
-The row has an error. The red text next to it names the error, and the message at the bottom of the window explains it. **Render to FMOD** is available again when all errors are resolved.
+### No files match these rows
 
-**The events go to the wrong folder**
-The **Event** row shows the folder in front of the name. Click it and select a folder from your FMOD project. **Preview** shows each event in its folder.
+Check for an **Event** row and review the **File Filter** patterns. REAPER has files to render, but the mapping excludes all of them.
 
-**Preview shows New, but the event is already in FMOD**
-The event is in another folder. Click into the box of the **Event** row, type the name, and select it from the list.
+### Red outline around a field
 
-**A parameter is in FMOD twice**
-The two parameters are in different folders. A grey folder means that no folder is selected; the parameter in the folder of the event is used first. Click the folder in front of the name to select the other one.
+The text beside the field identifies the error. The message at the bottom of the window gives details. **Render to FMOD** becomes available once all errors are resolved.
 
-**Duplicate event name**
-Two events in the same FMOD folder have this name, so ReaFMOD cannot tell them apart. Rename one of them in FMOD Studio.
+### Wrong folder or an existing event marked New
 
-**These files are also used by …**
-Another event uses a file with the same name. Rendering updates the audio there too. To avoid this, change the file name in the render settings.
+The folder appears before the event name. A different path creates a new event. Select the existing event from the list and confirm the path in **Preview**.
 
-**… has a numeric range in FMOD and cannot have labels**
-The parameter in your FMOD project uses numbers, and the row contains names. Other events may depend on the numbers, so ReaFMOD does not change the parameter. Use another parameter name.
+### Two parameters with the same name
 
-**… accepts one name**
-This row requires a single name, but its wildcard results in several. Use a wildcard that is the same for all files of this row, or move the row into a row that splits them, such as an **Audio Track** with `$track`.
+The parameters may be in different folders. A grey folder means the event’s folder has priority. Choose an explicit folder to use a different parameter.
 
-**Timeline is a reserved name in FMOD**
-**Volume Automation**, **Parameter Condition** and **Parameter Sheet** require a parameter. Click into the box to select one, or type a new name. To start a sound at a time, use a **Timeline** row, and **Position** in its instrument.
+### Duplicate event name
 
-**Full range: all sounds on a parameter sheet play together**
-Without a **Position**, every sound covers the full range of the sheet. Add a **Position** to the instrument and type `$region` to place each sound separately.
+Two events in the same folder have the same name. Rename one in FMOD Studio.
 
-**$position works on the Timeline only**
-On a parameter sheet, **Position** is a value of the parameter. Enter a number, or a wildcard that results in a number, such as `$region`.
+### These files are also used by …
 
-**An item is not in the + list**
-Every **+** lists only what can be added to that row. Instruments are in an **Audio Track**, tracks are in a **Timeline** or a **Parameter Sheet**, and those are in the event. See [the order of rows](rows.md#the-order-of-rows).
+Rendering replaces the shared audio in every event that uses it. A different file name in REAPER’s render settings keeps the new audio separate.
 
-**Crossfade requires …**
-A crossfade overlaps neighboring sounds, so it requires a parameter with a numeric range, and instruments with a **Position**, such as `$region`.
+### A numeric parameter cannot have labels
 
-**Rendering adds a label to …, which is also used by …**
-Other events use the same parameter, and the new label is available to them too. Existing labels keep their numbers, so those events do not change.
+The existing parameter has a numeric range. ReaFMOD preserves its type because other events may depend on it. Use a separate parameter for labels.
 
-**A row says Removed in FMOD**
-You deleted this track, instrument or marker in FMOD Studio, so ReaFMOD does not add it again. To restore it, use Undo in FMOD Studio, or delete the whole event there and render again.
+### A row accepts one name
 
-**Unchanged, although something was changed in FMOD**
-ReaFMOD keeps changes made in FMOD, so there is nothing to update.
+The wildcard produces several names where a single value is required. Choose a common value or group the files first, for example with an **Audio Track** set to `$track`.
 
-**$position requires WAV files**
-Select WAV as the format in the render settings.
+### Timeline is a reserved name in FMOD
 
-**$position is not available while REAPER's render settings trim leading silence**
-Turn this off in the render settings to keep the timing of your layers. ReaFMOD trims the silence itself and has to know its length.
+**Volume Automation**, **Parameter Condition** and **Parameter Sheet** require a parameter name. For time-based placement, add a **Timeline** row and set **Position** on the instrument.
+
+### Full range
+
+Without a **Position**, all instruments cover the entire parameter sheet. Set **Position** to a value or a wildcard such as `$region`.
+
+### `$position` works on the Timeline only
+
+On a parameter sheet, **Position** takes a parameter value, label or range. The [engine example](engine.md) uses numeric region names.
+
+### Missing option in the + menu
+
+Each **+** lists the rows allowed under its parent. For example, **Audio Track** belongs under **Timeline** or **Parameter Sheet**. See [the order of rows](rows.md#the-order-of-rows).
+
+### Crossfade requires a numeric range
+
+The sheet needs a numeric parameter and a **Position** for each instrument. Crossfade width uses the same units as the parameter.
+
+### A new label affects a shared parameter
+
+ReaFMOD lists the other events that use the parameter. New labels append to the list. Existing indices stay the same.
+
+### Removed in FMOD
+
+ReaFMOD respects the deletion of a track, instrument or marker in Studio. To restore it, use **Undo** in Studio if available, or restore a saved copy of the project.
+
+### Unchanged after an edit in Studio
+
+Studio edits take precedence. **Unchanged** means the current mapping has no pending changes to apply.
+
+### `$position` requires WAV files
+
+Set the render format to WAV.
+
+### `$position` is unavailable with leading silence trimmed
+
+Disable leading silence trimming in REAPER’s render settings. ReaFMOD measures that silence to place each layer on the timeline.
 
 ## Presets
 
-**A preset is open, and the window says No files to render**
-A preset includes the render settings, but not what is selected in a project. Assign tracks in REAPER's **Region Render Matrix**, or select the tracks or items.
+### No files to render after selecting a preset
 
-**Save appears, although no row was changed**
-REAPER's render settings are part of the preset, and they have changed. Press **Save** to update the preset, or choose **Revert to saved** in the list.
+Presets omit track and item selections and Region Render Matrix assignments. Check the selection or matrix in the current project.
 
-**This project only**
-The preset is from another computer, or was deleted from the list. Its rows are complete. **Save preset as…** adds it to your list.
+### Save appears without a row edit
 
-**Cannot read the presets file**
-The file `ReaFMOD presets.json` in REAPER's resource folder is damaged. ReaFMOD does not overwrite it, and the rows of your projects are safe. Restore an older version of the file, or rename it and save your presets again.
+A change to REAPER’s render settings also marks the preset as modified. **Save** updates the preset. **Revert to saved** discards the project’s overrides.
+
+### This project only
+
+The preset is missing from the local list. The REAPER project still contains the rows. **Save preset as…** creates a local copy.
+
+### Cannot read the presets file
+
+ReaFMOD leaves an unreadable `ReaFMOD presets.json` intact. Restore a backup in REAPER’s resource folder, or rename the damaged file and save the presets again from the projects.
 
 ## Rendering
 
-**The active REAPER project has changed**
-Another project tab was selected before the render started. Nothing was changed. Return to the tab you want to render, and press **Render to FMOD** again.
+### The active REAPER project has changed
 
-**A different project is open in FMOD Studio**
-Another project was opened in FMOD Studio while REAPER was rendering. Nothing was changed in it. Open the right project, and press **Render to FMOD** again.
+The active tab changed before rendering started. Return to the original project and click **Render to FMOD** again.
 
-**Cannot replace …**
-Check the file out in Perforce, or stop playback in FMOD Studio, and render again.
+### A different project is open in FMOD Studio
 
-**Cannot write …**
-The end of the message contains the reason, for example a full disk. ReaFMOD replaces a file only when the new one is complete.
+The FMOD project changed during the render. ReaFMOD leaves the newly opened project untouched. Reopen the original project and render again.
 
-**Completed with errors**
-The red messages list what is missing. Everything else is in FMOD. Resolve the errors and render again.
+### Cannot replace …
 
-**REAPER rendered only … of … files**
-Usually caused by an empty region or a canceled render. FMOD was not changed.
+The file may be read-only or in use. Check it out in Perforce if needed, stop playback in Studio and render again.
 
-**… has no label "…"**
-A condition such as `walk to run` requires both labels in FMOD. Add them there.
+### Cannot write …
 
-**… requires a number**, or **… accepts on or off**
-The text in the box results in something else. The message contains the result.
+The message includes the cause, such as insufficient disk space. ReaFMOD replaces an existing audio file only after the new file is complete.
 
-**Kept … changes made in FMOD**
-This is not an error. A setting that a row also sets was changed in FMOD, and the change was kept. To use the row again, delete the instrument or event in FMOD and render: a deleted event is created again.
+### Completed with errors
 
-## Still stuck?
+Some changes may already be in FMOD Studio. Review the errors in red, correct them and render again.
 
-Choose **Help > Report a problem…** in the window. Describe what happened and select what to attach: versions, your rows, the render settings, file names, and the log. **Preview** shows exactly what is attached. The report then opens on GitHub in your browser, and nothing is sent until you submit it there. Issues on GitHub are public, so leave out confidential names.
+### REAPER rendered only … of … files
 
-**Help > Request a feature…** works the same way.
+An empty region or canceled render can leave files missing. FMOD was unchanged.
 
-A picture of the ReaFMOD window helps. You can paste it into the text on GitHub.
+### Missing parameter label
 
-If ReaFMOD does not start, [open an issue](https://github.com/thareeqroshan/ReaFMOD/issues/new) directly.
+A condition such as `walk to run` requires both labels in Studio.
+
+### Invalid number or loop setting
+
+The message shows the resolved value. Check the wildcard result. Numeric fields require a number and **Loop** accepts `on` or `off`.
+
+### Kept … changes made in FMOD
+
+An FMOD edit overrides a row setting. **Preview** identifies the retained value. See [Re-rendering](rows.md#re-rendering).
+
+<a id="still-stuck"></a>
+## Reports
+
+**Help → Report a problem…** and **Help → Request a feature…** open a draft. Optional details include versions, rows, render settings, file names and the log.
+
+**Preview** lists the selected details. **Continue on GitHub** opens the draft in a browser. GitHub issues are public. Remove confidential names and paths before opening the draft. Check screenshots before attaching them. The issue is published only on submission.
+
+[Open an issue on GitHub](https://github.com/thareeqroshan/ReaFMOD/issues/new)

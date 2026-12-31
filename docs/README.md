@@ -1,33 +1,31 @@
-# Tutorials
+# ReaFMOD tutorials
 
-New here? [Install ReaFMOD](install.md) first. It takes a few minutes.
+[Installation](install.md) · [Rows and wildcards](rows.md) · [Troubleshooting](help.md)
 
-The first six start from an example session and end with a finished event in FMOD Studio. The last one saves your setup for the next project. They build on each other, but you can start anywhere.
-
-| | Tutorial | You learn |
+| Tutorial | REAPER session | FMOD Studio |
 | --- | --- | --- |
-| 1 | [Footsteps with variations](variations.md) | Events, folders, Multi Instruments |
-| 2 | [A jump in layers](layers.md) | The Timeline, audio tracks, keeping REAPER's timing, rendering again |
-| 3 | [One footstep event for every surface](surfaces.md) | Parameters, labels, conditions |
-| 4 | [Music that follows the game](music.md) | Loop regions, markers, volume automation |
-| 5 | [A car engine](engine.md) | Parameter sheets, crossfades, loops |
-| 6 | [A bus and a bank for your event](mixer.md) | Output buses, banks, searching in FMOD |
-| 7 | [Presets for your next project](presets.md) | Saving rows and render settings, using them in every project |
-
-To look things up: [Rows and wildcards](rows.md) and [Troubleshooting](help.md).
+| [1. Footstep variations](variations.md) | Footsteps | Three events, one per surface |
+| [2. Layered jumps](layers.md) | Jump | One event with three layers |
+| [3. Footstep surfaces](surfaces.md) | Footsteps | One event with a Surface parameter |
+| [4. Adaptive music](music.md) | Music | Conditional loops, markers and volume automation |
+| [5. Engine loops](engine.md) | Engine | Crossfades controlled by RPM |
+| [6. Routing](mixer.md) | Jump | Output bus and bank assignment |
+| [7. Presets](presets.md) | Footsteps and Music | Reusable mappings and render settings |
 
 ## Get the example sessions
 
-[Download this zip](https://github.com/thareeqroshan/ReaFMOD/archive/refs/heads/main.zip), unpack it, and open the folder `examples`. Every session there is ready to render. All sounds were made for these tutorials, and you may use them as you like.
+[Download the repository ZIP](https://github.com/thareeqroshan/ReaFMOD/archive/refs/heads/main.zip) and extract it. Each folder under [examples](../examples) contains a REAPER project, audio files and saved render settings. The example sounds are free to use.
 
-For FMOD, use a new, empty project: **File > New**, then save it once.
+1. In FMOD Studio, create an empty project with **File → New** and save it.
+2. Open the example `.RPP` file in REAPER.
+3. Run **ReaFMOD** from **Actions → Show action list…**.
 
-## The idea in one minute
+## Rows
 
-1. **REAPER's render settings decide which files exist.** You set them like you always do.
-2. **Rows decide what those files become in FMOD.** You start with one row, `Event`, and add one thing at a time with **+**, in the same order as in FMOD: event, sheet, track, instrument.
-3. **A box says where something goes and what it is called.** The folder is in front of the name. Click it to see the folders you have in FMOD.
-4. **Wildcards do the sorting.** `$region` in the Event row makes one event for each region name. Files that give the same name end up in the same event.
-5. **A preset keeps all of it for the next time**, the rows and the render settings.
+REAPER’s render settings define the files. Each row in ReaFMOD defines where those files go in FMOD Studio.
 
-**Preview**, in the bottom half of the window, always shows the result. Nothing changes in FMOD until you press **Render to FMOD**.
+For example, the Footsteps session has twelve regions. In the **Event** row, `Footsteps/$region` groups them by surface. Four recordings of grass go to `Footsteps/grass`.
+
+**+ Add** adds a row to the event. The **+** on an existing row adds a child, such as an instrument on a track.
+
+**Preview** shows the planned changes. **Render to FMOD** applies them. Save both projects after rendering. FMOD Studio stores the events, and REAPER stores the rows and their links to FMOD.

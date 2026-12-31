@@ -29,8 +29,8 @@ function box(x,v) if type(x)=="string" then x=find(x) end x.v=v leave(x) end
 function list() end function unlist() end
 function go() settle() return render() and C.status.text end
 '''
-def doc(name): # the rows a page prints: the first block after "Your rows"
-    t=(REPO/'docs'/(name+'.md')); m=t.exists() and re.search(r'Your rows.*?```\w*\n(.*?)\n```',t.read_text(encoding='utf-8'),re.S); return m[1] if m else None
+def doc(name): # the rows a page prints: the text block under "Rows"
+    t=(REPO/'docs'/(name+'.md')); m=t.exists() and re.search(r'(?m)^## Rows\s+```text\n(.*?)\n```',t.read_text(encoding='utf-8'),re.S); return m[1] if m else None
 def start(folder,studio=(1100,860)):
     a=App(v,folder,window=not HIDDEN,studio=not HIDDEN and studio); shutil.copytree(REPO/'examples'/folder,WORK/folder); a.lua(HELP+(HELP2 if HIDDEN else '')); a.lua('reaper.Main_openProject("noprompt:%s") PAUSE(1.5) ready() settle()'%str(WORK/folder/(folder+'.RPP')).replace('\\','/')); return a
 def session(a,name,to):
