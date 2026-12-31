@@ -162,7 +162,7 @@
     var a = asset(f.f);
     if (a && (f.new || f.length && Math.abs(a.length - f.length) > .002)) a.refreshAudio();
     if (!a) a = P.importAudioFile(assetsDir().replace(/\\/g, '/').replace(/\/$/, '') + '/' + f.f);
-    if (!a || !(a.length > 0)) throw Error('FMOD could not read ' + f.f);
+    if (!a || !(a.length > 0)) throw Error('FMOD cannot read ' + f.f);
     return a;
   }
   // Where a rendered file goes in Assets: into the folder of its event. A file that the event plays already stays where it is, also when
@@ -255,7 +255,7 @@
       if (!ctx.look) o[s.k] = s.v;
     }
     if (ctx.look) return;
-    if (!same(o[s.k], s.v)) bad(ctx, null, '', 'FMOD did not accept ' + shown(s.v) + ' for ' + s.l + '.');
+    if (!same(o[s.k], s.v)) bad(ctx, null, '', 'FMOD rejected the value ' + shown(s.v) + ' for ' + s.l + '.');
     mem.set[s.k] = o[s.k];
   }
   function connect(ctx, r, o, mem, s) { // the bus or the bank of an event. It is made when it is not there yet
@@ -308,7 +308,7 @@
     if (q.labels && !list) { // a parameter with a range only becomes one with labels when nobody can miss the range
       var plain = fresh || g.parameterType === P.parameterType.User && lo === 0 && hi === 1;
       if (plain && (fresh || ctx.job.made[g.id]) || (plain || mine) && !others(g, e).length) list = [];
-      else bad(ctx, q.r, 'has a range', name + ' has the range ' + range(g, lo, hi) + ' in FMOD, so it cannot have labels.');
+      else bad(ctx, q.r, 'Numbers only', name + ' has a numeric range in FMOD (' + range(g, lo, hi) + ') and cannot have labels.');
     }
     if (q.labels && list) {
       q.labels.forEach(function (x) { if (list.indexOf(x) >= 0) return; if (last.indexOf(x) >= 0) keep(ctx, r, 'Labels'); else { list.push(x); added.push(x); } });
@@ -318,7 +318,7 @@
         if (!labeled(g)) g.parameterType = P.parameterType.UserEnumeration;
         if (g.maximum !== list.length) g.maximum = list.length;
         if (!same(g.enumerationLabels, list)) g.enumerationLabels = list;
-        if (!same(g.enumerationLabels, list)) bad(ctx, null, '', 'FMOD did not accept the labels ' + added.join(', ') + ' for ' + name + '.');
+        if (!same(g.enumerationLabels, list)) bad(ctx, null, '', 'FMOD rejected the labels ' + added.join(', ') + ' for ' + name + '.');
       }
     }
     if (!list) {
@@ -345,7 +345,7 @@
     out.missing = out.filter(function (x) { return typeof x === 'string'; })[0];
     return out;
   }
-  function noLabel(ctx, row, name, label) { if (label.trim()) bad(ctx, row, 'no label ' + label, split(name).name + ' has no label "' + label + '" in FMOD.'); }
+  function noLabel(ctx, row, name, label) { if (label.trim()) bad(ctx, row, 'Unknown label', split(name).name + ' has no label "' + label + '" in FMOD.'); }
 
   function automator(track) { return dests(track.mixerGroup, 'automators').filter(function (x) { return x.nameOfPropertyBeingAutomated === 'volume'; })[0] || null; }
   function curve(ctx, n, track) { // the volume curve of a track for this parameter
@@ -542,7 +542,7 @@
   function event(ctx, n) {
     var r = ctx.nodes[n.k] = { s: 'same' }, o = null, hits = there(ctx.mem, n), s = split(n.n), parts = n['in'] || [];
     r.path = hits[0] ? pathOf(hits[0]) : s.path.concat(s.name).join('/');
-    if (hits.length > 1) { r.s = 'ask'; bad(ctx, n.r, 'found twice', 'FMOD has ' + hits.length + ' events called ' + n.n + ' in the same folder. Rename one of them in FMOD.'); return; }
+    if (hits.length > 1) { r.s = 'ask'; bad(ctx, n.r, 'Duplicate event', 'FMOD has ' + hits.length + ' events named ' + n.n + ' in the same folder. Rename one of them in FMOD Studio.'); return; }
     o = hits[0] || null;
     if (!o) {
       r.s = 'new'; r.folder = !folderAt(s.path);
@@ -615,7 +615,7 @@
     });
     return within(ctx, n, r, o);
   }
-  function check(job) { if (job.project !== P.filePath) throw Error('FMOD has another project open now'); }
+  function check(job) { if (job.project !== P.filePath) throw Error('A different project is open in FMOD Studio'); }
   function walk(job, look) {
     check(job);
     if (!job.more || !common) { index = {}; common = { made: {}, was: {}, events: {}, told: {} }; } // more: the next events of the same render

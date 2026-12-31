@@ -103,18 +103,18 @@ function L.list(row, q, env)
   end
   local longer, partial, exact = wildcards(t, env, use, function(s, hint) return { label = s, text = join(row, folder, pre .. s), hint = hint } end)
   local function from_reaper() -- "$tr" needs one of these, and Enter takes the first. "$track" is finished: it can go on, but Enter keeps it
-    put("From REAPER", longer)
+    put("REAPER wildcards", longer)
     if #longer > 0 then out[#out].can = t ~= "" and (not partial or exact) end
   end
   if not q and (env.why or wild(text) and env.gives and #env.gives > 0) then -- opened again: first what is in the box
     if env.why then out[1] = { says = env.why } else
       local n = #env.gives
-      out[1] = { title = env.number and "Value" or "Gives", gives = n > 5 and table.move(env.gives, 1, 4, 1, {}) or env.gives, rest = n > 5 and ("%d more"):format(n - 4) or nil }
+      out[1] = { title = env.number and "Value" or "Result", gives = n > 5 and table.move(env.gives, 1, 4, 1, {}) or env.gives, rest = n > 5 and ("%d more"):format(n - 4) or nil }
     end
   end
   if wild(t) then
     if not partial or exact or #longer == 0 then
-      if env.why then out[1] = { says = env.why } elseif env.gives and #env.gives > 0 then out[1] = { title = env.number and "Value" or "Gives", gives = env.gives } end
+      if env.why then out[1] = { says = env.why } elseif env.gives and #env.gives > 0 then out[1] = { title = env.number and "Value" or "Result", gives = env.gives } end
     end
     from_reaper()
     return out
@@ -125,7 +125,7 @@ function L.list(row, q, env)
   if parameter then
     local into, name = words.split { t = "sheet", v = parameter }
     local p = known(name, into, env)
-    names, title = {}, "Labels of " .. name
+    names, title = {}, name .. " labels"
     for i, l in ipairs(p and p.l or {}) do names[i] = { n = l } end
   end
   local one = nil
@@ -143,14 +143,14 @@ function L.list(row, q, env)
   for i, x in ipairs(found) do
     if paths then
       local d, name = dir(x.n), leaf(x.n)
-      found[i] = { label = name, text = join(row, d, name .. (more and " = " or "")), hint = x.now and "selected in FMOD" or d ~= "" and "in " or "", at = not x.now and d ~= "" and d or nil, on = not typed and x == one or nil, more = more }
+      found[i] = { label = name, text = join(row, d, name .. (more and " = " or "")), hint = x.now and "Selected in FMOD" or d ~= "" and "In " or "", at = not x.now and d ~= "" and d or nil, on = not typed and x == one or nil, more = more }
     else found[i] = { label = x.n, text = join(row, folder, pre .. x.n), hint = "" } end
   end
   if typed and not one and env.names and not (parameter and tonumber(t)) then -- what is typed comes first: Enter takes it as it is
     put(nil, { { label = t, text = join(row, folder, pre .. t .. (more and " = " or "")), hint = "New", new = true, more = more } })
   end
   if parameter and not typed then from_reaper() longer = {} end
-  put(title, found, rest > 0 and ("%d more. Type to find them."):format(rest) or nil)
+  put(title, found, rest > 0 and ("%d more. Type to search."):format(rest) or nil)
   from_reaper()
   return out
 end
@@ -169,13 +169,13 @@ function L.folders(row, q, env)
     local longer, partial, exact = wildcards(t, env, function() return true end, function(s, hint) return item(s, s, hint) end)
     if env.why and #longer == 0 then return { { says = env.why } } end
     if not partial or exact then put(nil, { item(t, t, L.some(L.results(t, env))) }) end
-    put("From REAPER", longer)
+    put("REAPER wildcards", longer)
     return out
   end
   local all = {}
   for _, x in ipairs(env.names or {}) do if x.folder or bus and x.n ~= words.master then
     local n = x.n:gsub("/$", "")
-    local o = item(leaf(n), n, x.now and "selected in FMOD" or "")
+    local o = item(leaf(n), n, x.now and "Selected in FMOD" or "")
     all[#all + 1] = { n = n, o = o }
     o.deep = select(2, n:gsub("/", ""))
   end end
@@ -185,7 +185,7 @@ function L.folders(row, q, env)
     local used = x and dir(x.n):lower() ~= env.home:lower() and dir(x.n) or nil -- the parameter is in FMOD, and not where its event is
     local here, now, shut, items = (folder or used or env.home):lower() .. "/", "", nil, {}
     local same = follows and here == env.home:lower() .. "/" or nil
-    if follows then items[1] = item("Same as the event", used and env.home or nil, env.home) items[1].on = same end
+    if follows then items[1] = item("Same folder as event", used and env.home or nil, env.home) items[1].on = same end
     items[#items + 1] = item(bus and words.master or words.none, "")
     items[#items].on = here == "/" or nil
     for _, x in ipairs(all) do if x.o.hint ~= "" then now = x.n:lower() end end
@@ -202,13 +202,13 @@ function L.folders(row, q, env)
         if not follows or x.n ~= env.home or x.o.path then items[#items + 1] = x.o end -- not twice
       end
     end
-    put(nil, items, bus and "Type to search, or for a new bus" or "Type to search, or for a new folder")
+    put(nil, items, bus and "Search or create a bus" or "Search or create a folder")
     return out
   end
   local found, one = {}, nil
   for _, x in ipairs(all) do
     local d = dir(x.n)
-    x.o.deep, x.o.hint, x.o.at = nil, x.o.hint ~= "" and x.o.hint or d ~= "" and "in " or "", x.o.hint == "" and d ~= "" and d or nil
+    x.o.deep, x.o.hint, x.o.at = nil, x.o.hint ~= "" and x.o.hint or d ~= "" and "In " or "", x.o.hint == "" and d ~= "" and d or nil
     if x.n:lower() == t:lower() then one = x.o table.insert(found, 1, x.o) elseif has(t:find("/") and x.n or leaf(x.n), t) then found[#found + 1] = x.o end
   end
   for i = #found, 31, -1 do found[i] = nil end
@@ -217,7 +217,7 @@ function L.folders(row, q, env)
     o.new = true
     put(nil, { o })
   end
-  put("In FMOD", found)
+  put("Existing in FMOD", found)
   return out
 end
 

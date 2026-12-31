@@ -4,34 +4,34 @@
 
 ## Three rules
 
-1. **A wildcard splits.** `$track` in an Audio Track row makes one track per REAPER track.
-2. **The same name joins.** Files that give the same name end up in the same place.
-3. **A row only sees what it can use.** Markers see REAPER's markers, regions see REAPER's regions, and the rest sees the rendered files.
+1. **A wildcard splits.** `$track` in an Audio Track row creates one track per REAPER track.
+2. **The same name joins.** Files with the same name go to the same place.
+3. **A row uses only what applies to it.** Markers use REAPER's markers, regions use REAPER's regions, and all other rows use the rendered files.
 
-## What a row says
+## The status of a row
 
-The end of a row tells you what it gives, before you render:
+The end of a row shows its result before you render:
 
-| It says | That is |
+| Status | Meaning |
 | --- | --- |
-| `New`, `3 new` | not in FMOD yet. ReaFMOD makes it |
-| `in FMOD`, `3 in FMOD` | there already. ReaFMOD uses it |
-| `+ wood` | a new label for a parameter that is there |
-| `other name` | the sounds are in this event already, under another name. Point at it to see which one |
-| `removed` | you deleted it in FMOD, so ReaFMOD does not make it again |
-| `whole range` | every sound covers the whole parameter sheet, so they all play together. A **Position** gives each one its place |
-| `0 tracks` in yellow | nothing fits. Look at the wildcard |
-| a few red words | the row cannot work like this. The sentence at the bottom says why, and **Render to FMOD** waits until it is fixed |
+| `New`, `3 new` | Not in FMOD yet. Rendering creates it |
+| `In FMOD`, `3 in FMOD` | Already in FMOD, and used as it is |
+| `New: wood` | A new label for an existing parameter |
+| `Named differently` | The sounds are already in this event, on a track with another name. Hover over the text to see which one |
+| `Removed in FMOD` | Deleted in FMOD Studio. Rendering does not add it again |
+| `Full range` | Every sound covers the full range of the parameter sheet, so they all play together. Add a **Position** to place each sound separately |
+| `0 tracks` in yellow | No file matches. Check the wildcard |
+| Red text | The row has an error. The message at the bottom of the window explains it, and **Render to FMOD** is available again when it is resolved |
 
-**Preview** says the same for every event and track: **New**, **Updated** or **No change**, and what will be different, for example `Crossfade: 200 → 500` or `keeps your Position`. **Removed in FMOD** is something you deleted inside an event. ReaFMOD does not bring it back.
+**Preview** shows the status of every event and track: **New**, **Updated**, **Unchanged** or **Removed in FMOD**. It also lists the changes, for example `Crossfade: 200 → 500`, and the settings that stay as they are in FMOD, for example `Position kept`.
 
 ## Typing in a box
 
-Click into a box and a list opens under it. It shows what fits there: names from your FMOD project, and wildcards with what they give for your files.
+Click into a box to open its list. It shows matching names from your FMOD project, and wildcards with their results for your files.
 
-- Type a name and press Enter. If it is not in FMOD yet, the list says **New**.
-- The list also finds what you have. Click it, or use the arrow keys and Enter.
-- You can mix text and wildcards: type `Step-$` and choose, or type `$track-7`. The list shows what comes out.
+- Type a name and press Enter. If it is not in FMOD yet, the list shows **New**.
+- The list also finds existing names. Click one, or use the arrow keys and Enter.
+- You can mix text and wildcards: type `Step-$` and choose, or type `$track-7`. The list shows the result.
 
 ## Where things go
 
@@ -92,7 +92,7 @@ The names are FMOD's own. What is not in the list, such as effects, modulation o
 | **Audio Track** | Timeline, Parameter Sheet | `$track` | One track per name |
 | **Loop Region** | Timeline | `$region` | One per region in REAPER. A name without a wildcard makes one around the whole event |
 | **Destination Marker** | Timeline | `$marker` or `$region` | One per marker, or one at the start of each region |
-| **Tempo Marker** | Timeline | `$tempo` | REAPER's tempo and time signature |
+| **Tempo Marker** | Timeline | `$tempo` | REAPER's tempo and time signature changes |
 | **Crossfade** | Parameter Sheet | a number, such as `500` | How far each sound goes on into the next one, while they fade into each other |
 | **Single Instrument** | Audio Track, Action Sheet | a name, or nothing | One instrument per file |
 | **Multi Instrument** | Audio Track, Action Sheet | a name, or nothing | One instrument per name, with all its files in the playlist |
@@ -103,17 +103,17 @@ The names are FMOD's own. What is not in the list, such as effects, modulation o
 | **Position** | an instrument on a parameter sheet | `$region`, `$track`, `1000` or `1000 to 3000` | Where it starts on the parameter. It goes on until the next one starts, or fills the space of its label. Without a Position it covers the whole sheet |
 | **Parameter Condition** | an instrument, a Loop Region | `Surface = $track`, `Surface = grass`, `RPM = 1000 to 3000` | When it is active |
 | **Loop** | an instrument | `on` or `off` | Loops the instrument |
-| **Only files named** | everywhere from the Event down | `*_loop` | This row uses only files with this name. `*` stands for anything |
+| **File Filter** | any row from the Event down | `*_loop` | Limits the row to files with this name. `*` matches any text |
 
-A **Position** or a **Parameter Condition** with a wildcard gives every value an instrument of its own.
+A **Position** or a **Parameter Condition** with a wildcard creates a separate instrument for every value.
 
 ## Wildcards
 
-Type `$` in a box to choose one. The list shows what each one gives for your files.
+Type `$` in a box to choose one. The list shows the result of each one for your files.
 
 All of REAPER's render wildcards work, such as `$region`, `$track`, `$parenttrack`, `$item`, `$regionnumber` and `$project`. ReaFMOD adds these:
 
-| Wildcard | In | Gives |
+| Wildcard | In | Result |
 | --- | --- | --- |
 | `$position` | Position | the time of the first sound inside its region, so layers keep their timing |
 | `$start` | Position | the time in the project |
@@ -125,13 +125,13 @@ You can mix text and wildcards: `SFX/$parenttrack/$region`.
 
 A preset is the rows together with REAPER's render settings. Make one for each kind of export, such as footsteps and music. Choosing it changes both, so you only have to press **Render to FMOD**. [Tutorial 7](presets.md) shows it step by step.
 
-- **Save as new preset…** is in the list at the top of the window. Every REAPER project on your computer has the same list.
-- You can change the rows after choosing a preset. The change stays in this project, also when you choose another preset and come back. The list says **changed in this project**.
+- **Save preset as…** is in the list at the top of the window. Every REAPER project on your computer has the same list.
+- You can change the rows after choosing a preset. The change stays in this project, also when you choose another preset and come back. The list shows **Modified**.
 - **Save** puts your change into the preset. Projects that use it keep the rows they have until you choose the preset there again.
-- **Go back to the saved preset** undoes your changes in this project.
+- **Revert to saved** discards your changes in this project.
 - **No preset** has the rows that you did not save as a preset.
-- **only in this project** means that the project uses a preset that is not in your list, because it is from another computer or was deleted. Its rows are all there. **Save as new preset…** puts it into your list.
-- **×** deletes a preset. Nothing changes in FMOD.
+- **This project only** means that the project uses a preset that is not in your list, because it is from another computer or was deleted. Its rows are complete. **Save preset as…** adds it to your list.
+- **×** deletes a preset. FMOD is not affected.
 
 A preset does not know which tracks, items or regions are selected in a project, or the **Region Render Matrix**. You choose those in every project.
 

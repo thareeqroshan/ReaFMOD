@@ -16,7 +16,7 @@ Four loops. Each region is called after the RPM of its loop. This name does all 
 
 2. Press **+ Add**, choose **Parameter Sheet**, and type `RPM`. If your project has no parameter called `RPM`, ReaFMOD makes it, with the range the loops need. It goes into the same folder as the event: `Vehicles`, in grey in front of the name.
 
-3. With the small **+** in the **Parameter Sheet** row, add an **Audio Track** and type `Loops`. With the small **+** in the **Audio Track** row, add a **Single Instrument**. This gives one instrument per loop.
+3. With the small **+** in the **Parameter Sheet** row, add an **Audio Track** and type `Loops`. With the small **+** in the **Audio Track** row, add a **Single Instrument**. This creates one instrument per loop.
 
 4. The instrument comes with a **Position**: its place on the sheet, so a value of `RPM`. Type `$region`. Every loop now starts at the number in its name, and goes on until the next one starts.
 

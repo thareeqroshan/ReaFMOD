@@ -90,13 +90,13 @@ function B.eval(list, timeout)
   end
   asked_at = nil
   for _, f in ipairs(B.frames) do if f[1] == "error" then
-    if f[2]:find("undo operation") then error("FMOD Studio is busy. Close any open window in FMOD and try again.", 0) end
+    if f[2]:find("undo operation") then error("FMOD Studio is busy. Close any open dialog in FMOD Studio and try again.", 0) end
     error((f[2]:gsub("^%a*Error: ", "")), 0)
   end end
   return B.frames[#list][2]
 end
 
-B.silent = "FMOD Studio is not answering. Is a window open in FMOD that needs an answer?"
+B.silent = "FMOD Studio is not responding. Close any open dialog in FMOD Studio."
 
 -- FMOD forgets our script when it opens or reloads a project, so every request first checks that it is still there.
 -- text goes there first, in pieces, because FMOD cuts what is longer than 64 KB. js finds them in buf[key].
@@ -140,7 +140,7 @@ function B.call(name, args, timeout)
     local s = B.installed and ask("job", job, ("call(%s,'job')"):format(json.quote(name)), timeout)
     if s then return json.decode(s) end
   end
-  error("FMOD Studio is still opening the project", 0)
+  error("FMOD Studio is still loading the project", 0)
 end
 
 return B
