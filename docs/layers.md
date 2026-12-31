@@ -32,7 +32,7 @@ Event                       Player/$region
 
    ![Preview of three layers at different start times](images/tutorials/layers-2.png)
 
-4. Click **Render to FMOD**. In FMOD Studio, audition `Player/jump` and save the project.
+4. Click **Render to FMOD**. In FMOD Studio, audition `Player/jump`. Save both projects so REAPER retains the link to the event.
 
    ![The jump event in FMOD Studio](images/tutorials/layers-4.png)
 
@@ -44,7 +44,7 @@ The whoosh starts at 0 ms, the cloth at 50 ms and the landing at 520 ms. FMOD pi
 2. In REAPER, move the first cloth take from 50 ms to 80 ms and lower its level.
 3. Check **Preview** and click **Render to FMOD** again.
 
-The cloth layer now starts at 62 ms, the earliest of the three takes. The event is still named `hero_jump`, the whoosh is still at −6 dB and the landing stays at 600 ms. **Position kept** marks the timing override. Save the updated FMOD project.
+The cloth layer now starts at 62 ms, the earliest of the three takes. The event is still named `hero_jump`, the whoosh is still at −6 dB and the landing stays at 600 ms. **Position kept** marks the timing override. Save both projects.
 
 ![ReaFMOD reports an updated event and a retained FMOD edit](images/tutorials/again-1.png)
 
@@ -52,4 +52,4 @@ The cloth layer now starts at 62 ms, the earliest of the three takes. The event 
 
 ReaFMOD reads the first audible sample in each WAV file. It trims the silence common to the variations of a layer and preserves the timing differences between takes.
 
-An explicit **Position** under an instrument overrides the default timing. `0` starts the instrument at the beginning of the event. [Position wildcards](rows.md#wildcards) cover other cases.
+A numeric **Position** sets the instrument start and preserves each file’s leading silence. At `0`, the instrument starts at the beginning of the event, including any silence in the WAV. See [position wildcards](rows.md#wildcards).

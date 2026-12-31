@@ -45,6 +45,12 @@ A green dot and **Connected to** followed by the project name confirm the connec
 
 **Dock** and **Undock** switch between a docked panel and a separate window. REAPER remembers the setting.
 
+## First render
+
+Open `Jump.RPP` from the [example sessions](README.md#get-the-example-sessions) and follow [Layered jumps](layers.md). For other projects, set the source, bounds and file name pattern in **Render settings…**.
+
+After rendering, save the FMOD Studio project to keep the events and the REAPER project to keep the mappings and links.
+
 ## Updates
 
 **Extensions → ReaPack → Synchronize packages** checks for updates. Rows stay in the REAPER project. [Presets](presets.md) stay in the REAPER resource folder.

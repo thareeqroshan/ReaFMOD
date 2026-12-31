@@ -28,7 +28,7 @@ Event                       Footsteps/$region
 
 ![Three events in the Footsteps folder, each with four variations](images/tutorials/variations-2.png)
 
-Click **Render to FMOD**, audition the events in FMOD Studio and save the project.
+Click **Render to FMOD**, audition the events in FMOD Studio and save both projects.
 
 ![The grass event and its playlist in FMOD Studio](images/tutorials/variations-3.png)
 

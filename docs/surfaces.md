@@ -6,6 +6,8 @@ One footstep event with a `Surface` parameter. The same recordings as [Footstep 
 
 **Session** · `examples/Footsteps/Footsteps.RPP` · [Example sessions](README.md#get-the-example-sessions)
 
+In the [video](https://thareeqroshan.com/tools/reafmod/), the surface names come from REAPER tracks (`$track`). In this session they come from regions (`$region`).
+
 ## Rows
 
 ```text
@@ -38,7 +40,9 @@ Event                       Player/Footsteps
 
 ## Adding a surface
 
-A new region named `snow` adds a track, a condition and a label on the next render. **Preview** shows `New: snow`. New labels append to the existing list, so the indices for `grass` (0), `stone` (1) and `wood` (2) stay the same.
+Create a region named `snow` around a new recording. In REAPER’s **Region Render Matrix**, enable **Master mix** for that region. **Preview** shows `New: snow`.
+
+The next render adds a track, a condition and a label. ReaFMOD appends the label so the indices for `grass` (0), `stone` (1) and `wood` (2) stay the same.
 
 If other events share the parameter, ReaFMOD lists them before adding the label.
 

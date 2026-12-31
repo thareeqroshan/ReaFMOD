@@ -63,7 +63,7 @@ ReaFMOD creates missing parameters, buses and banks. New parameters take their l
 | Row | Parent | Example | Result |
 | --- | --- | --- | --- |
 | **Audio Track** | Timeline or Parameter Sheet | `$track` | One track per name |
-| **Loop Region** | Timeline | `$region` | One loop per region. A fixed name makes one loop over the event. |
+| **Loop Region** | Timeline | `$region` | One loop per region. A fixed name creates one loop over the event, or a one-second loop if the event has no defined end. |
 | **Destination Marker** | Timeline | `$marker` or `$region` | One marker per REAPER marker or region start |
 | **Tempo Marker** | Timeline | `$tempo` | Tempo and time signature changes |
 | **Crossfade** | Parameter Sheet | `500` | Overlap between adjacent instruments, in parameter units |
@@ -132,6 +132,8 @@ Loop and marker rows use REAPER’s regions and markers directly. They can map t
 <a id="what-happens-when-you-render-again"></a>
 ## Re-rendering
 
+Save both projects after rendering. The REAPER project stores the rows and the links to the objects in the FMOD Studio project. These links let ReaFMOD find an event even after a rename in Studio.
+
 ### Changes in FMOD Studio
 
 | Edit | Next render |
@@ -150,11 +152,11 @@ Loop and marker rows use REAPER’s regions and markers directly. They can map t
 | Change the sound | Replaces the audio after the new file is complete |
 | Leave the audio unchanged | Skips the file write |
 | Move a region, marker or layer | Updates the position unless Studio has an override |
-| Add a region or track | Adds the mapped objects and any new labels |
+| Include a new region or track in the render | Adds the mapped objects and any new labels |
 | Change the name in an Audio Track or instrument row | Renames the object ReaFMOD created |
 | Add rows that move sounds to another sheet, track or instrument | Moves the sounds with their settings. ReaFMOD removes its own tracks and instruments left empty by the move. |
 | Remove rows | Leaves existing sounds in place |
 | Change the path in an Event row | Creates events at the new path and keeps the originals |
 | Delete a region or track | Leaves the existing sounds and events in FMOD |
 
-A shared audio file updates everywhere it is used. **Render to FMOD** does not save the Studio project.
+For a matrix render, select the tracks or master mix for each new region in REAPER’s **Region Render Matrix**. A shared audio file updates everywhere it is used.

@@ -19,7 +19,7 @@ The scripts run in REAPER and FMOD Studio without a separate build.
 
 ## Tests
 
-The Windows tests run REAPER and FMOD Studio with separate test projects. The [test runner](../tests/run.py) backs up and restores FMOD Studio settings. Close FMOD Studio first. The runner exits if Studio is already open.
+The Windows tests use Python 3, REAPER 7 (x64) and FMOD Studio 2.03.13 or 2.04.01 in their default installation folders. They run with separate test projects. The [test runner](../tests/run.py) backs up and restores FMOD Studio settings. Close FMOD Studio first. The runner exits if Studio is already open.
 
 ```sh
 cd tests
@@ -27,6 +27,6 @@ python run.py app_first 2.04.01
 python run.py tutorials 2.04.01 --hidden
 ```
 
-The `tutorials` test compares the rows in each example with its **Rows** block, checks the resulting FMOD project and builds the banks. The `menu` test covers the items in **+ Add**.
+Both commands should report `0 failed`. The `tutorials` test compares the mappings with the **Rows** blocks, checks the resulting FMOD projects and builds the banks. With `--hidden`, it adds rows programmatically. The `menu` test covers the items in **+ Add**.
 
 Setting `HIDDEN=1` runs window tests on a hidden desktop. The `clicks` test requires the mouse.

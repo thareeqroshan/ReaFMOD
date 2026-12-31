@@ -28,4 +28,4 @@ For example, the Footsteps session has twelve regions. In the **Event** row, `Fo
 
 **+ Add** adds a row to the event. The **+** on an existing row adds a child, such as an instrument on a track.
 
-**Preview** shows the planned changes. **Render to FMOD** applies them. Save the FMOD project in Studio after each render.
+**Preview** shows the planned changes. **Render to FMOD** applies them. Save both projects after rendering. FMOD Studio stores the events, and REAPER stores the rows and their links to FMOD.

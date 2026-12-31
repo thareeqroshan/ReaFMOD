@@ -42,7 +42,7 @@ Event                       Vehicles/Engine
 
 ## Range and pitch
 
-- The example produces a range of 1000–9000 RPM. An additional numbered region inserts another loop. ReaFMOD extends the range if necessary and never shortens it.
+- The example produces a range of 1000–9000 RPM. To add a loop, name its region after the starting RPM and enable **Master mix** for that region in REAPER’s **Region Render Matrix**. ReaFMOD extends the range if necessary and never shortens it.
 - A region named `1000 to 3500` sets both endpoints explicitly.
 - On a labeled sheet such as `Surface`, a **Position** of `$track` places each recording on its matching label.
 - **Autopitch** in FMOD Studio controls pitch. Re-rendering preserves it, along with positions and fades edited in Studio.
